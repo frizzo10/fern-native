@@ -11,6 +11,29 @@ import { emitAgentChange } from '../../services/fernAgent';
 import { buildRollingWeekDateKeys, formatDayLabel } from '../../utils/familyDates';
 import { draftWeek, applyWeek, addPlannedActivities, mealIngredients, addExtraItems, existingDinners, explainDinners, suggestAlternatives, savedRecipeList } from '../../services/autopilot';
 
+async function readJson(key, fallback) {
+  try { const raw = await AS.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch (_) { return fallback; }
+}
+
+// "Common activities" chips on the first step (same keys and emoji as Family Hub's quick picks).
+// Dinner Out marks that night as needing no dinner.
+const COMMON_ACTIVITIES = [
+  { emoji: '⚽', key: 'family_activity_soccer' },
+  { emoji: '🏀', key: 'family_activity_basketball' },
+  { emoji: '🏊', key: 'family_activity_swimming' },
+  { emoji: '🎾', key: 'family_activity_tennis' },
+  { emoji: '🏋️', key: 'family_activity_gym' },
+  { emoji: '🧘', key: 'family_activity_yoga' },
+  { emoji: '🎨', key: 'family_activity_art' },
+  { emoji: '🎵', key: 'family_activity_music' },
+  { emoji: '📚', key: 'family_activity_tutoring' },
+  { emoji: '🏥', key: 'family_activity_doctor' },
+  { emoji: '🎂', key: 'family_activity_birthday' },
+  { emoji: '🍽️', key: 'family_activity_dinner_out', noDinner: true },
+  { emoji: '🎬', key: 'family_activity_movie' },
+  { emoji: '✈️', key: 'family_activity_travel' },
+];
+
 // Recipe-card photo: the saved recipe's own picture, else the best stock match by title, else a big emoji tile.
 function DinnerPhoto({ photo, title, emoji, compact }) {
   const [bad, setBad] = useState(false);
