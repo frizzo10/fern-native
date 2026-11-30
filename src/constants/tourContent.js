@@ -67,8 +67,7 @@ export const TOURS = {
     steps: [
       { textKey: 'tour_more_step1', morePreview: [] },
       { textKey: 'tour_more_step3', morePreview: [0] },
-      { textKey: 'tour_more_step4', morePreview: [1] },
-      { textKey: 'tour_more_step5', morePreview: [2] },
+      { textKey: 'tour_more_step5', morePreview: [1] },
     ],
   },
   scan_circular: {

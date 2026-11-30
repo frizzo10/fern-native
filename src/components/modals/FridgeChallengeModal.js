@@ -269,7 +269,6 @@ export default function FridgeChallengeModal({
                                         </TouchableOpacity>
                                     </View>
 
-                                    <Text style={styles.onePlayNote}>{t('fridge_challenge_one_play_note')}</Text>
                                 </View>
                             )}
                         </ScrollView>

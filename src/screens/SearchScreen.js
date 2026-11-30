@@ -36,6 +36,16 @@ import { fetchBloggerFeeds, fetchRecipeFromUrl, checkBloggerSite } from '../serv
 import ScanCircularModal from '../components/modals/ScanCircularModal';
 import useLanguage from '../hooks/useLanguage';
 import { useTour } from '../services/TourContext';
+import { Ionicons } from '@expo/vector-icons';
+import ImportScreen from './ImportScreen';
+import { requestOpenTool } from '../services/toolBus';
+import useEntitlement from '../hooks/useEntitlement';
+import { FEATURE_TIERS } from '../constants/featureAccess';
+import UpgradeGateModal from '../components/UpgradeGateModal';
+
+// A pasted link in the Find box imports instead of searching. Video sites go to the video importer.
+const LINK_RE = /^(https?:\/\/|www\.)\S+$|^[a-z0-9-]+(\.[a-z0-9-]+)+\/\S*$/i;
+const VIDEO_RE = /(tiktok\.com|youtube\.com|youtu\.be|instagram\.com|facebook\.com|fb\.watch|vimeo\.com|pinterest\.[a-z.]+\/pin)/i;
 
 const AI_SEARCH_URL = 'https://app.clickpickandcook.com/.netlify/functions/ai';
 
@@ -233,6 +243,10 @@ export default function SearchScreen({ user }) {
     const searchSectionY = useRef({});
     const [searchText, setSearchText] = useState('');
     const [cravingText, setCravingText] = useState('');
+    // Import / fridge live on Find (2026-11-30): importOpen = { mode, url?, auto? } shows ImportScreen in place.
+    const [importOpen, setImportOpen] = useState(null);
+    const [fridgeGate, setFridgeGate] = useState(false);
+    const { hasAccess } = useEntitlement();
     const [isBloggersModalOpen, setIsBloggersModalOpen] = useState(false);
     const [bloggerQuery, setBloggerQuery] = useState('');
     const [customBlogUrl, setCustomBlogUrl] = useState('');
@@ -543,6 +557,13 @@ export default function SearchScreen({ user }) {
         const query = searchText.trim();
         if (!query) {
             Alert.alert(t('search_alert_title'), t('search_alert_desc'));
+            return;
+        }
+        // A bare link, or share text with a link in it ("Check this out https://…").
+        const link = LINK_RE.test(query) ? query : ((query.match(/https?:\/\/\S+/i) || [])[0] || '');
+        if (link) {
+            setSearchText('');
+            setImportOpen({ mode: VIDEO_RE.test(link) ? 'video' : 'url', url: link, auto: true });
             return;
         }
 
@@ -872,6 +893,13 @@ export default function SearchScreen({ user }) {
         );
     };
 
+    const openFridge = () => {
+        if (!hasAccess(FEATURE_TIERS.fridge_challenge)) { setFridgeGate(true); return; }
+        // The fridge tool's state lives on Home; it opens there and comes back to Find when closed.
+        navigation.navigate('Home');
+        setTimeout(() => requestOpenTool('fridge_challenge', { returnTo: 'Find' }), 250);
+    };
+
     const runCraving = () => {
         const query = cravingText.trim();
         Alert.alert(
@@ -1151,6 +1179,25 @@ export default function SearchScreen({ user }) {
         }
     };
 
+    if (importOpen) {
+        return (
+            <ImportScreen
+                user={user}
+                initialMode={importOpen.mode}
+                initialUrl={importOpen.url}
+                autoStart={!!importOpen.auto}
+                onBack={() => setImportOpen(null)}
+                onImported={(info) => {
+                    setImportOpen(null);
+                    // Done opens the recipe that was just saved, like the old Import screen did.
+                    if (info && info.id != null) {
+                        navigation.navigate('Recipes', { openTab: 'recipes', openRecipeId: String(info.id), openRecipeTitle: info.title, requestKey: Date.now() });
+                    }
+                }}
+            />
+        );
+    }
+
     return (
         <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
             <LinearGradient colors={['#FBF7EF', '#F7F1E6', '#ECF2E6']} style={styles.background}>
@@ -1184,17 +1231,19 @@ export default function SearchScreen({ user }) {
                             </Text>
 
                             <Text style={styles.subtitle}>
-                                {t('search_subtitle')}
+                                {t('find_subtitle')}
                             </Text>
 
                             <View style={styles.searchCard}>
                                 <TextInput
                                     value={searchText}
                                     onChangeText={setSearchText}
-                                    placeholder={t('search_input_placeholder')}
+                                    placeholder={t('find_box_placeholder')}
                                     placeholderTextColor="#C7B59E"
                                     style={styles.searchInput}
                                     returnKeyType="search"
+                                    autoCapitalize="none"
+                                    autoCorrect={false}
                                     onSubmitEditing={runSearch}
                                 />
                                 <TouchableOpacity activeOpacity={0.9} onPress={runSearch} style={styles.searchButton}>
@@ -1202,36 +1251,28 @@ export default function SearchScreen({ user }) {
                                 </TouchableOpacity>
                             </View>
 
+                            <Text style={styles.addFromLabel}>{t('find_add_from')}</Text>
+                            <View style={styles.addGrid}>
+                                {[
+                                    { key: 'card', icon: 'camera-outline', label: t('find_btn_card'), onPress: () => setImportOpen({ mode: 'card' }) },
+                                    { key: 'dish', icon: 'restaurant-outline', label: t('find_btn_dish'), onPress: () => setImportOpen({ mode: 'dish' }) },
+                                    { key: 'fridge', icon: 'snow-outline', label: t('find_btn_fridge'), onPress: openFridge },
+                                    { key: 'text', icon: 'document-text-outline', label: t('find_btn_text'), onPress: () => setImportOpen({ mode: 'text' }) },
+                                ].map((b) => (
+                                    <TouchableOpacity key={b.key} activeOpacity={0.85} onPress={b.onPress} style={styles.addTile}>
+                                        <Ionicons name={b.icon} size={20} color="#3F5645" />
+                                        <Text style={styles.addTileText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{b.label}</Text>
+                                    </TouchableOpacity>
+                                ))}
+                            </View>
                             <View style={styles.quickActionsRow}>
                                 <ActionButton
-                                    label={t('suggest_something')}
-                                    icon="🤔"
+                                    label={t('find_btn_surprise')}
+                                    icon="✨"
                                     dark
                                     onPress={runSuggestSomething}
                                     style={styles.quickActionRight}
                                 />
-                            </View>
-
-                            <View style={styles.cravingCard}>
-                                <Text style={styles.cravingLabel}>{t('i_am_craving')}</Text>
-                                <TextInput
-                                    value={cravingText}
-                                    onChangeText={setCravingText}
-                                    placeholder={t('craving_placeholder')}
-                                    placeholderTextColor="#9F9E99"
-                                    style={styles.cravingInput}
-                                    returnKeyType="done"
-                                    onSubmitEditing={runCraving}
-                                    onFocus={() => {
-                                        scrollRef.current?.scrollTo({
-                                            y: 120,
-                                            animated: true,
-                                        });
-                                    }}
-                                />
-                                <TouchableOpacity activeOpacity={0.9} onPress={runCraving} style={styles.cravingButton}>
-                                    <Text style={styles.cravingButtonText}>{t('craving_btn')}</Text>
-                                </TouchableOpacity>
                             </View>
 
                             <View style={styles.sectionHeader}>
@@ -1531,6 +1572,7 @@ export default function SearchScreen({ user }) {
                     onRegenerateIdeas={handleRegenerateScanCircularIdeas}
                 />
             </LinearGradient>
+            <UpgradeGateModal visible={fridgeGate} tier={FEATURE_TIERS.fridge_challenge} onClose={() => setFridgeGate(false)} />
         </SafeAreaView>
     );
 }
@@ -1654,6 +1696,39 @@ const styles = StyleSheet.create({
         fontFamily: 'Jost-Bold',
         fontSize: 12,
         letterSpacing: 2.2,
+    },
+    addFromLabel: {
+        fontFamily: 'Jost-SemiBold',
+        fontSize: 12,
+        letterSpacing: 1.2,
+        color: '#8B6840',
+        marginBottom: 8,
+        textTransform: 'uppercase',
+    },
+    addGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'space-between',
+        rowGap: 10,
+        marginBottom: 12,
+    },
+    addTile: {
+        width: '48.5%',
+        minHeight: 52,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        paddingHorizontal: 12,
+        borderRadius: 12,
+        borderWidth: 1.5,
+        borderColor: '#E2CFB0',
+        backgroundColor: '#FFFDF8',
+    },
+    addTileText: {
+        flex: 1,
+        fontFamily: 'Jost-SemiBold',
+        fontSize: 14,
+        color: '#2F4535',
     },
     quickActionsRow: {
         flexDirection: 'row',

@@ -41,7 +41,9 @@ const lineText = (x) => {
   return [x.amount, x.unit, x.item || x.name || x.text].filter(Boolean).join(' ');
 };
 
-export default function ImportScreen({ user, onBack, onImported }) {
+// Opened from the Find tab: initialMode picks one method (no tab row then), initialUrl + autoStart
+// import a pasted link straight away.
+export default function ImportScreen({ user, onBack, onImported, initialMode, initialUrl, autoStart }) {
   const { t, locale } = useLanguage();
   const { pushChangedFromStorage, pull, data } = useSync(user);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -52,9 +54,10 @@ export default function ImportScreen({ user, onBack, onImported }) {
     setPickerOpen(true);
   }
 
-  const [mode, setMode] = useState('url'); // 'url' | 'video' | 'text' | 'card' | 'dish'
-  const [url, setUrl] = useState('');
-  const [videoUrl, setVideoUrl] = useState('');
+  const [mode, setMode] = useState(initialMode || 'url'); // 'url' | 'video' | 'text' | 'card' | 'dish'
+  const lockMode = !!initialMode;
+  const [url, setUrl] = useState(initialMode === 'url' ? (initialUrl || '') : '');
+  const [videoUrl, setVideoUrl] = useState(initialMode === 'video' ? (initialUrl || '') : '');
   const [text, setText] = useState('');
   const [cardPhoto, setCardPhoto] = useState(null); // {uri, base64, mimeType}
   const [dishPhoto, setDishPhoto] = useState(null); // a photo of finished food
@@ -121,6 +124,13 @@ export default function ImportScreen({ user, onBack, onImported }) {
       setLoading(false);
     }
   }
+
+  // A link pasted into Find's box starts importing as soon as this screen opens.
+  const autoRanRef = useRef(false);
+  React.useEffect(() => {
+    if (autoStart && initialUrl && !autoRanRef.current) { autoRanRef.current = true; handleImport(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function handlePickPhoto(fromCamera, forDish = false) {
     const opts = forDish ? { maxWidth: 1600, quality: 0.6 } : {};
@@ -226,7 +236,7 @@ export default function ImportScreen({ user, onBack, onImported }) {
         <TouchableOpacity onPress={onBack} style={s.backBtn}>
           <Text style={s.backText} numberOfLines={1}>{'‹ ' + t('back')}</Text>
         </TouchableOpacity>
-        <Text style={s.headerTitle}>{t('import_page_title')}</Text>
+        <Text style={s.headerTitle} numberOfLines={1}>{lockMode ? (tabs.find((tb) => tb.key === mode)?.label || t('import_page_title')) : t('import_page_title')}</Text>
         <View style={{ width: 72 }} />
       </View>
 
@@ -286,7 +296,7 @@ export default function ImportScreen({ user, onBack, onImported }) {
             </View>
           ) : (
             <>
-              <View style={s.tabs}>
+              {!lockMode ? <View style={s.tabs}>
                 {tabs.map((tb) => (
                   <TouchableOpacity
                     key={tb.key}
@@ -297,7 +307,7 @@ export default function ImportScreen({ user, onBack, onImported }) {
                     <Text style={[s.tabText, mode === tb.key && s.tabTextActive]}>{tb.label}</Text>
                   </TouchableOpacity>
                 ))}
-              </View>
+              </View> : null}
 
               {mode === 'url' && (
                 <>

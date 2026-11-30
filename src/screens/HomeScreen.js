@@ -243,6 +243,7 @@ export default function HomeScreen({ user, route }) {
   const [isLeftoverSearching, setIsLeftoverSearching] = useState(false);
   const [leftoverPhoto, setLeftoverPhoto] = useState(null);
   const [isFridgeChallengeOpen, setIsFridgeChallengeOpen] = useState(false);
+  const toolReturnRef = useRef(null); // tab to go back to when a tool opened from another tab closes
   const [fridgeChallengeStep, setFridgeChallengeStep] = useState('intro');
   const [fridgeChallengeIngredientsInput, setFridgeChallengeIngredientsInput] = useState('');
   const [fridgeChallengePhotos, setFridgeChallengePhotos] = useState([null, null, null]);
@@ -1562,6 +1563,9 @@ export default function HomeScreen({ user, route }) {
   const closeFridgeChallengeModal = () => {
     setIsFridgeChallengeOpen(false);
     resetFridgeChallengeModal();
+    const back = toolReturnRef.current;
+    toolReturnRef.current = null;
+    if (back) navigation.navigate(back);
   };
 
   const handleAskFernFridgeChallenge = () => {
@@ -2270,7 +2274,8 @@ export default function HomeScreen({ user, route }) {
 
   // Finishing a feature tour (App.js launchAfterTour) opens that feature's page here. Ref because the tool list is built further down.
   const openToolRef = React.useRef(null);
-  useEffect(() => subscribeOpenTool((key) => openToolRef.current?.(key)), []);
+  // opts.returnTo: the tab that asked (Find's "My fridge" button); closing the tool goes back there.
+  useEffect(() => subscribeOpenTool((key, opts) => { toolReturnRef.current = opts?.returnTo || null; openToolRef.current?.(key); }), []);
 
   // The More sheet's "Coupon Wallet" button navigates here with this param.
   useEffect(() => {
@@ -2733,7 +2738,8 @@ export default function HomeScreen({ user, route }) {
     { label: 'Circulars', icon: 'newspaper-outline', featureKey: 'circulars', onPress: () => setIsCircularsOpen(true) },
   ];
   openToolRef.current = (key) => { newHomeToolDefs.find((d) => d.featureKey === key)?.onPress?.(); };
-  const newHomeTools = newHomeToolDefs.map(({ label, icon, featureKey, onPress }) => {
+  // Fridge Challenge lives on the Find tab now ("My fridge"); kept in the defs so tours / Fern can still open it.
+  const newHomeTools = newHomeToolDefs.filter((d) => d.featureKey !== 'fridge_challenge').map(({ label, icon, featureKey, onPress }) => {
     const requiredTier = FEATURE_TIERS[featureKey];
     const isLocked = requiredTier && requiredTier !== TIERS.FREE && !hasAccess(requiredTier);
     return {
@@ -3584,7 +3590,7 @@ export default function HomeScreen({ user, route }) {
           next[slotIndex] = null;
           return next;
         })}
-        hasPlayedToday={hasPlayedFridgeChallengeToday}
+        hasPlayedToday={false}
         recipes={fridgeChallenge.recipes}
         onViewRecipe={handleViewFridgeChallengeRecipe}
         onSaveRecipe={fridgeChallenge.handleSaveFromCard}

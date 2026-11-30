@@ -211,7 +211,6 @@ function MoreSheet({ visible, onClose, token, onCouponWallet, onImport, onHelp }
 
   const items = [
     { key: 'coupons', label: t('more_coupon_wallet'), emoji: '🎟️', onPress: onCouponWallet },
-    { key: 'import', label: t('importNavText'), emoji: '📥', onPress: onImport },
     { key: 'help', label: t('more_help'), emoji: '❓', onPress: onHelp },
   ];
 
