@@ -20,6 +20,7 @@ import useLanguage from '../../hooks/useLanguage';
 import TechniqueHelpModal from './TechniqueHelpModal';
 import { useFernVoice } from '../../hooks/useFernVoice';
 import { askWhileCooking } from '../../services/cookAskService';
+import { keepScreenOn, letScreenSleep } from '../../utils/keepAwake';
 
 // Quiet background music while cooking (same three loops as the Alexa Cook Mode).
 const MUSIC_BASE = 'https://app.clickpickandcook.com/assets/music/';
@@ -64,6 +65,13 @@ export default function CookModeModal({ visible, recipe, user, onClose }) {
       if (next === target) { clearInterval(rampRef.current); rampRef.current = null; }
     }, 80);
   };
+
+  // Keep the phone awake while cooking so the screen (and Fern's voice / music) never stops mid-recipe.
+  useEffect(() => {
+    if (!visible) return undefined;
+    keepScreenOn('fern-cook');
+    return () => letScreenSleep('fern-cook');
+  }, [visible]);
 
   useEffect(() => {
     let alive = true;

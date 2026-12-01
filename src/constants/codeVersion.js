@@ -1,1 +1,1 @@
-export const CODE_VERSION = "11-30 c: fix planning tour crash";
+export const CODE_VERSION = "11-30 d: Cook Mode keeps the phone awake";
