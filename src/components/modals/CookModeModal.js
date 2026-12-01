@@ -250,12 +250,12 @@ export default function CookModeModal({ visible, recipe, user, onClose }) {
             activeOpacity={0.85}
             onPress={() => setIsIngredientsOpen((prev) => !prev)}
           >
-            <Text style={styles.ingredientsBarText}>📋 {t('ingredients_title').toUpperCase()}</Text>
+            <Text style={styles.ingredientsBarText}>📋 {t('ingredients_title').toUpperCase()} ({(recipe.ingredients || []).length})</Text>
             <Text style={styles.ingredientsChevron}>{isIngredientsOpen ? '▲' : '▼'}</Text>
           </TouchableOpacity>
 
           {isIngredientsOpen ? (
-            <ScrollView style={styles.ingredientsList} nestedScrollEnabled showsVerticalScrollIndicator={false}>
+            <ScrollView style={styles.ingredientsList} nestedScrollEnabled showsVerticalScrollIndicator persistentScrollbar indicatorStyle="white">
               {(recipe.ingredients || []).map((ingredient, idx) => (
                 <Text key={`cook-ing-${idx}`} style={styles.ingredientItemText}>- {ingredient}</Text>
               ))}
@@ -442,7 +442,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   ingredientsList: {
-    maxHeight: 160,
+    maxHeight: 320,
     marginTop: 4,
   },
   ingredientItemText: {

@@ -140,10 +140,17 @@ export default function RecipeDetailModal({
   useEffect(() => { setScaledView(null); }, [recipe?.id, recipe?.title]);
   const shownIngredients = scaledView ? scaledView.ingredients : (Array.isArray(recipe?.ingredients) ? recipe.ingredients : []);
   const shownServings = scaledView ? scaledView.servings : recipe?.servings;
-  const cookRecipe = useMemo(
-    () => (recipe && scaledView ? { ...recipe, ingredients: scaledView.ingredients, servings: scaledView.servings } : recipe),
-    [recipe, scaledView],
-  );
+  // Cook Mode gets exactly the list the viewer shows: scaled amounts and swapped ingredients included.
+  const cookRecipe = useMemo(() => {
+    if (!recipe) return recipe;
+    const base = scaledView ? scaledView.ingredients : (Array.isArray(recipe.ingredients) ? recipe.ingredients : []);
+    return {
+      ...recipe,
+      ingredients: base.map((ing, i) => (ingredientOverrides[i] ?? ing)),
+      servings: scaledView ? scaledView.servings : recipe.servings,
+    };
+  }, [recipe, scaledView, ingredientOverrides]);
+
   const applyScaled = (v) => { setIngredientOverrides({}); setScaledView(v); };
   useEffect(() => { if (recipe?.title) trackEvent('recipe_view', recipe.title); }, [recipe?.id, recipe?.title]);
   const [isSharing, setIsSharing] = useState(false);

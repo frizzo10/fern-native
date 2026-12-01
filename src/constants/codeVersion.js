@@ -1,1 +1,1 @@
-export const CODE_VERSION = "11-30 d: Cook Mode keeps the phone awake";
+export const CODE_VERSION = "11-30 e: Cook Mode full ingredient list";
