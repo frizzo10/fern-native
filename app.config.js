@@ -45,6 +45,10 @@ module.exports = ({ config: rawConfig }) => {
       ...(config.plugins || []),
       ['@chrisgocode/expo-meta-wearables-dat', {
         urlScheme: 'fern',
+        // Developer Mode: Meta AI refuses to connect ("missing its project credentials", 2026-12-01) when MetaAppID is
+        // empty and ClientToken is absent; the toolkit wants all four MWDAT keys non-empty, "0" meaning Developer Mode.
+        metaAppId: '0',
+        clientToken: '0',
         bluetoothUsageDescription: 'Fern connects to your Meta glasses over Bluetooth so it can see what you are holding while you shop.',
         crashReportingOptOut: true,
       }],
