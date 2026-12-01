@@ -22,7 +22,16 @@ function withRnUuidsOff(config) {
   });
 }
 
-module.exports = ({ config }) => {
+// The same app link once added twice made `eas update` fail ("associatedDomains must NOT have duplicate items",
+// 2026-12-01), so the list is always de-duplicated here.
+function dedupeDomains(config) {
+  const ios = config && config.ios;
+  if (!ios || !Array.isArray(ios.associatedDomains)) return config;
+  return { ...config, ios: { ...ios, associatedDomains: [...new Set(ios.associatedDomains)] } };
+}
+
+module.exports = ({ config: rawConfig }) => {
+  const config = dedupeDomains(rawConfig);
   if (process.env.FERN_GLASSES !== '1') return config;
   let found = false;
   try { require.resolve('@chrisgocode/expo-meta-wearables-dat/app.plugin.js'); found = true; } catch (e) { found = false; }
