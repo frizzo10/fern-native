@@ -23,6 +23,7 @@ import appJson from '../../app.json';
 import { CODE_VERSION } from '../constants/codeVersion';
 import { getNotes, addNote, removeNote, MAX_NOTES } from '../services/fernNotes';
 import HouseholdCard from '../components/HouseholdCard';
+import GlassesCard from '../components/GlassesCard';
 import { householdCall, getCachedHousehold } from '../services/householdService';
 
 const TIER_BY_TOUR_KEY = TOUR_LIST.reduce((acc, entry) => {
@@ -448,6 +449,7 @@ export default function AccountScreen({ visible, onClose, user, signOut, deleteA
                         </View>
 
                         <HouseholdCard user={user} onChanged={pull} />
+                        <GlassesCard />
 
                         <View style={styles.infoCard}>
                             <Text style={styles.infoLabel}>{t('fern_notes_title').toUpperCase()}</Text>

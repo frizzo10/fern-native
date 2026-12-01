@@ -1722,6 +1722,7 @@ export default function ShoppingScreen({ user }) {
         usedIds={usedIds}
         onToggleCouponUsed={toggleCouponUsed}
         storeName={tripStore}
+        deals={tripStore && chainKey(tripStore) ? dealsForStore(allWeekDeals, tripStore) : weekDeals}
         onClearChecked={() => persistShopping(items.filter((i) => !i.checked))}
         onClose={() => { setShopModeOpen(false); pull(); }}
         onSetChecked={async (ids, checked) => {

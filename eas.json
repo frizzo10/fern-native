@@ -20,6 +20,16 @@
     "production": {
       "autoIncrement": true,
       "channel": "production"
+    },
+    "glasses": {
+      "distribution": "internal",
+      "channel": "production",
+      "ios": {
+        "simulator": false
+      },
+      "env": {
+        "FERN_GLASSES": "1"
+      }
     }
   },
   "submit": {

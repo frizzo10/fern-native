@@ -3,7 +3,7 @@
 // celebration before the next one appears. "Next section" moves on early: what is left in this section comes back
 // at the end. The same item on the list twice (e.g. "Chicken" from two recipes) is one stop.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Modal, ScrollView, SafeAreaView, Alert, Linking, Image } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Modal, ScrollView, SafeAreaView, Alert, Linking, Image, ActivityIndicator } from 'react-native';
 import { colors, radius } from '../../constants/tokens';
 import { AISLES, aisleFor } from '../../utils/aisles';
 import { useFernVoice } from '../../hooks/useFernVoice';
@@ -12,6 +12,8 @@ import Confetti from '../Confetti';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STATIONERY_KEY, stationeryById } from '../../constants/stationery';
 import { code128Widths } from '../../utils/code128';
+import { glassesAvailable, getGlassesStatus, startLookSession, captureLook } from '../../services/glasses';
+import { lookAtItem } from '../../services/glassesLookService';
 
 // A real, scannable Code 128 barcode drawn with plain Views (no library). Bars stretch to the card width.
 function Barcode({ value }) {
@@ -30,8 +32,8 @@ function Barcode({ value }) {
 // Stores reported to take Coupons.com digital coupons (loaded to the store account). Anything else gets a "check first" note.
 const DIGITAL_OK = /publix|kroger|albertsons|safeway|food lion|meijer|walgreens|dollar general/i;
 
-export default function ShoppingModeModal({ visible, items, onSetChecked, onClose, user, voice, coupons: allCoupons = [], usedIds, onToggleCouponUsed, onClearChecked, storeName = '', onPickVoice }) {
-  const { t } = useLanguage();
+export default function ShoppingModeModal({ visible, items, onSetChecked, onClose, user, voice, coupons: allCoupons = [], usedIds, onToggleCouponUsed, onClearChecked, storeName = '', onPickVoice, deals = [] }) {
+  const { t, locale } = useLanguage();
   const { prepareSpeech, playPrepared, stopSpeaking, isSpeaking } = useFernVoice({
     onError: (m) => console.warn('[ShoppingMode] voice error:', m),
     token: user?.token,
@@ -228,7 +230,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   }, [visible, voice, picked, flat.length]);
 
   const gotRef = useRef({});
-  const got = async (item) => {
+  const got = async (item, extra = []) => {
     // A double tap / double event on the same item must announce it once.
     const key = item.id;
     if (gotRef.current[key]) return;
@@ -236,7 +238,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     setTimeout(() => { delete gotRef.current[key]; }, 1500);
     const others = open.filter((i) => i.id !== item.id);
     const sameSection = others.filter((i) => i.sectionKey === item.sectionKey);
-    const msg = [t('shopmode_checked', { item: item.text })];
+    const msg = [t('shopmode_checked', { item: item.text }), ...extra];
     let sectionChange = false;
     let speakSection = item.sectionKey;
     if (sameSection.length) {
@@ -260,6 +262,60 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     // Save last: the announcement/celebration above must show first, otherwise the next section's list flashes
     // on screen while the save finishes.
     await onSetChecked(item.ids || [item.id], true);
+  };
+
+  // Meta glasses (test build only): while shopping mode is open, a tap on the glasses (or the Look button) takes one
+  // photo; Fern says what it is, checks it off if it is on the list, and says if it is on sale here.
+  const [glasses, setGlasses] = useState(null); // null = not checked / not available; else { ready, tapsOn }
+  const [lookBusy, setLookBusy] = useState(false);
+  const lookSessionRef = useRef(null);
+  const lookRef = useRef(() => {});
+  useEffect(() => {
+    if (!glassesAvailable || !visible || !picked) return undefined;
+    let alive = true;
+    (async () => {
+      try {
+        const st = await getGlassesStatus();
+        if (!alive) return;
+        if (st.registration !== 'registered' || st.camera !== 'granted') { setGlasses({ ready: false }); return; }
+        const sess = await startLookSession({ onTap: () => lookRef.current() });
+        if (!alive) { sess.stop(); return; }
+        lookSessionRef.current = sess;
+        setGlasses({ ready: true, tapsOn: sess.tapsOn });
+      } catch (e) {
+        if (alive) setGlasses({ ready: false, error: String((e && e.message) || e) });
+      }
+    })();
+    return () => {
+      alive = false;
+      const sess = lookSessionRef.current;
+      lookSessionRef.current = null;
+      if (sess) sess.stop();
+      setGlasses(null);
+    };
+  }, [visible, picked]);
+
+  lookRef.current = async () => {
+    if (lookBusy || !lookSessionRef.current) return;
+    setLookBusy(true);
+    setStatus(t('glasses_looking'));
+    try {
+      const imageData = await captureLook();
+      const listForAi = open.map((i) => ({ id: i.id, text: i.text }));
+      const r = await lookAtItem({ imageData, list: listForAi, deals, store: storeName, locale });
+      const dealLine = r.deal && r.deal.price ? t('glasses_on_sale', { price: r.deal.price }) : '';
+      const hit = r.listId ? open.find((i) => String(i.id) === String(r.listId) || (i.ids || []).map(String).includes(String(r.listId))) : null;
+      if (hit) {
+        await got(hit, dealLine ? [dealLine] : []);
+      } else {
+        say(r.say || t('glasses_unsure'));
+      }
+    } catch (e) {
+      say(t('glasses_failed'));
+      setStatus(`${t('glasses_failed')} (${String((e && e.message) || e).slice(0, 80)})`);
+    } finally {
+      setLookBusy(false);
+    }
   };
 
   const tapRow = (item) => {
@@ -338,6 +394,21 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
             <Text style={styles.close}>{t('shopmode_close')}</Text>
           </TouchableOpacity>
         </View>
+
+        {glasses && !celebrate && !recapOn && !showCoupons ? (
+          glasses.ready ? (
+            <View style={styles.glassesBar}>
+              <Text style={styles.glassesText}>{glasses.tapsOn ? t('glasses_bar_tap') : t('glasses_bar_phone')}</Text>
+              <TouchableOpacity style={styles.glassesBtn} activeOpacity={0.85} disabled={lookBusy} onPress={() => lookRef.current()}>
+                {lookBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.glassesBtnText}>{`👓 ${t('glasses_look_btn')}`}</Text>}
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.glassesBar}>
+              <Text style={styles.glassesText}>{glasses.error ? `${t('glasses_setup_hint')} (${glasses.error.slice(0, 80)})` : t('glasses_setup_hint')}</Text>
+            </View>
+          )
+        ) : null}
 
         <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
           {celebrate ? (
@@ -511,6 +582,10 @@ const styles = StyleSheet.create({
   barcodeRow: { flexDirection: 'row', height: 90 },
   barcodeText: { textAlign: 'center', fontSize: 15, fontWeight: '800', color: '#000', letterSpacing: 2, marginTop: 6 },
   couponImg: { width: '100%', height: 140, marginTop: 10 },
+  glassesBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#ECF2E6', borderBottomWidth: 1, borderBottomColor: '#C8D6BE' },
+  glassesText: { flex: 1, fontSize: 14, color: '#2F4535', lineHeight: 19 },
+  glassesBtn: { backgroundColor: '#3F6845', borderRadius: 999, paddingVertical: 12, paddingHorizontal: 18, minWidth: 96, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  glassesBtnText: { color: '#fff', fontSize: 15, fontWeight: '800' },
   footer: { paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#C8D6BE', backgroundColor: '#F7FAF3' },
   nextBtn: { backgroundColor: '#4E7A54', paddingVertical: 15, borderRadius: radius.lg, alignItems: 'center' },
   nextBtnText: { color: '#fff', fontSize: 17, fontWeight: '800' },

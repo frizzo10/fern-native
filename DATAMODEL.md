@@ -333,3 +333,7 @@ Writes made by the flow: confirmed dinners → `rv4_meal_plan` (`{ slot: 'Dinner
 API: `publish-guide` (GET `?path=download&lang=en|es` -> `{ version, steps[] }`) and `cookbook-cover` (POST `{ token, title, author, photoUrl }` -> `{ url }`), both web-repo functions; callers in `publishService.js`.
 
 `register-push` body also carries `tz` (IANA time zone of the phone, e.g. `America/New_York`), stored in `push_tokens.tz`; used by the web `activity-reminder-sweep` (see CLAUDE.md "Activity warnings also by server push").
+
+### `glasses-look` — Meta glasses shopping test (2026-11-30)
+
+POST `{ imageData (base64 JPEG), list: [{ id, text }], deals: [{ name, brand, price, unit }], store, locale }` -> `{ seen, listId, listText, dealIndex, deal, say }`. Claude vision (`claude-haiku-5-5`), guard bucket `vision`. Caller: `src/services/glassesLookService.js` from `ShoppingModeModal` (glasses test build only). No storage keys.
