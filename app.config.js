@@ -27,6 +27,9 @@ module.exports = ({ config }) => {
   let found = false;
   try { require.resolve('@chrisgocode/expo-meta-wearables-dat/app.plugin.js'); found = true; } catch (e) { found = false; }
   if (!found) return config;
+  // Must happen before pod install; reading the app config during prebuild is that moment (see scripts/patch-emwdat.js).
+  const path = require('path');
+  require('./scripts/patch-emwdat').patchEmwdat(path.join(__dirname, 'node_modules', '@chrisgocode', 'expo-meta-wearables-dat'));
   return withRnUuidsOff({
     ...config,
     plugins: [
