@@ -2,12 +2,32 @@
 // (eas.json profile "glasses", which sets FERN_GLASSES=1). Normal builds and OTA updates are unchanged.
 // The glasses package is installed on the build server only (scripts/eas-pre-install.js), so on any other machine
 // it cannot be found and is simply left out.
+// The glasses add-on turns on CocoaPods "deterministic_uuids", which React Native deliberately turns off: with it on,
+// same-named generated files (Props.cpp, EventEmitters.cpp... of react-native-screens, the picker, safe-area) collapse
+// into one and the app fails to link (missing RNSScreenProps etc., glasses build 2026-12-01). This keeps it off. It works
+// whichever mod runs first: the add-on skips its line when the Podfile already contains that text (here in a comment).
+const EMWDAT_UUID_LINE = "install! 'cocoapods', installation_method.last.merge(:deterministic_uuids => true)";
+function withRnUuidsOff(config) {
+  let withPodfile;
+  try { ({ withPodfile } = require('expo/config-plugins')); } catch (e) { return config; }
+  return withPodfile(config, (c) => {
+    const note = `# Fern: kept off, it breaks React Native codegen: ${EMWDAT_UUID_LINE}`;
+    let s = c.modResults.contents;
+    s = s.split('\n').map((l) => (l.trim() === EMWDAT_UUID_LINE ? note : l)).join('\n');
+    if (!s.includes(EMWDAT_UUID_LINE)) {
+      s = s.replace(/^prepare_react_native_project![ \t]*$/m, (m) => `${m}\n${note}`);
+    }
+    c.modResults.contents = s;
+    return c;
+  });
+}
+
 module.exports = ({ config }) => {
   if (process.env.FERN_GLASSES !== '1') return config;
   let found = false;
   try { require.resolve('@chrisgocode/expo-meta-wearables-dat/app.plugin.js'); found = true; } catch (e) { found = false; }
   if (!found) return config;
-  return {
+  return withRnUuidsOff({
     ...config,
     plugins: [
       ...(config.plugins || []),
@@ -17,5 +37,5 @@ module.exports = ({ config }) => {
         crashReportingOptOut: true,
       }],
     ],
-  };
+  });
 };
