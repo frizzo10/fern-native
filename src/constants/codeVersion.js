@@ -1,1 +1,1 @@
-export const CODE_VERSION = "11-30 f: Meta glasses test (shopping mode)";
+export const CODE_VERSION = "12-01 a: glasses wait for session and camera, retry";

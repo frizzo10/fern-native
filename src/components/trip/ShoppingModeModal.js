@@ -266,28 +266,55 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
 
   // Meta glasses (test build only): while shopping mode is open, a tap on the glasses (or the Look button) takes one
   // photo; Fern says what it is, checks it off if it is on the list, and says if it is on sale here.
-  const [glasses, setGlasses] = useState(null); // null = not checked / not available; else { ready, tapsOn }
+  const [glasses, setGlasses] = useState(null); // null = not available; else { phase: 'starting'|'ready'|'failed'|'setup', note, tapsOn }
   const [lookBusy, setLookBusy] = useState(false);
   const lookSessionRef = useRef(null);
   const lookRef = useRef(() => {});
+  const glassesAliveRef = useRef(false);
+  const glassesRetryRef = useRef(null);
+  const glassesTriesRef = useRef(0);
+  const startGlassesRef = useRef(() => {});
+  startGlassesRef.current = async (manual) => {
+    if (!glassesAliveRef.current) return;
+    if (glassesRetryRef.current) { clearTimeout(glassesRetryRef.current); glassesRetryRef.current = null; }
+    if (manual) glassesTriesRef.current = 0;
+    const old = lookSessionRef.current;
+    lookSessionRef.current = null;
+    if (old) { try { await old.stop(); } catch (e) { /* ignore */ } }
+    setGlasses({ phase: 'starting', note: '' });
+    const retryLater = (why) => {
+      if (!glassesAliveRef.current) return;
+      glassesTriesRef.current += 1;
+      setGlasses({ phase: 'failed', note: why });
+      if (glassesTriesRef.current < 20) {
+        glassesRetryRef.current = setTimeout(() => startGlassesRef.current(false), 6000);
+      }
+    };
+    try {
+      const st = await getGlassesStatus();
+      if (!glassesAliveRef.current) return;
+      if (st.registration !== 'registered' || st.camera !== 'granted') { setGlasses({ phase: 'setup' }); return; }
+      const sess = await startLookSession({
+        onTap: () => lookRef.current(),
+        onStatus: (x) => { if (glassesAliveRef.current) setGlasses((g) => (g && g.phase === 'starting' ? { ...g, note: x } : g)); },
+        onLost: (why) => { const s0 = lookSessionRef.current; lookSessionRef.current = null; if (s0) s0.stop(); retryLater(why); },
+      });
+      if (!glassesAliveRef.current) { sess.stop(); return; }
+      lookSessionRef.current = sess;
+      glassesTriesRef.current = 0;
+      setGlasses({ phase: 'ready', tapsOn: sess.tapsOn });
+    } catch (e) {
+      retryLater(String((e && e.message) || e));
+    }
+  };
   useEffect(() => {
     if (!glassesAvailable || !visible || !picked) return undefined;
-    let alive = true;
-    (async () => {
-      try {
-        const st = await getGlassesStatus();
-        if (!alive) return;
-        if (st.registration !== 'registered' || st.camera !== 'granted') { setGlasses({ ready: false }); return; }
-        const sess = await startLookSession({ onTap: () => lookRef.current() });
-        if (!alive) { sess.stop(); return; }
-        lookSessionRef.current = sess;
-        setGlasses({ ready: true, tapsOn: sess.tapsOn });
-      } catch (e) {
-        if (alive) setGlasses({ ready: false, error: String((e && e.message) || e) });
-      }
-    })();
+    glassesAliveRef.current = true;
+    glassesTriesRef.current = 0;
+    startGlassesRef.current(false);
     return () => {
-      alive = false;
+      glassesAliveRef.current = false;
+      if (glassesRetryRef.current) { clearTimeout(glassesRetryRef.current); glassesRetryRef.current = null; }
       const sess = lookSessionRef.current;
       lookSessionRef.current = null;
       if (sess) sess.stop();
@@ -296,7 +323,8 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   }, [visible, picked]);
 
   lookRef.current = async () => {
-    if (lookBusy || !lookSessionRef.current) return;
+    if (lookBusy) return;
+    if (!lookSessionRef.current) { startGlassesRef.current(true); return; }
     setLookBusy(true);
     setStatus(t('glasses_looking'));
     try {
@@ -396,16 +424,29 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
         </View>
 
         {glasses && !celebrate && !recapOn && !showCoupons ? (
-          glasses.ready ? (
+          glasses.phase === 'ready' ? (
             <View style={styles.glassesBar}>
               <Text style={styles.glassesText}>{glasses.tapsOn ? t('glasses_bar_tap') : t('glasses_bar_phone')}</Text>
               <TouchableOpacity style={styles.glassesBtn} activeOpacity={0.85} disabled={lookBusy} onPress={() => lookRef.current()}>
                 {lookBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.glassesBtnText}>{`👓 ${t('glasses_look_btn')}`}</Text>}
               </TouchableOpacity>
             </View>
+          ) : glasses.phase === 'setup' ? (
+            <View style={styles.glassesBar}>
+              <Text style={styles.glassesText}>{t('glasses_setup_hint')}</Text>
+            </View>
           ) : (
             <View style={styles.glassesBar}>
-              <Text style={styles.glassesText}>{glasses.error ? `${t('glasses_setup_hint')} (${glasses.error.slice(0, 80)})` : t('glasses_setup_hint')}</Text>
+              {glasses.phase === 'starting' ? <ActivityIndicator color="#3F6845" /> : null}
+              <Text style={styles.glassesText}>
+                {glasses.phase === 'starting' ? t('glasses_starting') : t('glasses_lost')}
+                {glasses.note ? ` (${String(glasses.note).slice(0, 80)})` : ''}
+              </Text>
+              {glasses.phase === 'failed' ? (
+                <TouchableOpacity style={styles.glassesBtn} activeOpacity={0.85} onPress={() => startGlassesRef.current(true)}>
+                  <Text style={styles.glassesBtnText}>{t('glasses_retry')}</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           )
         ) : null}

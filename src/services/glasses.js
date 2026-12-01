@@ -62,11 +62,73 @@ export async function allowGlassesCamera() {
 
 // One live camera session while shopping mode is open. Taps on the glasses (experimental "inputs") call onTap;
 // if the glasses or SDK refuse inputs, the phone button still works.
-export async function startLookSession({ onTap } = {}) {
+// The SDK starts sessions and streams asynchronously and reports failures (e.g. noEligibleDevice) as events, not as
+// thrown errors, so this waits for the session to be "started" and the stream to be "streaming" before saying ready.
+// onStatus(text) gets each step for the on-screen line; onLost(reason) fires if the session or stream dies later.
+export async function startLookSession({ onTap, onStatus, onLost } = {}) {
   await ensureConfigured();
-  const sessionId = await native.createSession(null);
-  await native.startSession(sessionId);
-  await native.addCameraToSession(sessionId, { resolution: 'medium', frameRate: 15 });
+  const tell = (x) => { try { if (onStatus) onStatus(x); } catch (e) { /* ignore */ } };
+  let sessionId = null;
+  let sessState = 'idle';
+  let sessErr = null;
+  let streamState = '';
+  let streamErr = null;
+  let ready = false;
+  let ended = false;
+  const offs = [];
+  const lose = (why) => {
+    if (!ready || ended) return;
+    ended = true;
+    try { if (onLost) onLost(why); } catch (e) { /* ignore */ }
+  };
+  offs.push(onGlassesEvent('onDeviceSessionStateChange', (e) => {
+    if (!e || e.sessionId !== sessionId) return;
+    sessState = e.state;
+    if (!ready) tell(`session ${e.state}`);
+    if (e.state === 'stopped') lose('session stopped');
+  }));
+  offs.push(onGlassesEvent('onDeviceSessionError', (e) => {
+    if (!e || e.sessionId !== sessionId) return;
+    sessErr = e.error || e.message || 'session error';
+    lose(sessErr);
+  }));
+  offs.push(onGlassesEvent('onStreamStateChange', (e) => {
+    if (!e || (e.sessionId && e.sessionId !== sessionId)) return;
+    streamState = e.state;
+    if (!ready) tell(`camera ${e.state}`);
+    if (e.state === 'stopped') lose('camera stopped');
+  }));
+  offs.push(onGlassesEvent('onStreamError', (e) => {
+    const type = String((e && (e.type || e.error)) || 'stream error');
+    if (/photoCapture/i.test(type)) return; // handled by captureLook
+    streamErr = type;
+    lose(type);
+  }));
+  const cleanup = () => { offs.forEach((f) => f()); };
+  const waitFor = (ok, failed, ms, label) => new Promise((resolve, reject) => {
+    const t0 = Date.now();
+    const tick = () => {
+      const f = failed();
+      if (f) { reject(new Error(f)); return; }
+      if (ok()) { resolve(); return; }
+      if (Date.now() - t0 > ms) { reject(new Error(`${label} timed out`)); return; }
+      setTimeout(tick, 200);
+    };
+    tick();
+  });
+  try {
+    tell('looking for your glasses');
+    sessionId = await native.createSession(null);
+    await native.startSession(sessionId);
+    await waitFor(() => sessState === 'started', () => sessErr || (sessState === 'stopped' ? 'session stopped' : null), 20000, 'session start');
+    tell('starting the camera');
+    await native.addCameraToSession(sessionId, { resolution: 'medium', frameRate: 15 });
+    await waitFor(() => streamState === 'streaming', () => streamErr || sessErr || (streamState === 'stopped' ? 'camera stopped' : null), 20000, 'camera start');
+  } catch (e) {
+    cleanup();
+    if (sessionId) { try { await native.stopSession(sessionId); } catch (er) { /* ignore */ } }
+    throw e;
+  }
   let tapsOn = false;
   let unTap = () => {};
   if (onTap) {
@@ -81,11 +143,14 @@ export async function startLookSession({ onTap } = {}) {
       tapsOn = false;
     }
   }
+  ready = true;
   return {
     sessionId,
     tapsOn,
     stop: async () => {
+      ended = true;
       unTap();
+      cleanup();
       try { await native.stopSession(sessionId); } catch (e) { /* already stopped */ }
     },
   };

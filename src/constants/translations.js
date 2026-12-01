@@ -19,6 +19,9 @@ export const translations = {
     glasses_unsure: "I couldn't see that clearly, hold it a little closer.",
     glasses_failed: "I couldn't see through your glasses. Try again.",
     glasses_setup_hint: "Glasses not set up yet: Account, Meta glasses.",
+    glasses_starting: "Connecting to your glasses…",
+    glasses_lost: "Can't reach your glasses. Wear them unfolded; Fern keeps trying.",
+    glasses_retry: "Try again",
     // Navigation / Header
     tagline: "WEEKLY AD TO DINNER TABLE • PATENT PENDING",
     nav_home: "Home",
@@ -2818,6 +2821,9 @@ export const translations = {
     glasses_unsure: "No lo vi bien, acércalo un poco más.",
     glasses_failed: "No pude ver por tus gafas. Inténtalo de nuevo.",
     glasses_setup_hint: "Gafas sin configurar: Cuenta, Gafas Meta.",
+    glasses_starting: "Conectando con tus gafas…",
+    glasses_lost: "No encuentro tus gafas. Póntelas abiertas; Fern sigue intentando.",
+    glasses_retry: "Reintentar",
     // Navigation / Header
     tagline: "FOLLETO SEMANAL A LA MESA · PATENTE PENDIENTE",
     nav_home: "Inicio",
