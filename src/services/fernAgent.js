@@ -161,7 +161,7 @@ export function buildAgentPrompt(ctx, { extra = '', voice = false, topic = '' } 
       '- {"type":"check_off","items":["Milk"]} — they say they already got it / have it (instant, no confirmation needed)\n' +
       '- {"type":"save_recipe","title":"...","emoji":"🍝","time":"30 min","description":"one line","ingredients":["1 lb ground beef", "..."],"instructions":["step", "..."],"book":"exact cookbook name or empty for My Recipes"} — YOU write the full recipe (real quantities, 4-8 steps) unless it is one of their saved recipes.\n' +
       '- {"type":"plan_meal","day_offset":2,"slot":"Dinner","title":"...","emoji":"🍽️","sides":["..."],"replace":false} — slot is Breakfast, Lunch or Dinner. Also add the ingredients they would need to buy to add_to_shopping_list when they agree to a meal.\n' +
-      '- {"type":"remove_meal","day_offset":2,"slot":"Dinner","title":"..."} — takes a planned meal off the family week (title optional but REQUIRED when the slot holds several items, so the right one is removed). Only after they say yes: ASK FIRST ("Take tacos off Wednesday dinner?"). To CHANGE a planned meal use plan_meal with "replace":true (also ask first). To MOVE a planned meal to another day or slot ("move X from Sunday lunch to Saturday lunch") use ONE move_meal action: {"type":"move_meal","from_day_offset":N,"from_slot":"Lunch","day_offset":M,"slot":"Lunch"} (leave out "title" to move EVERYTHING in that slot, e.g. "move my Tuesday lunch to Wednesday"; add "title" to move just one item when they name it). It moves the exact meals already planned there, with their recipes and photos. NEVER offer recipe cards for a move and never use plan_meal or remove_meal for it.\n' +
+      '- {"type":"remove_meal","day_offset":2,"slot":"Dinner","title":"..."} — takes a planned meal off the family week (title optional but REQUIRED when the slot holds several items, so the right one is removed). Only after they say yes: ASK FIRST ("Take tacos off Wednesday dinner?"). To CHANGE a planned meal use plan_meal with "replace":true (also ask first). To MOVE a planned meal to another day or slot ("move X from Sunday lunch to Saturday lunch") use ONE move_meal action: {"type":"move_meal","from_day_offset":N,"from_slot":"Lunch","day_offset":M,"slot":"Lunch"} (leave out "title" to move EVERYTHING in that slot, e.g. "move my Tuesday lunch to Wednesday"; add "title" to move just one item when they name it). It moves the exact meals already planned there, with their recipes and photos. NEVER offer recipe cards for a move and never use plan_meal or remove_meal for it. When they name a meal, ALWAYS include its title, even when the calendar shows it in a different slot or day than they said (people misremember, e.g. kebabs said to be at lunch may really be Wednesday dinner); the app finds it and says where it was. Never answer that you do not see it when a similar dish is in the calendar: move it and say where it was.\n' +
       '- {"type":"add_activity","day_offset":3,"label":"Soccer practice","emoji":"⚽","start":"5:30 PM","end":"6:30 PM"} — start/end optional, format "H:MM AM/PM".\n' +
       '- {"type":"show_recipes","item":"sale item name EXACTLY as in the circular list"} — opens that sale item\'s recipes on the circular page.\n' +
       '- {"type":"add_coupon","title":"coupon title EXACTLY as in the coupon lists"} — adds it to the Fern wallet (and its product to the list).\n' +
@@ -324,6 +324,22 @@ async function planMeal(a, env) {
 }
 
 // Move the planned meal at one day+slot to another, as the SAME entry (photo, recipe, sides). No title needed.
+// Loose dish match for moves: "chicken kebabs" = "Chicken and Vegetable Kabobs" (spelling variants, plurals,
+// and every word they said appearing in the title).
+function dishWords(t) {
+  return lc(t).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w && !['and', 'with', 'the', 'a', 'of', 'on', 'in'].includes(w))
+    .map((w) => w.replace(/^(kebob|kabob|kebab|kabab)s?$/, 'kebab').replace(/(.{3,})s$/, '$1'));
+}
+function sameDish(title, want) {
+  const t = lc(title);
+  const w = lc(want);
+  if (!t || !w) return false;
+  if (t === w || t.includes(w) || w.includes(t)) return true;
+  const tw = new Set(dishWords(title));
+  const ww = dishWords(want);
+  return ww.length > 0 && ww.every((x) => tw.has(x));
+}
+
 async function moveMeal(a, env) {
   const SL = ['Breakfast', 'Lunch', 'Dinner'];
   const fk = dateKeyFor(a.from_day_offset);
@@ -335,12 +351,29 @@ async function moveMeal(a, env) {
   const want = lc(a.title);
   const at = fday.filter((m) => lc(m.slot || 'Dinner') === lc(fslot));
   // No title = move everything in that slot ("move my Tuesday lunch to Wednesday").
-  const one = want ? at.find((m) => lc(m.title) === want || lc(m.title).includes(want) || want.includes(lc(m.title))) : null;
+  // A named meal is matched loosely ("chicken kebabs" = "Chicken and Vegetable Kabobs"), first in the slot they
+  // said, then elsewhere that day, then anywhere in the week when it is there once (people misremember the slot).
+  let one = want ? at.find((m) => sameDish(m.title, want)) : null;
+  let srcKey = fk;
+  let foundElsewhere = '';
+  if (want && !one) {
+    const sameDay = fday.filter((m) => sameDish(m.title, want));
+    if (sameDay.length === 1) { one = sameDay[0]; foundElsewhere = `${lc(one.slot || 'Dinner')} on ${formatDayLabel(fk)}`; }
+    else {
+      const hits = [];
+      for (let i = 0; i < 7; i += 1) {
+        const k = dateKeyFor(i);
+        (Array.isArray(plan[k]) ? plan[k] : []).forEach((m) => { if (sameDish(m.title, want)) hits.push({ k, m }); });
+      }
+      if (hits.length === 1) { one = hits[0].m; srcKey = hits[0].k; foundElsewhere = `${lc(one.slot || 'Dinner')} on ${formatDayLabel(srcKey)}`; }
+    }
+  }
   const srcs = one ? [one] : (want ? [] : at);
   if (!srcs.length) return { ok: false, text: `I did not find ${want ? a.title + ' at ' : ''}${fslot.toLowerCase()} planned on ${formatDayLabel(fk)}.` };
-  if (fk === tk && lc(fslot) === lc(tslot)) return { ok: false, text: 'It is already there.' };
+  if (srcKey === tk && lc(srcs[0].slot || 'Dinner') === lc(tslot)) return { ok: false, text: 'It is already there.' };
   const next = { ...plan };
-  next[fk] = fday.filter((m) => !srcs.includes(m));
+  const srcDay = Array.isArray(plan[srcKey]) ? plan[srcKey] : [];
+  next[srcKey] = srcDay.filter((m) => !srcs.includes(m));
   let tday = Array.isArray(next[tk]) ? next[tk] : [];
   srcs.forEach((m) => { tday = addToSlot(tday, { ...m, slot: tslot }); });
   next[tk] = tday;
@@ -348,7 +381,8 @@ async function moveMeal(a, env) {
   await patchCache({ mealPlan: next });
   await env.pushChangedFromStorage({ meal_plan: next });
   const names = srcs.map((m) => m.title).join(', ');
-  return { ok: true, text: `Moved ${names} to ${tslot.toLowerCase()} on ${formatDayLabel(tk)}`, changed: 'mealPlan' };
+  const fromNote = foundElsewhere ? ` (it was at ${foundElsewhere})` : '';
+  return { ok: true, text: `Moved ${names} to ${tslot.toLowerCase()} on ${formatDayLabel(tk)}${fromNote}`, changed: 'mealPlan' };
 }
 
 async function removeMeal(a, env) {
