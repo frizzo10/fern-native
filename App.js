@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { glassesAvailable, getGlassesStatus } from './src/services/glasses';
 import { translations } from './src/constants/translations';
 import { getShoppingDay, scheduleEverydayNudge } from './src/utils/staples';
 import ShoppingDayPrompt from './src/components/ShoppingDayPrompt';
@@ -366,6 +367,17 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
     onArrival: async (store, distMeters) => {
       // In a household only the shopper is greeted and shown the arrival banner.
       try { if (!(await isStoreShopper())) return; } catch (e) { /* no household info: carry on */ }
+      // Glasses test build with the glasses connected: go straight to the store's Shopping page, where Fern greets you
+      // and runs the hands-free "say ready" circular scan (ShoppingScreen decides; it falls back to the normal greeting).
+      if (glassesAvailable) {
+        let connected = false;
+        try { const g = await getGlassesStatus(); connected = g.registration === 'registered' && g.camera === 'granted'; } catch (e) { /* not connected */ }
+        if (connected) {
+          setIsChatOpen(false);
+          navigationRef.current?.navigate('Shopping', { guide: Date.now(), guideStore: String(store?.name || store || ''), greet: true });
+          return;
+        }
+      }
       setArrivedStore(store);
       // Fern greets you out loud the moment you arrive (app open), and says she's here to help.
       try { speakWelcome(t('arrival_greet_say', { store: shortStoreName(store?.name || store) })); } catch (e) { /* ignore */ }

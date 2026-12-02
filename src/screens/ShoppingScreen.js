@@ -30,6 +30,10 @@ import { sendListToInstacart, sendListToKroger, sendListToAlbertsons } from '../
 import Confetti from '../components/Confetti';
 import SaleItemsList from '../components/SaleItemsList';
 import FlyerSection from '../components/trip/FlyerSection';
+import GlassesVoiceScan from '../components/trip/GlassesVoiceScan';
+import { glassesAvailable, getGlassesStatus } from '../services/glasses';
+import { fetchStoreDeals } from '../services/storeDealsService';
+import { zipsByStoreName } from '../utils/storeZip';
 import WeekMealsSection from '../components/trip/WeekMealsSection';
 import CouponPreviewModal from '../components/trip/CouponPreviewModal';
 import { storeCouponUrl } from '../components/trip/DigitalCouponHowTo';
@@ -132,6 +136,7 @@ const GUIDE_SPEECH_DELAY_MS = 3000; // how long the person gets to read the Shop
 export default function ShoppingScreen({ user }) {
   const { t, locale } = useLanguage();
   const [voiceErr, setVoiceErr] = useState('');
+  const [glassGo, setGlassGo] = useState(null); // { at, greeting }: hands-free glasses circular scan on arrival
   const { speakText, prepareSpeech, playPrepared, isSpeaking, stopSpeaking } = useFernVoice({ onError: (m) => { console.warn('[Shopping] voice error:', m); setVoiceErr(String(m || '').slice(0, 120)); }, token: user?.token, enabled: true });
   const { maybeAutoStart, tourKey: activeTourKey, stepIndex: activeTourStepIndex } = useTour();
   const { data, pull, pushChangedFromStorage } = useSync(user);
@@ -402,7 +407,25 @@ export default function ShoppingScreen({ user }) {
   useEffect(() => {
     if (!guideSpeechGo || !tourChecked || activeTourKey) return;
     setGuideSpeechGo(0);
-    const runGuideSpeech = () => {
+    const runGuideSpeech = (skipGlasses) => {
+    // Glasses test build: on a store arrival with the glasses connected and no circular for this store yet,
+    // Fern greets you and runs the hands-free "say ready" scan instead of the normal greeting.
+    if (!skipGlasses && glassesAvailable && route?.params?.greet && !hasDealsRef.current) {
+      const greet = t('arrival_greet_say', { store: String(route.params.guideStore || '').split(/ - |#/)[0].trim() || t('arrival_greet_store_fallback') });
+      (async () => {
+        let ok = false;
+        try {
+          const g = await getGlassesStatus();
+          ok = g.registration === 'registered' && g.camera === 'granted';
+          if (ok && guideStoreName && user?.token) {
+            const shared = await fetchStoreDeals({ token: user.token, stores: [guideStoreName], zips: zipsByStoreName(guideStores) }).catch(() => []);
+            if (shared.length) ok = false; // someone already scanned it: the "Use this ad" button is quicker
+          }
+        } catch (e) { ok = false; }
+        if (ok && navigation.isFocused()) { setIntroBusy(false); setGlassGo({ at: Date.now(), greeting: greet }); } else runGuideSpeech(true);
+      })();
+      return;
+    }
     // First time ever: the full spoken walkthrough, then (when it finishes playing) one AI sentence and "any questions?".
     // Every time after that: skip the tour and go straight to the AI sentence and "any questions?".
     const greeting = route?.params?.greet
@@ -1103,6 +1126,9 @@ export default function ShoppingScreen({ user }) {
           onNext={guideNext}
           onExit={() => setGuideStep(null)}
         />
+      ) : null}
+      {glassGo ? (
+        <GlassesVoiceScan go={glassGo.at} greeting={glassGo.greeting} storeName={guideStoreName} user={user} t={t} onDealsChanged={reloadDeals} onDone={() => setGlassGo(null)} />
       ) : null}
       {(isSpeaking || (introBusy && pillWillSpeak)) ? (
         <View style={styles.fernSpeakWrap} pointerEvents="none">
