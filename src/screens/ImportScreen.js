@@ -133,7 +133,7 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
   }, []);
 
   async function handlePickPhoto(fromCamera, forDish = false) {
-    const opts = forDish ? { maxWidth: 1600, quality: 0.6 } : {};
+    const opts = forDish ? { maxWidth: 1600, quality: 0.6 } : { maxWidth: 2000, quality: 0.7 };
     const result = fromCamera ? await pickPhotoFromCamera(opts) : await pickPhotoFromLibrary(opts);
     if (result.permissionDenied) {
       Alert.alert(t('import_permission_needed'));

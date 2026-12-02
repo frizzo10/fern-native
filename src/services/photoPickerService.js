@@ -1,4 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
+import { canShrink, shrinkToJpeg } from '../utils/imageShrink';
 
 function normalizeAsset(asset) {
     if (!asset) return null;
@@ -12,11 +13,15 @@ function normalizeAsset(asset) {
     };
 }
 
-// On-phone shrink is OFF until build 1.1.12 (which contains expo-image-manipulator) is installed:
-// requiring the module on an older binary raises "Cannot find native module" that try/catch cannot stop.
-// To restore: load it once at the top of a small file inside try/catch, then resize here.
+// Shrinks the picked photo to a JPEG at most maxWidth wide when this build has the image-manipulator
+// native module (imageShrink.js checks with requireOptionalNativeModule, so older builds just skip it).
+// Without this a full-size screenshot (PNG) is several MB and the server answers 413 (too large).
 async function shrinkAsset(asset, maxWidth) {
-    return asset;
+    if (!asset || !maxWidth || !canShrink) return asset;
+    const w = asset.width && asset.width < maxWidth ? asset.width : maxWidth;
+    const out = await shrinkToJpeg(asset.uri, w, 0.6);
+    if (!out) return asset;
+    return { ...asset, uri: out.uri, base64: out.base64, mimeType: 'image/jpeg', width: w, height: undefined };
 }
 
 async function pickFromSource(launchFn, requestPermissionFn, { quality = 0.6, maxWidth, onStage } = {}) {
