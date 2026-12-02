@@ -128,9 +128,11 @@ export function useAuth() {
           console.log('🔁✅ Refresh succeeded');
           return { token: data.token, refreshToken: data.refreshToken || refreshToken };
         }
-        const msg = String((data && data.error) || '');
+        const msg = String((data && (data.error || data.code)) || '');
         console.warn('🔁❌ Refresh failed:', res.status, msg.slice(0, 120));
-        if (/already used|abuse|invalid refresh|refresh token not found|revoked|session.*not.*found/i.test(msg)) return { dead: true };
+        // An older server answered a refused renewal as success with no token; that also means the sign-in is over.
+        if (data && data.success && !data.token) return { dead: true };
+        if (/already.?used|abuse|invalid refresh|refresh.?token.?not.?found|revoked|session.*not.*found|token refresh failed/i.test(msg)) return { dead: true };
         return null;
       } catch (e) {
         console.warn('🔁❌ Refresh request threw:', e.message);
