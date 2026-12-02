@@ -4,6 +4,7 @@ import { colors, radius, shadow } from '../../constants/tokens';
 import { scanCircular } from '../../services/scanCircularService';
 import { discardLatestScan, fetchStoreDeals } from '../../services/storeDealsService';
 import { pickPhotoFromCamera, pickPhotoFromLibrary } from '../../services/photoPickerService';
+import { captureFlyerPhoto, glassesAvailable } from '../../services/glasses';
 import { zipsByStoreName } from '../../utils/storeZip';
 import { dealsForStore } from '../../utils/flyerStore';
 import { loadWeekDeals, replaceWeekDeals, saveWeekDeals } from '../../utils/savings';
@@ -17,6 +18,7 @@ let lastScanMemo = null;
 export default function FlyerSection({ user, stores, t, weekDeals, onDealsChanged, onScanned, onOpenStore, embedded }) {
   const [shared, setShared] = useState([]); // [{ store, scannedAt, itemCount, items }]
   const [busy, setBusy] = useState(false);
+  const [glassStep, setGlassStep] = useState(null); // { step: 'connect' | 'look', n } while the glasses take the photo
   const [last, setLastState] = useState(lastScanMemo); // { store, validDates, count, before }
   const setLast = (v) => { lastScanMemo = v; setLastState(v); };
   // The remembered scan line belongs to one store; never show Publix's "Read 8 items" while looking at Harris Teeter.
@@ -57,8 +59,22 @@ export default function FlyerSection({ user, stores, t, weekDeals, onDealsChange
     onScanned?.();
   };
 
+  // source: true = phone camera, false = photo library, 'glasses' = Meta glasses camera (glasses test build only).
   const scan = async (fromCamera) => {
-    const picked = fromCamera ? await pickPhotoFromCamera({ quality: 0.5, maxWidth: 1800 }) : await pickPhotoFromLibrary({ quality: 0.5, maxWidth: 1800 });
+    let picked;
+    if (fromCamera === 'glasses') {
+      try {
+        const photo = await captureFlyerPhoto({ onStatus: setGlassStep });
+        picked = { photo };
+      } catch (e) {
+        Alert.alert(t('glasses_flyer_failed_title'), String(e?.message || e));
+        return;
+      } finally {
+        setGlassStep(null);
+      }
+    } else {
+      picked = fromCamera ? await pickPhotoFromCamera({ quality: 0.5, maxWidth: 1800 }) : await pickPhotoFromLibrary({ quality: 0.5, maxWidth: 1800 });
+    }
     if (picked.permissionDenied) {
       Alert.alert(t('permission_needed_title'), t('photo_permission_denied_desc'));
       return;
@@ -152,7 +168,13 @@ export default function FlyerSection({ user, stores, t, weekDeals, onDealsChange
         </View>
       ) : null}
 
-      {busy ? (
+      {glassStep ? (
+        <View style={styles.busyBox}>
+          <ActivityIndicator size="large" color={'#4E7A54'} />
+          <Text style={styles.busyTitle}>{glassStep.step === 'connect' ? t('glasses_flyer_connecting') : glassStep.n > 0 ? t('glasses_flyer_look', { n: glassStep.n }) : t('glasses_flyer_snap')}</Text>
+          <Text style={styles.busyHint}>{t('glasses_flyer_hint')}</Text>
+        </View>
+      ) : busy ? (
         <View style={styles.busyBox}>
           <ActivityIndicator size="large" color={'#4E7A54'} />
           <Text style={styles.busyTitle}>{t('trip_flyer_scanning_title')}</Text>
@@ -169,6 +191,11 @@ export default function FlyerSection({ user, stores, t, weekDeals, onDealsChange
           </TouchableOpacity>
         </View>
       )}
+      {!busy && !glassStep && glassesAvailable ? (
+        <TouchableOpacity style={[styles.ghost, styles.glassBtn]} activeOpacity={0.88} onPress={() => scan('glasses')}>
+          <Text style={styles.ghostText}>{t('trip_flyer_glasses')}</Text>
+        </TouchableOpacity>
+      ) : null}
 
       {lastHere ? (
         <View style={styles.readBox}>
@@ -196,6 +223,7 @@ const styles = StyleSheet.create({
   primary: { backgroundColor: '#4E7A54', borderRadius: 999, paddingVertical: 10, alignItems: 'center' },
   primaryText: { color: '#fff', fontWeight: '800', fontSize: 14 },
   btnRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  glassBtn: { flex: 0, marginTop: 10 },
   ghost: { flex: 1, borderWidth: 1, borderColor: '#4E7A54', borderRadius: 999, paddingVertical: 10, alignItems: 'center' },
   ghostText: { color: '#4E7A54', fontWeight: '700', fontSize: 14 },
   busyBox: { alignItems: 'center', gap: 6, marginTop: 12, paddingVertical: 18, paddingHorizontal: 14, borderRadius: 14, borderWidth: 2, borderColor: '#4E7A54', backgroundColor: '#ECF2E6' },

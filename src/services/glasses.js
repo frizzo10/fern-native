@@ -65,7 +65,7 @@ export async function allowGlassesCamera() {
 // The SDK starts sessions and streams asynchronously and reports failures (e.g. noEligibleDevice) as events, not as
 // thrown errors, so this waits for the session to be "started" and the stream to be "streaming" before saying ready.
 // onStatus(text) gets each step for the on-screen line; onLost(reason) fires if the session or stream dies later.
-export async function startLookSession({ onTap, onStatus, onLost } = {}) {
+export async function startLookSession({ onTap, onStatus, onLost, resolution = 'medium' } = {}) {
   await ensureConfigured();
   const tell = (x) => { try { if (onStatus) onStatus(x); } catch (e) { /* ignore */ } };
   let sessionId = null;
@@ -122,7 +122,12 @@ export async function startLookSession({ onTap, onStatus, onLost } = {}) {
     await native.startSession(sessionId);
     await waitFor(() => sessState === 'started', () => sessErr || (sessState === 'stopped' ? 'session stopped' : null), 20000, 'session start');
     tell('starting the camera');
-    await native.addCameraToSession(sessionId, { resolution: 'medium', frameRate: 15 });
+    try {
+      await native.addCameraToSession(sessionId, { resolution, frameRate: 15 });
+    } catch (e) {
+      if (resolution === 'medium') throw e;
+      await native.addCameraToSession(sessionId, { resolution: 'medium', frameRate: 15 }); // 'high' refused: use the usual size
+    }
     await waitFor(() => streamState === 'streaming', () => streamErr || sessErr || (streamState === 'stopped' ? 'camera stopped' : null), 20000, 'camera start');
   } catch (e) {
     cleanup();
@@ -157,7 +162,7 @@ export async function startLookSession({ onTap, onStatus, onLost } = {}) {
 }
 
 // Takes one photo from the running glasses stream and returns it as a small base64 JPEG.
-export async function captureLook(timeoutMs = 12000) {
+export async function captureLook(timeoutMs = 12000, maxWidth = 1400) {
   await ensureConfigured();
   const filePath = await new Promise((resolve, reject) => {
     let done = false;
@@ -173,7 +178,27 @@ export async function captureLook(timeoutMs = 12000) {
   });
   if (!filePath) throw new Error('the glasses did not send a photo');
   const uri = String(filePath).startsWith('file://') ? filePath : `file://${filePath}`;
-  const small = await shrinkToJpeg(uri, 1400, 0.6);
+  const small = await shrinkToJpeg(uri, maxWidth, 0.6);
   if (small) return small.base64;
   return FileSystem.readAsStringAsync(uri, { encoding: 'base64' });
+}
+
+// One photo of a paper circular through the glasses (flyer scan): its own short session at the highest stream size,
+// a spoken-free countdown so the person can look at the page, one photo, then the session is closed.
+// onStatus({ step: 'connect' | 'look', n }) drives the on-screen line. Returns { base64, mimeType }.
+export async function captureFlyerPhoto({ onStatus, countdown = 3 } = {}) {
+  const tell = (x) => { try { if (onStatus) onStatus(x); } catch (e) { /* ignore */ } };
+  tell({ step: 'connect' });
+  const session = await startLookSession({ resolution: 'high' });
+  try {
+    for (let n = countdown; n > 0; n -= 1) {
+      tell({ step: 'look', n });
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    tell({ step: 'look', n: 0 });
+    const base64 = await captureLook(15000, 1800);
+    return { base64, mimeType: 'image/jpeg' };
+  } finally {
+    await session.stop();
+  }
 }
