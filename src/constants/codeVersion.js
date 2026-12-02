@@ -1,1 +1,1 @@
-export const CODE_VERSION = "12-02 a: sign-in expired banner really shows";
+export const CODE_VERSION = "12-02 b: glasses find items in a section";

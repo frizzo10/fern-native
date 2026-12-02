@@ -329,8 +329,15 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     setStatus(t('glasses_looking'));
     try {
       const imageData = await captureLook();
-      const listForAi = open.map((i) => ({ id: i.id, text: i.text }));
+      const listForAi = open.map((i) => ({ id: i.id, text: i.text, section: nameOf(i.sectionKey) }));
       const r = await lookAtItem({ imageData, list: listForAi, deals, store: storeName, locale });
+      if (r.kind === 'scene') {
+        // A whole section in view: Fern says where the list items are; nothing is checked off.
+        const line = r.say || t('glasses_unsure');
+        setStatus(line);
+        say(line);
+        return;
+      }
       const dealLine = r.deal && r.deal.price ? t('glasses_on_sale', { price: r.deal.price }) : '';
       const hit = r.listId ? open.find((i) => String(i.id) === String(r.listId) || (i.ids || []).map(String).includes(String(r.listId))) : null;
       if (hit) {

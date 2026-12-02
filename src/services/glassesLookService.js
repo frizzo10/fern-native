@@ -1,5 +1,6 @@
 // Sends one glasses photo + the open list + this store's sale items to the web `glasses-look` function.
-// Returns { seen, listId, listText, deal, say } (see the web repo's glasses-look.js).
+// Returns { kind: 'item', seen, listId, listText, deal, say } for one product, or
+// { kind: 'scene', area, spots: [{ listId, text, where }], missing, say } when a whole section is in view (see the web repo's glasses-look.js).
 const URL = 'https://app.clickpickandcook.com/.netlify/functions/glasses-look';
 
 export async function lookAtItem({ imageData, list, deals, store, locale, timeoutMs = 25000 }) {
@@ -11,7 +12,7 @@ export async function lookAtItem({ imageData, list, deals, store, locale, timeou
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         imageData,
-        list: (list || []).map((it) => ({ id: String(it.id), text: it.text })),
+        list: (list || []).map((it) => ({ id: String(it.id), text: it.text, section: it.section || '' })),
         deals: (deals || []).slice(0, 120).map((d) => ({
           name: d.name,
           brand: d.brand || '',

@@ -173,7 +173,7 @@ export async function captureLook(timeoutMs = 12000) {
   });
   if (!filePath) throw new Error('the glasses did not send a photo');
   const uri = String(filePath).startsWith('file://') ? filePath : `file://${filePath}`;
-  const small = await shrinkToJpeg(uri, 1024, 0.6);
+  const small = await shrinkToJpeg(uri, 1400, 0.6);
   if (small) return small.base64;
   return FileSystem.readAsStringAsync(uri, { encoding: 'base64' });
 }
