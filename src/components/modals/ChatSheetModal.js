@@ -322,7 +322,10 @@ export default function ChatSheetModal({
         return;
       }
       if (!res.ok) {
-        throw new Error(`ai request failed: ${res.status}`);
+        // Show the server's own reason (first 120 characters) so a failure can be diagnosed from a screenshot.
+        let why = '';
+        try { const eb = await res.json(); why = String(eb?.error || '').slice(0, 120); } catch (_) {}
+        throw new Error(`ai request failed: ${res.status}${why ? ` (${why})` : ''}`);
       }
       const d = await res.json();
       const rawText = d?.content?.[0]?.text ?? d?.data?.content?.[0]?.text ?? '';
