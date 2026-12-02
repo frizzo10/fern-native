@@ -125,6 +125,12 @@ async function arrivalBody() {
   return dict.geofence_arrived_body_pro_max || translations.en.geofence_arrived_body_pro_max;
 }
 
+async function arrivalSoundName() {
+  let locale = 'en';
+  try { locale = (await AsyncStorage.getItem(LOCALE_KEY)) || 'en'; } catch (e) { /* default */ }
+  return locale === 'es' ? 'fern_arrival_es.wav' : 'fern_arrival_en.wav';
+}
+
 export async function notifyArrival(name) {
   // Store alerts are a Pro Max feature; everyone else is left alone.
   if (!(await hasProMax())) return;
@@ -133,6 +139,8 @@ export async function notifyArrival(name) {
     content: {
       title: `🛒 ${name}`,
       body: await arrivalBody(),
+      // Fern's spoken welcome, built into the app from 1.1.12 (iOS plays the normal sound when the file isn't there).
+      sound: await arrivalSoundName(),
       data: { store: name, type: 'store_arrival' },
     },
     trigger: null, // immediately

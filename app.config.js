@@ -30,8 +30,26 @@ function dedupeDomains(config) {
   return { ...config, ios: { ...ios, associatedDomains: [...new Set(ios.associatedDomains)] } };
 }
 
+// Fern's spoken arrival notification sound (assets/sounds/fern_arrival_<lang>.wav, made by scripts/make-arrival-sound.sh).
+// Added to the expo-notifications plugin only when the files exist, so a build without them still works.
+// iOS plays the default sound when a named sound is not in the app, so older builds are unaffected.
+function withArrivalSounds(config) {
+  const fs = require('fs');
+  const path = require('path');
+  const files = ['en', 'es'].map((l) => `./assets/sounds/fern_arrival_${l}.wav`)
+    .filter((f) => fs.existsSync(path.join(__dirname, f)));
+  if (!files.length) return config;
+  const plugins = (config.plugins || []).map((p) => {
+    const name = Array.isArray(p) ? p[0] : p;
+    if (name !== 'expo-notifications') return p;
+    const opts = Array.isArray(p) && p[1] ? p[1] : {};
+    return ['expo-notifications', { ...opts, sounds: files }];
+  });
+  return { ...config, plugins };
+}
+
 module.exports = ({ config: rawConfig }) => {
-  const config = dedupeDomains(rawConfig);
+  const config = withArrivalSounds(dedupeDomains(rawConfig));
   if (process.env.FERN_GLASSES !== '1') return config;
   let found = false;
   try { require.resolve('@chrisgocode/expo-meta-wearables-dat/app.plugin.js'); found = true; } catch (e) { found = false; }
