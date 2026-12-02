@@ -1,1 +1,1 @@
-export const CODE_VERSION = "12-02 f: move finds the dish from your own words";
+export const CODE_VERSION = "12-02 g: move only the dish you named";

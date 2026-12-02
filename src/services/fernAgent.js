@@ -388,6 +388,14 @@ async function moveMeal(a, env) {
       one = best.m; srcKey = best.k; foundElsewhere = `${lc(one.slot || 'Dinner')} on ${formatDayLabel(srcKey)}`;
     }
   }
+  // No title but the slot holds several meals: move only the one the person named (field case 12-02:
+  // "move the chicken kebabs ... to lunch" moved both of Wednesday's dinners). All of them only when
+  // nothing they said picks one out, or they asked for everything ("move all of Wednesday's dinner").
+  if (!want && !one && at.length > 1 && env?.userText && !/\b(all|everything|both|whole|entire|todo|todos|ambos)\b/i.test(env.userText)) {
+    const said = new Set(dishWords(env.userText));
+    const scored = at.map((m) => ({ m, n: dishWords(m.title).filter((w) => said.has(w)).length })).sort((x, y) => y.n - x.n);
+    if (scored[0].n > 0 && scored[0].n > scored[1].n) one = scored[0].m;
+  }
   const srcs = one ? [one] : (want ? [] : at);
   if (!srcs.length) return { ok: false, text: `I did not find ${want ? a.title + ' at ' : ''}${fslot.toLowerCase()} planned on ${formatDayLabel(fk)}.` };
   if (srcKey === tk && lc(srcs[0].slot || 'Dinner') === lc(tslot)) return { ok: false, text: 'It is already there.' };
