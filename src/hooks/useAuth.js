@@ -47,6 +47,8 @@ const supabase = createClient(
   { auth: { storage: AsyncStorage } }
 );
 
+const refreshInflight = new Map();
+
 // A fetch that gives up after `ms` (a stalled request on a slow connection used to hang sign-in forever).
 async function fetchWithTimeout(url, opts, ms) {
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -100,34 +102,45 @@ export function useAuth() {
   // visible "couldn't sync -- retry" banner instead of the failure being a
   // silent console.warn nobody sees (see syncPull below).
   const [syncError, setSyncError] = useState(false);
+  // The saved sign-in can no longer be renewed (the server ended it): the person has to sign in again.
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   // Remembered across sign-outs: a phone that has signed in before opens the login screen on Sign In, a fresh install on Create account.
   useEffect(() => { if (user?.id) AsyncStorage.setItem('fern_has_signed_in', '1').catch(() => {}); }, [user?.id]);
 
   // ── Refresh token ────────────────────────────────────────────────────────────
-  const tryRefreshToken = async (refreshToken) => {
-    console.log('\n🔁🔁🔁 ============================================');
-    console.log('🔁🔁🔁  TOKEN REFRESH INITIATED');
-    console.log('🔁🔁🔁 ============================================\n');
-    try {
-      const res = await fetchWithTimeout(AUTH_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'refresh', refreshToken }),
-      }, 15000);
-      const data = await readJson(res);
-      console.log('🔁 Refresh response status:', res.status);
-      console.log('🔁 Refresh response:', data && data.success ? 'ok' : (data && data.error) || 'failed');
-      if (!data.success || !data.token) {
-        console.warn('🔁❌ Refresh failed — no token in response');
+  // Returns { token, refreshToken } on success, { dead: true } when the server says this refresh token can never work
+  // again (already used / revoked: the person must sign in again), or null for a passing failure (offline, slow).
+  // One request per refresh token at a time: two refreshes with the same token make Supabase treat the second as
+  // reuse ("Possible abuse attempt") and end the whole session.
+  const tryRefreshToken = (refreshToken) => {
+    if (!refreshToken) return Promise.resolve(null);
+    if (refreshInflight.has(refreshToken)) return refreshInflight.get(refreshToken);
+    const p = (async () => {
+      try {
+        const res = await fetchWithTimeout(AUTH_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'refresh', refreshToken }),
+        }, 15000);
+        const data = await readJson(res);
+        if (data && data.success && data.token) {
+          console.log('🔁✅ Refresh succeeded');
+          return { token: data.token, refreshToken: data.refreshToken || refreshToken };
+        }
+        const msg = String((data && data.error) || '');
+        console.warn('🔁❌ Refresh failed:', res.status, msg.slice(0, 120));
+        if (/already used|abuse|invalid refresh|refresh token not found|revoked|session.*not.*found/i.test(msg)) return { dead: true };
         return null;
+      } catch (e) {
+        console.warn('🔁❌ Refresh request threw:', e.message);
+        return null;
+      } finally {
+        setTimeout(() => refreshInflight.delete(refreshToken), 0);
       }
-      console.log('🔁✅ Refresh succeeded — new token obtained');
-      return { token: data.token, refreshToken: data.refreshToken || refreshToken };
-    } catch (e) {
-      console.warn('🔁❌ Refresh request threw:', e.message);
-      return null;
-    }
+    })();
+    refreshInflight.set(refreshToken, p);
+    return p;
   };
 
   // Load persisted user on mount; attempt token refresh if we have a stored refreshToken
@@ -152,7 +165,8 @@ export function useAuth() {
         // Try to silently refresh the token so the session stays alive
         if (savedUser.refreshToken) {
           const refreshed = await tryRefreshToken(savedUser.refreshToken);
-          if (refreshed) {
+          if (refreshed?.dead) setSessionExpired(true);
+          if (refreshed?.token) {
             const updatedUser = { ...savedUser, token: refreshed.token, refreshToken: refreshed.refreshToken };
             await SecureStore.setItemAsync(AUTH_KEY, JSON.stringify(updatedUser));
             await saveAuthMirror(JSON.stringify({
@@ -264,7 +278,7 @@ export function useAuth() {
         // Only for the same email: a wrong password must never sign someone into the account last used on this phone.
         if (storedAuth?.refreshToken && String(storedAuth.email || '').trim().toLowerCase() === String(email || '').trim().toLowerCase()) {
           const refreshed = await tryRefreshToken(storedAuth.refreshToken);
-          if (refreshed) {
+          if (refreshed?.token) {
             console.log('🔷✅ Refresh token fallback succeeded — restoring session');
             const updatedUser = {
               ...storedAuth,
@@ -518,6 +532,7 @@ export function useAuth() {
       refreshingRef.current = true;
       try {
         const refreshed = await tryRefreshToken(u.refreshToken);
+        if (refreshed?.dead) { setSessionExpired(true); return; }
         const still = userRef.current;
         if (refreshed?.token && still && still.id === u.id) {
           const updated = { ...still, token: refreshed.token, refreshToken: refreshed.refreshToken || still.refreshToken };
@@ -542,7 +557,14 @@ export function useAuth() {
     let token = user.token;
     if (user.refreshToken) {
       const refreshed = await tryRefreshToken(user.refreshToken);
-      if (refreshed?.token) token = refreshed.token;
+      if (refreshed?.token) {
+        token = refreshed.token;
+        // Keep the renewed keys: the old refresh token is now used up, and losing the new one ends the sign-in.
+        const updated = { ...user, token: refreshed.token, refreshToken: refreshed.refreshToken || user.refreshToken };
+        await SecureStore.setItemAsync(AUTH_KEY, JSON.stringify(updated)).catch(() => {});
+        await saveAuthMirror(JSON.stringify({ id: updated.id, email: updated.email, token: updated.token, refreshToken: updated.refreshToken }));
+        setUser(updated);
+      }
     }
     const res = await fetchWithTimeout(AUTH_URL, {
       method: 'POST',
@@ -556,6 +578,17 @@ export function useAuth() {
     await SecureStore.deleteItemAsync(AUTH_KEY).catch(() => {});
     try { await supabase.auth.signOut(); } catch (e) { /* already gone */ }
     clearGrant();
+    setUser(null);
+  };
+
+  // ── Sign in again after the sign-in expired ──────────────────────────────────
+  // Unlike signOut this keeps everything on the phone, including changes that never reached the server: after the
+  // person signs in with the same account, syncPull keeps them (fern_sync_unsent) and the next push uploads them.
+  const signInAgain = async () => {
+    await SecureStore.deleteItemAsync(AUTH_KEY).catch(() => {});
+    await clearAuthMirror();
+    setSessionExpired(false);
+    setSyncError(false);
     setUser(null);
   };
 
@@ -587,5 +620,7 @@ export function useAuth() {
     tryRefreshToken,
     syncError,
     retrySync,
+    sessionExpired,
+    signInAgain,
   };
 }

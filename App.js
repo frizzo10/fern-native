@@ -124,7 +124,7 @@ function ArrivalBanner({ store, onShop, onDismiss }) {
   );
 }
 
-function SyncFailedBanner({ onRetry, onDismiss }) {
+function SyncFailedBanner({ onRetry, onDismiss, expired, onSignIn }) {
   const { t } = useLanguage();
   const [retrying, setRetrying] = useState(false);
   const slideAnim = React.useRef(new Animated.Value(-100)).current;
@@ -134,6 +134,7 @@ function SyncFailedBanner({ onRetry, onDismiss }) {
   }, []);
 
   const handleRetry = async () => {
+    if (expired) { onSignIn?.(); return; }
     setRetrying(true);
     await onRetry();
     setRetrying(false);
@@ -143,12 +144,12 @@ function SyncFailedBanner({ onRetry, onDismiss }) {
     <Animated.View style={[styles.banner, styles.syncBanner, { transform: [{ translateY: slideAnim }] }]}>
       <Text style={styles.bannerEmoji}>⚠️</Text>
       <View style={styles.bannerText}>
-        <Text style={styles.bannerTitle}>{t('sync_failed_title') || "Couldn't sync your data"}</Text>
+        <Text style={styles.bannerTitle}>{expired ? t('session_expired_title') : (t('sync_failed_title') || "Couldn't sync your data")}</Text>
       </View>
       <TouchableOpacity style={styles.bannerBtn} onPress={handleRetry} disabled={retrying}>
         {retrying
           ? <ActivityIndicator size="small" color="#fff" />
-          : <Text style={styles.bannerBtnText}>{t('retry') || 'Retry'}</Text>
+          : <Text style={styles.bannerBtnText}>{expired ? t('session_signin_btn') : (t('retry') || 'Retry')}</Text>
         }
       </TouchableOpacity>
       <TouchableOpacity onPress={onDismiss} style={styles.bannerClose}>
@@ -268,7 +269,7 @@ function shortStoreName(name) {
   return String(name || '').split(/ - |#/)[0].trim() || String(name || '');
 }
 
-function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores, syncError, retrySync }) {
+function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores, syncError, retrySync, sessionExpired, signInAgain }) {
   const { t } = useLanguage();
   const { visible: isAccountOpen, open: openAccountModal, close: closeAccount } = useAccountModal();
   const {
@@ -478,8 +479,8 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
   // A dismissed banner should come back if sync fails again later, rather
   // than staying hidden for the rest of the session after the first dismiss.
   useEffect(() => {
-    if (syncError) setSyncBannerDismissed(false);
-  }, [syncError]);
+    if (syncError || sessionExpired) setSyncBannerDismissed(false);
+  }, [syncError, sessionExpired]);
 
   // When a tour starts (e.g. "Take a Tour" from AccountScreen/PlansScreen),
   // switch to the tab it's narrating so that real, live screen is what's
@@ -523,8 +524,10 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
       <StatusBar style="dark" />
       {/* Sync failure banner -- shown above the arrival banner since a
           failed sync is a more fundamental problem than a store arrival */}
-      {syncError && !syncBannerDismissed && (
+      {(syncError || sessionExpired) && !syncBannerDismissed && (
         <SyncFailedBanner
+          expired={sessionExpired}
+          onSignIn={signInAgain}
           onRetry={retrySync}
           onDismiss={() => setSyncBannerDismissed(true)}
         />
@@ -777,7 +780,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
 }
 
 function MainAppContent() {
-  const { user, loading, signInWithSupabase, signUpWithSupabase, forgotPassword, resetPassword, signInWithApple, signInWithGoogle, appleAvailable, googleAvailable, signOut, deleteAccount, syncError, retrySync } = useAuth();
+  const { user, loading, signInWithSupabase, signUpWithSupabase, forgotPassword, resetPassword, signInWithApple, signInWithGoogle, appleAvailable, googleAvailable, signOut, deleteAccount, syncError, retrySync, sessionExpired, signInAgain } = useAuth();
   const { loginPurchaser, logoutPurchaser, tier: rcTier, loading: rcLoading } = useRevenueCat();
   const { pushChangedFromStorage, data: syncData } = useSync(user);
   console.log('📱 App rendering, current user:', user?.email || 'none', 'loading:', loading);
@@ -903,7 +906,7 @@ function MainAppContent() {
 
   return (
     <>
-      <AppNavigator user={user} signOut={handleSignOut} deleteAccount={handleDeleteAccount} userStores={syncData.userStores} syncError={syncError} retrySync={retrySync} />
+      <AppNavigator user={user} signOut={handleSignOut} deleteAccount={handleDeleteAccount} userStores={syncData.userStores} syncError={syncError} retrySync={retrySync} sessionExpired={sessionExpired} signInAgain={signInAgain} />
       <ShoppingDayPrompt userId={user?.id} />
     </>
   );
