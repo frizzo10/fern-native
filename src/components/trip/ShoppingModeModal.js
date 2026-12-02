@@ -40,6 +40,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     enabled: Boolean(visible && voice),
   });
   const [skipped, setSkipped] = useState([]); // group ids left behind with "Next section"
+  const [focusKey, setFocusKey] = useState(null); // the section the glasses last saw you in; it wins over Fern's order
   const [status, setStatus] = useState('');
   const announced = useRef(false);
   const [celebrate, setCelebrate] = useState(null); // { section, next } while a finished section is celebrated
@@ -85,8 +86,9 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
 
   const flat = useMemo(() => sections.flatMap((s) => s.items.map((it) => ({ ...it, sectionKey: s.key }))), [sections]);
   const open = flat.filter((i) => !i.checked);
-  // The section you are in = the first section that still has something to get (and was not left behind).
-  const current = open.find((i) => !skipped.includes(i.id)) || null;
+  // The section you are in = the one the glasses last saw you in (while it still has something to get), else the
+  // first section that still has something to get (and was not left behind).
+  const current = (focusKey && open.find((i) => i.sectionKey === focusKey)) || open.find((i) => !skipped.includes(i.id)) || null;
   const sectionOf = (key) => sections.find((s) => s.key === key);
   const openIn = (key) => open.filter((i) => i.sectionKey === key).length;
   const nameOf = (key) => sectionOf(key)?.name || '';
@@ -180,7 +182,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
 
   // Start fresh each time it opens, and read the first section.
   useEffect(() => {
-    if (!visible) { announced.current = false; setPicked(false); setSkipped([]); setStatus(''); setCelebrate(null); setShowRecap(false); setShowCoupons(false); resetSpeech(); stopSpeaking?.(); return; }
+    if (!visible) { announced.current = false; setPicked(false); setSkipped([]); setFocusKey(null); setStatus(''); setCelebrate(null); setShowRecap(false); setShowCoupons(false); resetSpeech(); stopSpeaking?.(); return; }
     if (!picked || announced.current || !current) return;
     announced.current = true;
     say([t(storeName ? 'shopmode_start_store' : 'shopmode_start', { store: storeName, n: open.length }), intro(current.sectionKey)], { keep: true, section: current.sectionKey });
@@ -331,16 +333,26 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       const imageData = await captureLook();
       const listForAi = open.map((i) => ({ id: i.id, text: i.text, section: nameOf(i.sectionKey) }));
       const r = await lookAtItem({ imageData, list: listForAi, deals, store: storeName, locale });
+      const findOpen = (id) => (id ? open.find((i) => String(i.id) === String(id) || (i.ids || []).map(String).includes(String(id))) : null);
       if (r.kind === 'scene') {
-        // A whole section in view: Fern says where the list items are; nothing is checked off.
+        // A whole section in view: Fern says where the list items are; nothing is checked off. The screen jumps to
+        // the section the photo shows (most of the list items she saw or expects there), so screen and voice match.
+        const votes = {};
+        [...(r.spots || []), ...(r.missing || [])].forEach((x) => {
+          const it = findOpen(x && x.listId);
+          if (it) votes[it.sectionKey] = (votes[it.sectionKey] || 0) + 1;
+        });
+        const seenKey = Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0];
+        if (seenKey) setFocusKey(seenKey);
         const line = r.say || t('glasses_unsure');
         setStatus(line);
         say(line);
         return;
       }
       const dealLine = r.deal && r.deal.price ? t('glasses_on_sale', { price: r.deal.price }) : '';
-      const hit = r.listId ? open.find((i) => String(i.id) === String(r.listId) || (i.ids || []).map(String).includes(String(r.listId))) : null;
+      const hit = findOpen(r.listId);
       if (hit) {
+        if (current && hit.sectionKey !== current.sectionKey) setFocusKey(hit.sectionKey);
         await got(hit, dealLine ? [dealLine] : []);
       } else {
         say(r.say || t('glasses_unsure'));
@@ -367,6 +379,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     const next = open.find((i) => i.sectionKey !== key && !skipped.includes(i.id));
     const go = () => {
       setSkipped((prev) => [...prev, ...left.map((i) => i.id)]);
+      setFocusKey(null);
       if (next) say([t('shopmode_moving', { section: nameOf(next.sectionKey) }), intro(next.sectionKey)], { keep: true, section: next.sectionKey });
     };
     Alert.alert(

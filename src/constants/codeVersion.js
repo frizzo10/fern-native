@@ -1,1 +1,1 @@
-export const CODE_VERSION = "12-02 b: glasses find items in a section";
+export const CODE_VERSION = "12-02 c: glasses move the list to your section";
