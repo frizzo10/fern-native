@@ -438,7 +438,7 @@ export default function ChatSheetModal({
       }
 
       if (agentOn && Array.isArray(parsed?.actions) && parsed.actions.length) {
-        const done = await executeAgentActions(parsed.actions, { pushChangedFromStorage, token: user?.token, canSaveUnlimited: !isFreeRef.current });
+        const done = await executeAgentActions(parsed.actions, { pushChangedFromStorage, token: user?.token, canSaveUnlimited: !isFreeRef.current, userText: text });
         if (done.lines.length) {
           setMessages(prev => [...prev, { role: 'fern', text: done.lines.join('\n') }]);
           await pull();

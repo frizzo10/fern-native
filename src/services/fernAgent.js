@@ -368,6 +368,26 @@ async function moveMeal(a, env) {
       if (hits.length === 1) { one = hits[0].m; srcKey = hits[0].k; foundElsewhere = `${lc(one.slot || 'Dinner')} on ${formatDayLabel(srcKey)}`; }
     }
   }
+  // No title and nothing in the slot they named: the model left the dish name out (field case 12-02:
+  // "move the chicken kebabs ... to lunch on the third" came back as from Thu lunch, no title).
+  // Find the meal in the week whose title shares the most dish words with what the person typed.
+  if (!want && !at.length && env?.userText) {
+    const said = new Set(dishWords(env.userText));
+    const scored = [];
+    for (let i = 0; i < 7; i += 1) {
+      const k = dateKeyFor(i);
+      (Array.isArray(plan[k]) ? plan[k] : []).forEach((m) => {
+        const n = dishWords(m.title).filter((w) => said.has(w)).length;
+        if (n > 0) scored.push({ k, m, n });
+      });
+    }
+    scored.sort((x, y) => y.n - x.n);
+    const best = scored[0];
+    const tie = scored[1] && scored[1].n === best?.n;
+    if (best && !tie && (best.n >= 2 || scored.length === 1)) {
+      one = best.m; srcKey = best.k; foundElsewhere = `${lc(one.slot || 'Dinner')} on ${formatDayLabel(srcKey)}`;
+    }
+  }
   const srcs = one ? [one] : (want ? [] : at);
   if (!srcs.length) return { ok: false, text: `I did not find ${want ? a.title + ' at ' : ''}${fslot.toLowerCase()} planned on ${formatDayLabel(fk)}.` };
   if (srcKey === tk && lc(srcs[0].slot || 'Dinner') === lc(tslot)) return { ok: false, text: 'It is already there.' };
