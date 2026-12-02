@@ -20,7 +20,7 @@ function isFernVoiceEnabledValue(raw) {
 
 // onEmpty: called when a recording came back with no words. noSpeechMs (0 = off): stop a recording that has heard no speech
 // after this long, so a hands-free listener doesn't sit open for the full 30 s when nobody talks.
-export function useContinuousMic({ onTranscript, onError, onEmpty, noSpeechMs = 0, silenceMs = 1500, autoSpeakReply = true, locale = 'en', token } = {}) {
+export function useContinuousMic({ onTranscript, onError, onEmpty, noSpeechMs = 0, silenceMs = 1500, autoSpeakReply = true, skipIfSilent = false, locale = 'en', token } = {}) {
   // Spoken replies are a Pro feature (they cost per character); Free still gets the transcript.
   const { hasAccess } = useEntitlement();
   const speakReplies = autoSpeakReply && hasAccess(TIERS.PRO);
@@ -455,7 +455,10 @@ export function useContinuousMic({ onTranscript, onError, onEmpty, noSpeechMs = 
 
       console.log('[mic] final uri:', uri);
 
-      if (uri) {
+      // skipIfSilent: a recording that never got above the speech level is not uploaded (no transcribe call).
+      if (skipIfSilent && !hasSpeechRef.current) {
+        onEmpty?.();
+      } else if (uri) {
         await sendChunk(uri);
       }
 
@@ -475,7 +478,7 @@ export function useContinuousMic({ onTranscript, onError, onEmpty, noSpeechMs = 
       processingRef.current = false;
       setIsProcessing(false);
     }
-  }, [recorder, sendChunk, onError]);
+  }, [recorder, sendChunk, onError, onEmpty, skipIfSilent]);
 
   useEffect(() => {
     return () => {

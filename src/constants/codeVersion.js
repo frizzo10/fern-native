@@ -1,1 +1,1 @@
-export const CODE_VERSION = "12-02 m: glasses wait for the device list";
+export const CODE_VERSION = "12-02 n: cook mode timers + hands-free";
