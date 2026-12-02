@@ -15,7 +15,7 @@ import { loadWeekDeals, replaceWeekDeals, saveWeekDeals } from '../../utils/savi
 // Kept at module level so the "Read N items / Wrong photo" line survives the card swapping into the circular.
 let lastScanMemo = null;
 
-export default function FlyerSection({ user, stores, t, weekDeals, onDealsChanged, onScanned, onOpenStore, embedded }) {
+export default function FlyerSection({ user, stores, t, weekDeals, onDealsChanged, onScanned, onOpenStore, embedded, onGlassesVoice }) {
   const [shared, setShared] = useState([]); // [{ store, scannedAt, itemCount, items }]
   const [busy, setBusy] = useState(false);
   const [glassStep, setGlassStep] = useState(null); // { step: 'connect' | 'look', n } while the glasses take the photo
@@ -192,7 +192,7 @@ export default function FlyerSection({ user, stores, t, weekDeals, onDealsChange
         </View>
       )}
       {!busy && !glassStep && glassesAvailable ? (
-        <TouchableOpacity style={[styles.ghost, styles.glassBtn]} activeOpacity={0.88} onPress={() => scan('glasses')}>
+        <TouchableOpacity style={[styles.ghost, styles.glassBtn]} activeOpacity={0.88} onPress={() => (onGlassesVoice ? onGlassesVoice() : scan('glasses'))}>
           <Text style={styles.ghostText}>{t('trip_flyer_glasses')}</Text>
         </TouchableOpacity>
       ) : null}
