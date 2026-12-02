@@ -297,7 +297,7 @@ export default function ChatSheetModal({
       let res;
       for (let attempt = 0; attempt < 2; attempt++) {
         const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const ctlTimer = ctl ? setTimeout(() => ctl.abort(), 25000) : null;
+        const ctlTimer = ctl ? setTimeout(() => ctl.abort(), attempt === 0 ? 20000 : 25000) : null;
         try {
           res = await fetch(AI_URL, {
             method: 'POST',
@@ -305,6 +305,10 @@ export default function ChatSheetModal({
             body: reqBody,
             ...(ctl ? { signal: ctl.signal } : {}),
           });
+        } catch (netErr) {
+          // A request that never reached the server (stalled connection, timed out) gets one fresh try too.
+          if (attempt === 0) { res = null; continue; }
+          throw netErr;
         } finally {
           if (ctlTimer) clearTimeout(ctlTimer);
         }
