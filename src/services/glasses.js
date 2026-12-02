@@ -118,7 +118,34 @@ export async function startLookSession({ onTap, onStatus, onLost, resolution = '
   });
   try {
     tell('looking for your glasses');
-    sessionId = await native.createSession(null);
+    // The toolkit checks for glasses against its current device list the moment a session is created, and that list
+    // can still be empty right after the app (or the toolkit) starts, or while the glasses wake up: that answers
+    // "No eligible device available" (field test 2026-12-02, glasses on and connected). So wait for a device to show,
+    // and retry the create a few times, for up to ~12 s.
+    let devices = [];
+    const t0 = Date.now();
+    while (Date.now() - t0 < 12000) {
+      try { devices = (await native.getDevices()) || []; } catch (e) { devices = []; }
+      if (devices.length) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    let lastErr = null;
+    for (let i = 0; i < 6 && !sessionId; i += 1) {
+      try {
+        sessionId = await native.createSession(null);
+      } catch (e) {
+        lastErr = e;
+        if (!/eligible/i.test(String((e && e.message) || e))) throw e;
+        tell('waiting for your glasses');
+        await new Promise((r) => setTimeout(r, 1500));
+        try { devices = (await native.getDevices()) || []; } catch (er) { /* keep */ }
+      }
+    }
+    if (!sessionId) {
+      let seen = '';
+      try { seen = devices.length ? ` (glasses seen: ${JSON.stringify(devices[0]).slice(0, 140)})` : ' (the toolkit sees no glasses: open the Meta AI app, check they are on, unfolded and connected)'; } catch (e) { /* ignore */ }
+      throw new Error(`${String((lastErr && lastErr.message) || lastErr || 'No eligible device available')}${seen}`);
+    }
     await native.startSession(sessionId);
     await waitFor(() => sessState === 'started', () => sessErr || (sessState === 'stopped' ? 'session stopped' : null), 20000, 'session start');
     tell('starting the camera');
