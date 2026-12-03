@@ -15,8 +15,24 @@ import { code128Widths } from '../../utils/code128';
 import { glassesAvailable, getGlassesStatus, startLookSession, captureLook } from '../../services/glasses';
 import { lookAtItem } from '../../services/glassesLookService';
 import { useContinuousMic } from '../../hooks/useContinuousMic';
+import { createAudioPlayer } from 'expo-audio';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Fern's personality: each line has a few witty versions (translation keys <base>, <base>_v1..). The version is picked from
+// the item/section name, so the same line is said the same way (and the line fetched ahead of time is the one played).
+const WIT = { shopmode_checked: 6, shopmode_section_done: 4, shopmode_all_done: 3 };
+const pickWit = (base, seed) => {
+  const n = WIT[base] || 1;
+  let h = 0;
+  String(seed || '').split('').forEach((c) => { h = (h * 31 + c.charCodeAt(0)) % 9973; });
+  const i = h % n;
+  return i ? `${base}_v${i}` : base;
+};
+// Shopping music: after a long quiet stretch Fern plays the chosen loop (same files as Cook Mode); it stops when she talks.
+const SHOP_MUSIC_KEY = 'fern_shop_music';
+const SHOP_MUSIC_ORDER = ['jazz', 'acoustic', 'lofi', 'off'];
+const SHOP_MUSIC_BASE = 'https://app.clickpickandcook.com/assets/music/';
+const QUIET_MS = 45000;
 // Hands-free commands (glasses on, Shop with Fern). English and Spanish.
 const LOOK_RE = /\b(take (a |the )?(picture|photo|pic|look)|look( at (this|that|it))?|what('?s| is) (this|that)|where('?s| is| are| do)|help me find|find (the |my |some )?|toma (una )?foto|mira|qu[eé] es esto|d[oó]nde)\b/i;
 const GOT_RE = /^(?:ok(?:ay)?[,\s]+)?(?:i\s+)?(?:got|get|have|grabbed|found|bought|check(?:ed)?(?: off)?|cross(?:ed)? off|tick(?:ed)? off|mark(?:ed)?(?: off)?|done with|tengo|ya tengo|agarr[eé]|compr[eé]|marca|tacha)\s+(.+)$/i;
@@ -152,6 +168,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   }, []);
   const speechRef = useRef({ busy: false, heard: false, pending: [], timer: null });
   const haltMicRef = useRef(null);
+  const musicStopRef = useRef(null);
   const playNext = useRef(null);
   playNext.current = () => {
     const sp = speechRef.current;
@@ -162,6 +179,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     sp.heard = false;
     sp.lastPlayAt = Date.now();
     haltMicRef.current?.(); // never record while Fern talks (she would hear herself)
+    musicStopRef.current?.(); // shopping music stops when Fern talks
     sp.curSection = next.section || null;
     sp.seq = (sp.seq || 0) + 1;
     const seq = sp.seq;
@@ -243,13 +261,13 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     sections.forEach((s, si) => {
       const n = s.items.filter((i) => !i.checked).length;
       if (!n) return;
-      s.items.filter((i) => !i.checked).forEach((i) => add(t('shopmode_checked', { item: i.text })));
+      s.items.filter((i) => !i.checked).forEach((i) => add(t(pickWit('shopmode_checked', i.text), { item: i.text })));
       for (let k = 1; k < n; k += 1) add(t('shopmode_remaining', { n: k, section: s.name }));
-      add(t('shopmode_section_done', { section: s.name }));
+      add(t(pickWit('shopmode_section_done', s.name), { section: s.name }));
       const nextSec = sections.slice(si + 1).find((x) => x.items.some((i) => !i.checked));
       if (nextSec) add(t('shopmode_section_intro', { section: nextSec.name, n: nextSec.items.filter((i) => !i.checked).length }));
     });
-    add(t('shopmode_all_done'));
+    add(t(pickWit('shopmode_all_done', storeName), {}));
     const queue = lines.slice(0, 60);
     let idx = 0;
     const worker = async () => {
@@ -271,7 +289,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     setTimeout(() => { delete gotRef.current[key]; }, 1500);
     const others = open.filter((i) => i.id !== item.id);
     const sameSection = others.filter((i) => i.sectionKey === item.sectionKey);
-    const msg = [t('shopmode_checked', { item: item.text }), ...extra];
+    const msg = [t(pickWit('shopmode_checked', item.text), { item: item.text }), ...extra];
     let sectionChange = false;
     let speakSection = item.sectionKey;
     if (sameSection.length) {
@@ -281,14 +299,14 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       if (next) {
         celebrateSection(nameOf(item.sectionKey), nameOf(next.sectionKey));
         const nextCount = others.filter((i) => i.sectionKey === next.sectionKey).length;
-        msg.push(t('shopmode_section_done', { section: nameOf(item.sectionKey) }), t('shopmode_section_intro', { section: nameOf(next.sectionKey), n: nextCount }));
+        msg.push(t(pickWit('shopmode_section_done', nameOf(item.sectionKey)), { section: nameOf(item.sectionKey) }), t('shopmode_section_intro', { section: nameOf(next.sectionKey), n: nextCount }));
         sectionChange = true;
         speakSection = next.sectionKey;
       } else if (others.length) {
         // Only skipped items are left: the effect above says "now back to the ones you skipped" once, after this line.
       } else {
         celebrateSection(nameOf(item.sectionKey), '');
-        msg.push(t('shopmode_all_done'));
+        msg.push(t(pickWit('shopmode_all_done', storeName), {}));
       }
     }
     say(msg, { keep: sectionChange, section: speakSection });
@@ -438,12 +456,54 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
 
   const choose = (withFern) => { onPickVoice?.(withFern); setPicked(true); };
 
+  const lookBusyRef = useRef(false);
+  lookBusyRef.current = lookBusy;
+  // ---- Shopping music after a long quiet stretch (Shop with Fern only) ----
+  const [shopMusic, setShopMusic] = useState('jazz');
+  const [musicOn, setMusicOn] = useState(false);
+  const musicPlayerRef = useRef(null);
+  const lastNoiseRef = useRef(Date.now());
+  useEffect(() => {
+    AsyncStorage.getItem(SHOP_MUSIC_KEY).then((v) => { if (SHOP_MUSIC_ORDER.includes(v)) setShopMusic(v); }).catch(() => {});
+  }, []);
+  const stopMusic = () => {
+    const pl = musicPlayerRef.current;
+    musicPlayerRef.current = null;
+    if (pl) { try { pl.pause(); } catch (e) { /* ignore */ } try { pl.remove(); } catch (e) { /* ignore */ } }
+    setMusicOn(false);
+  };
+  musicStopRef.current = () => { lastNoiseRef.current = Date.now(); if (musicPlayerRef.current) stopMusic(); };
+  const cycleMusic = () => {
+    const next = SHOP_MUSIC_ORDER[(SHOP_MUSIC_ORDER.indexOf(shopMusic) + 1) % SHOP_MUSIC_ORDER.length];
+    setShopMusic(next);
+    AsyncStorage.setItem(SHOP_MUSIC_KEY, next).catch(() => {});
+    stopMusic();
+    lastNoiseRef.current = Date.now() - QUIET_MS + 3000; // a new pick plays in a few seconds
+  };
+  const musicAllowed = Boolean(visible && picked && voice && shopMusic !== 'off' && !recapOn && !showCoupons && !celebrate);
+  useEffect(() => {
+    if (!musicAllowed) { stopMusic(); return undefined; }
+    const iv = setInterval(() => {
+      const sp = speechRef.current;
+      if (sp.busy || lookBusyRef.current) { lastNoiseRef.current = Date.now(); return; }
+      if (musicPlayerRef.current || Date.now() - lastNoiseRef.current < QUIET_MS) return;
+      try {
+        const pl = createAudioPlayer({ uri: SHOP_MUSIC_BASE + shopMusic + '.mp3' });
+        pl.loop = true;
+        pl.volume = 0.22;
+        musicPlayerRef.current = pl;
+        pl.play();
+        setMusicOn(true);
+      } catch (e) { /* music is a nicety */ }
+    }, 3000);
+    return () => { clearInterval(iv); stopMusic(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [musicAllowed, shopMusic]);
+
   // ---- Hands-free with the glasses ----
   const hfActive = Boolean(visible && picked && voice && hfOn && glasses && glasses.phase === 'ready' && !recapOn && !showCoupons);
   const hfActiveRef = useRef(false);
   hfActiveRef.current = hfActive;
-  const lookBusyRef = useRef(false);
-  lookBusyRef.current = lookBusy;
   const hfLoopRef = useRef(0);
   const hfIntroRef = useRef(false);
 
@@ -560,6 +620,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       errs = 0;
       if (!r.text) continue;
       setHfHeard(r.text);
+      lastNoiseRef.current = Date.now();
       try { await handleHeardRef.current(r.text); } catch (e) { /* keep listening */ }
     }
     if (hfLoopRef.current === run) setHfState('idle');
@@ -622,9 +683,16 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       <SafeAreaView style={[styles.container, pBg, paper ? paper.frame : null]}>
         <View style={[styles.header, pLine]}>
           <Text style={[styles.title, pHead, paper ? { fontFamily: paper.font } : null]}>{`${paper && paper.icon ? paper.icon : '🌿'} ${t('shopmode_title')}`}</Text>
-          <TouchableOpacity onPress={finish} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-            <Text style={styles.close}>{t('shopmode_close')}</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            {voice ? (
+              <TouchableOpacity onPress={cycleMusic} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.musicChip}>
+                <Text style={styles.musicChipText}>{`${musicOn ? '🎶' : '🎵'} ${t('cook_music_' + shopMusic)}`}</Text>
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity onPress={finish} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <Text style={styles.close}>{t('shopmode_close')}</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {glasses && !celebrate && !recapOn && !showCoupons ? (
@@ -840,6 +908,8 @@ const styles = StyleSheet.create({
   couponImg: { width: '100%', height: 140, marginTop: 10 },
   glassesBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#ECF2E6', borderBottomWidth: 1, borderBottomColor: '#C8D6BE' },
   glassesText: { flex: 1, fontSize: 14, color: '#2F4535', lineHeight: 19 },
+  musicChip: { borderWidth: 1.5, borderColor: '#C8D6BE', borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12, backgroundColor: '#ECF2E6' },
+  musicChipText: { fontSize: 13, fontWeight: '800', color: '#3F6845' },
   hfChip: { fontSize: 13, fontWeight: '800', color: '#3F6845', marginTop: 4 },
   hfErr: { fontSize: 12, color: '#B23A2A', marginTop: 2 },
   glassesBtn: { backgroundColor: '#3F6845', borderRadius: 999, paddingVertical: 12, paddingHorizontal: 18, minWidth: 96, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
