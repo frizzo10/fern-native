@@ -16,6 +16,7 @@ import { glassesAvailable, getGlassesStatus, startLookSession, captureLook, purg
 import { lookAtItem } from '../../services/glassesLookService';
 import { useContinuousMic } from '../../hooks/useContinuousMic';
 import { createAudioPlayer } from 'expo-audio';
+import { keepScreenOn, letScreenSleep } from '../../utils/keepAwake';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Fern's personality: each line has a few witty versions (translation keys <base>, <base>_v1..). The version is picked from
@@ -75,7 +76,8 @@ const DIGITAL_OK = /publix|kroger|albertsons|safeway|food lion|meijer|walgreens|
 export default function ShoppingModeModal({ visible, items, onSetChecked, onClose, user, voice, coupons: allCoupons = [], usedIds, onToggleCouponUsed, onClearChecked, storeName = '', onPickVoice, deals = [], onAddItem }) {
   const { t, locale } = useLanguage();
   const { prepareSpeech, playPrepared, stopSpeaking, isSpeaking } = useFernVoice({
-    onError: (m) => console.warn('[ShoppingMode] voice error:', m),
+    // Show why a line was not spoken (diagnostic: her voice cut out in a store even on Wi-Fi).
+    onError: (m) => { console.warn('[ShoppingMode] voice error:', m); setVoiceErr({ n: (voiceErrRef.current.n || 0) + 1, msg: String(m || '').slice(0, 90) }); },
     token: user?.token,
     enabled: Boolean(visible && voice),
   });
@@ -96,6 +98,9 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   const [skipped, setSkipped] = useState([]); // group ids left behind with "Next section"
   const [focusKey, setFocusKey] = useState(null); // the section the glasses last saw you in; it wins over Fern's order
   const [status, setStatus] = useState('');
+  const [voiceErr, setVoiceErrState] = useState(null);
+  const voiceErrRef = useRef({});
+  const setVoiceErr = (v) => { voiceErrRef.current = v || {}; setVoiceErrState(v); };
   const announced = useRef(false);
   const [celebrate, setCelebrate] = useState(null); // { section, next } while a finished section is celebrated
   const [confettiKey, setConfettiKey] = useState(0);
@@ -240,6 +245,14 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     parts.forEach((part) => sp.pending.push({ text: part, keep, section }));
     if (!sp.busy) playNext.current();
   }, [voice]);
+
+  // Keep the phone awake the whole trip (like Cook Mode): a locked screen stops Fern's voice, the mic and the music.
+  useEffect(() => {
+    if (!visible) { setVoiceErr(null); return undefined; }
+    keepScreenOn('fern-shop');
+    return () => letScreenSleep('fern-shop');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
 
   const intro = (sectionKey) => t('shopmode_section_intro', { section: nameOf(sectionKey), n: openIn(sectionKey) });
 
@@ -1024,6 +1037,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
             <View>
               <Text style={[styles.sectionHeader, pHead]}>{`${currentSection.emoji} ${currentSection.name} · ${t('shopmode_left', { n: openIn(currentSection.key) })}`}</Text>
               {status ? <Text style={[styles.status, pSub]}>{status}</Text> : null}
+              {voice && voiceErr ? <Text style={styles.voiceErr}>{t('shopmode_voice_missed', { n: voiceErr.n, reason: voiceErr.msg })}</Text> : null}
               {subCard ? (
                 <View style={styles.subCard}>
                   <View style={styles.subHead}>
@@ -1111,6 +1125,7 @@ const styles = StyleSheet.create({
   checkmark: { color: '#fff', fontSize: 16, fontWeight: '900' },
   rowText: { fontSize: 18, color: '#2F4535' },
   rowFor: { fontSize: 13, color: '#5C7262', marginTop: 2 },
+  voiceErr: { fontSize: 12, color: '#9A3B2E', marginHorizontal: 4, marginBottom: 8 },
   subCard: { backgroundColor: '#ECF2E6', borderRadius: 14, borderWidth: 1, borderColor: '#C8D6BE', padding: 14, marginHorizontal: 4, marginBottom: 10 },
   subHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
   subTitle: { flex: 1, fontSize: 13, fontWeight: '800', color: '#5C7262', textTransform: 'uppercase', letterSpacing: 0.5 },
