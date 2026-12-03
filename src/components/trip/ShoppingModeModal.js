@@ -354,7 +354,13 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     try {
       const st = await getGlassesStatus();
       if (!glassesAliveRef.current) return;
-      if (st.registration !== 'registered' || st.camera !== 'granted') { setGlasses({ phase: 'setup' }); return; }
+      if (st.registration !== 'registered' || st.camera !== 'granted') {
+        // The status can read wrong for a moment (glasses just woke, Meta AI app asleep): show what it said and keep checking.
+        glassesTriesRef.current += 1;
+        setGlasses({ phase: 'setup', note: `${st.registration || '?'}, camera ${st.camera || '?'}` });
+        if (glassesTriesRef.current < 20) glassesRetryRef.current = setTimeout(() => startGlassesRef.current(false), 6000);
+        return;
+      }
       const sess = await startLookSession({
         onTap: () => lookRef.current(),
         onStatus: (x) => { if (glassesAliveRef.current) setGlasses((g) => (g && g.phase === 'starting' ? { ...g, note: x } : g)); },
@@ -792,7 +798,10 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
             </View>
           ) : glasses.phase === 'setup' ? (
             <View style={styles.glassesBar}>
-              <Text style={styles.glassesText}>{t('glasses_setup_hint')}</Text>
+              <Text style={styles.glassesText}>{`${t('glasses_setup_hint')}${glasses.note ? ` (${glasses.note})` : ''}`}</Text>
+              <TouchableOpacity onPress={() => startGlassesRef.current(true)} style={styles.glassesBtn}>
+                <Text style={styles.glassesBtnText}>{t('glasses_retry')}</Text>
+              </TouchableOpacity>
             </View>
           ) : (
             <View style={styles.glassesBar}>
