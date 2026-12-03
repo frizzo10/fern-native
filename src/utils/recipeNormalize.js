@@ -178,7 +178,9 @@ export function normalizeRecipe(item, index) {
     toSteps(item?.instructions),
     toSteps(item?.directions),
   );
-  const note = pickFirst(item?.note, item?.myNote, item?.notes, '');
+  // The old dish-photo import line ("Fern's version, made from a photo...") is dropped from notes saved before 2026-12-02.
+  const note = String(pickFirst(item?.note, item?.myNote, item?.notes, '') || '')
+    .replace(/^\s*(Fern['’]s version, made from a photo of the dish\.[^\n]*|Versión de Fern, hecha con una foto del plato\.[^\n]*)\s*/, '');
   const bookIds = Array.from(new Set([
     ...normalizeIdArray(item?._bookId),
     ...normalizeIdArray(item?._bookIds),

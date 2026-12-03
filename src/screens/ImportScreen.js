@@ -93,7 +93,7 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
       } else if (mode === 'dish') {
         if (!dishPhoto) return Alert.alert(t('import_take_photo_first'));
         recipe = await importFromDishPhoto({ base64: dishPhoto.base64, mimeType: dishPhoto.mimeType, locale });
-        recipe.notes = [t('import_dish_note'), recipe.notes].filter(Boolean).join('\n\n');
+        recipe.notes = ''; // My Note stays empty: no auto disclaimer or AI tips (Frank, 2026-12-02)
         // The person's own photo is the recipe's picture. Best-effort: a failed upload
         // falls through to the usual looked-up photo below.
         try {
