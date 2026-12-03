@@ -20,7 +20,7 @@ import { createAudioPlayer } from 'expo-audio';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Fern's personality: each line has a few witty versions (translation keys <base>, <base>_v1..). The version is picked from
 // the item/section name, so the same line is said the same way (and the line fetched ahead of time is the one played).
-const WIT = { shopmode_checked: 6, shopmode_section_done: 4, shopmode_all_done: 3 };
+const WIT = { shopmode_checked: 6, shopmode_section_done: 4, shopmode_all_done: 3, shopmode_auto_none: 4 };
 const pickWit = (base, seed) => {
   const n = WIT[base] || 1;
   let h = 0;
@@ -399,9 +399,16 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       const findOpen = (id) => (id ? open.find((i) => String(i.id) === String(id) || (i.ids || []).map(String).includes(String(id))) : null);
       if (auto) {
         // Auto-look: speak only when she spots list items she has not pointed out yet; never checks anything off.
-        if (r.kind !== 'scene') return;
-        const fresh = (r.spots || []).filter((x) => { const it = findOpen(x && x.listId); return it && !spokenSpotsRef.current.has(String(it.id)); });
-        if (!fresh.length) return;
+        const fresh = r.kind === 'scene'
+          ? (r.spots || []).filter((x) => { const it = findOpen(x && x.listId); return it && !spokenSpotsRef.current.has(String(it.id)); })
+          : [];
+        if (!fresh.length) {
+          // Frank's call: always say she looked, even when nothing on the list is in view.
+          const none = t(pickWit('shopmode_auto_none', String(autoCountRef.current)), {});
+          setStatus(none);
+          say(none);
+          return;
+        }
         fresh.forEach((x) => { const it = findOpen(x.listId); if (it) spokenSpotsRef.current.add(String(it.id)); });
         const first = findOpen(fresh[0].listId);
         if (first && (!current || first.sectionKey !== current.sectionKey)) setFocusKey(first.sectionKey);
