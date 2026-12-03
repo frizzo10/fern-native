@@ -14,6 +14,20 @@ import { STATIONERY_KEY, stationeryById } from '../../constants/stationery';
 import { code128Widths } from '../../utils/code128';
 import { glassesAvailable, getGlassesStatus, startLookSession, captureLook } from '../../services/glasses';
 import { lookAtItem } from '../../services/glassesLookService';
+import { useContinuousMic } from '../../hooks/useContinuousMic';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Hands-free commands (glasses on, Shop with Fern). English and Spanish.
+const LOOK_RE = /\b(take (a |the )?(picture|photo|pic|look)|look( at (this|that|it))?|what('?s| is) (this|that)|where('?s| is| are| do)|help me find|find (the |my |some )?|toma (una )?foto|mira|qu[eé] es esto|d[oó]nde)\b/i;
+const GOT_RE = /^(?:ok(?:ay)?[,\s]+)?(?:i\s+)?(?:got|get|have|grabbed|found|bought|check(?:ed)?(?: off)?|cross(?:ed)? off|tick(?:ed)? off|mark(?:ed)?(?: off)?|done with|tengo|ya tengo|agarr[eé]|compr[eé]|marca|tacha)\s+(.+)$/i;
+const GOT_TAIL_RE = /^(.+?)\s+(?:is |are )?(?:done|checked|check|got it|in the cart|listo|lista)$/i;
+const UNCHECK_RE = /^(?:un-?check|put back|undo|i don'?t have|desmarca|devuelve)\s+(.+)$/i;
+const NEXT_RE = /\b(next section|move on|skip (this|the) section|siguiente secci[oó]n|sigamos)\b/i;
+const LEFT_RE = /\b(what('?s| is) left|what (do|else do) i (still )?need|read (me )?(my|the) list|qu[eé] (me )?falta)\b/i;
+const STOP_RE = /\b(stop listening|be quiet|quiet|deja de escuchar|silencio)\b/i;
+const STOPWORDS = new Set(['the', 'a', 'an', 'some', 'of', 'my', 'and', 'please', 'off', 'list', 'it', 'too', 'also', 'el', 'la', 'los', 'las', 'un', 'una', 'de', 'mi', 'y', 'por', 'favor']);
+const keyWords = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9áéíóúñü\s]/g, ' ').split(/\s+/).filter((w) => w && !STOPWORDS.has(w))
+  .map((w) => (w.length > 3 && w.endsWith('es') && /(ches|shes|oes|ses|xes)$/.test(w) ? w.slice(0, -2) : (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w)));
 
 // A real, scannable Code 128 barcode drawn with plain Views (no library). Bars stretch to the card width.
 function Barcode({ value }) {
@@ -39,6 +53,20 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     token: user?.token,
     enabled: Boolean(visible && voice),
   });
+  // Hands-free (glasses connected + Shop with Fern): the phone listens between Fern's lines for "take a picture",
+  // "got milk", "what's left", "next section". Recording stops whenever Fern starts to talk.
+  const [hfOn, setHfOn] = useState(true);
+  const [hfState, setHfState] = useState('idle'); // idle | listen
+  const [hfHeard, setHfHeard] = useState('');
+  const [hfErr, setHfErr] = useState('');
+  const hfWaitRef = useRef(null);
+  const hfResolve = (r) => { const w = hfWaitRef.current; hfWaitRef.current = null; if (w) w(r); };
+  const onHfHeard = useCallback((text) => hfResolve({ text: String(text || '') }), []);
+  const onHfSilent = useCallback(() => hfResolve({ text: '' }), []);
+  const onHfErr = useCallback((e) => hfResolve({ text: '', err: String(e || 'mic error') }), []);
+  const hfMic = useContinuousMic({ onTranscript: onHfHeard, onEmpty: onHfSilent, onError: onHfErr, noSpeechMs: 8000, silenceMs: 900, autoSpeakReply: false, skipIfSilent: true, locale, token: user?.token });
+  const hfMicRef = useRef(hfMic);
+  hfMicRef.current = hfMic;
   const [skipped, setSkipped] = useState([]); // group ids left behind with "Next section"
   const [focusKey, setFocusKey] = useState(null); // the section the glasses last saw you in; it wins over Fern's order
   const [status, setStatus] = useState('');
@@ -123,6 +151,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     return p;
   }, []);
   const speechRef = useRef({ busy: false, heard: false, pending: [], timer: null });
+  const haltMicRef = useRef(null);
   const playNext = useRef(null);
   playNext.current = () => {
     const sp = speechRef.current;
@@ -131,6 +160,8 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     if (!next) { sp.busy = false; return; }
     sp.busy = true;
     sp.heard = false;
+    sp.lastPlayAt = Date.now();
+    haltMicRef.current?.(); // never record while Fern talks (she would hear herself)
     sp.curSection = next.section || null;
     sp.seq = (sp.seq || 0) + 1;
     const seq = sp.seq;
@@ -407,6 +438,159 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
 
   const choose = (withFern) => { onPickVoice?.(withFern); setPicked(true); };
 
+  // ---- Hands-free with the glasses ----
+  const hfActive = Boolean(visible && picked && voice && hfOn && glasses && glasses.phase === 'ready' && !recapOn && !showCoupons);
+  const hfActiveRef = useRef(false);
+  hfActiveRef.current = hfActive;
+  const lookBusyRef = useRef(false);
+  lookBusyRef.current = lookBusy;
+  const hfLoopRef = useRef(0);
+  const hfIntroRef = useRef(false);
+
+  const listenOnce = async () => {
+    const heard = new Promise((resolve) => {
+      hfWaitRef.current = resolve;
+      setTimeout(() => { if (hfWaitRef.current === resolve) { hfWaitRef.current = null; resolve({ text: '' }); } }, 40000);
+    });
+    try { await hfMicRef.current.start(); } catch (e) { /* the wait above answers */ }
+    const r = await heard;
+    try { await hfMicRef.current.stop(); } catch (e) { /* ignore */ }
+    return r;
+  };
+  // Fern is about to speak: drop whatever is being recorded.
+  haltMicRef.current = () => {
+    if (!hfWaitRef.current) return;
+    hfResolve({ text: '', cancelled: true });
+    hfMicRef.current.stop().catch(() => {});
+  };
+
+  // One or more list items from what was said ("milk", "milk and eggs"); best word match, current section first.
+  const findItems = (phrase, pool) => {
+    const parts = String(phrase || '').split(/\s*(?:,|\band\b|\by\b|&)\s*/i).map((x) => x.trim()).filter(Boolean);
+    const out = [];
+    parts.forEach((part) => {
+      const want = keyWords(part);
+      if (!want.length) return;
+      let best = null;
+      pool.forEach((it) => {
+        if (out.includes(it)) return;
+        const have = keyWords(it.text);
+        const shared = want.filter((w) => have.some((h) => h === w || (h.length > 4 && w.length > 4 && (h.startsWith(w) || w.startsWith(h))))).length;
+        if (!shared) return;
+        const full = shared === want.length || shared === have.length;
+        const score = shared * 10 + (full ? 5 : 0) + (current && it.sectionKey === current.sectionKey ? 1 : 0);
+        if (!best || score > best.score) best = { it, score, full };
+      });
+      if (best && best.full) out.push(best.it); else out.push({ missing: part });
+    });
+    return out;
+  };
+
+  const goNextSection = () => {
+    if (!current) return;
+    const key = current.sectionKey;
+    const left = open.filter((i) => i.sectionKey === key);
+    const next = open.find((i) => i.sectionKey !== key && !skipped.includes(i.id));
+    if (!next) { say(t('shopmode_hf_no_next')); return; }
+    setSkipped((prev) => [...prev, ...left.map((i) => i.id)]);
+    setFocusKey(null);
+    say([t('shopmode_moving', { section: nameOf(next.sectionKey) }), intro(next.sectionKey)], { keep: true, section: next.sectionKey });
+  };
+
+  const handleHeardRef = useRef(async () => {});
+  handleHeardRef.current = async (raw) => {
+    const text = String(raw || '').trim().replace(/[.!?]+$/, '');
+    if (!text) return;
+    const low = text.toLowerCase().replace(/^(hey |ok |okay )?(fern|vern|firn)[,\s]*/i, '');
+    if (STOP_RE.test(low)) { setHfOn(false); say(t('shopmode_hf_off')); return; }
+    const un = low.match(UNCHECK_RE);
+    if (un) {
+      const done = flat.filter((i) => i.checked);
+      const hits = findItems(un[1], done);
+      for (const h of hits) {
+        if (h.missing) say(t('shopmode_hf_notfound', { item: h.missing }));
+        else { await onSetChecked(h.ids || [h.id], false); say(t('shopmode_hf_unchecked', { item: h.text })); }
+      }
+      return;
+    }
+    const g = low.match(GOT_RE) || low.match(GOT_TAIL_RE);
+    if (g) {
+      const hits = findItems(g[1], open);
+      for (const h of hits) {
+        if (h.missing) say(t('shopmode_hf_notfound', { item: h.missing }));
+        else await got(h);
+      }
+      return;
+    }
+    if (NEXT_RE.test(low)) { goNextSection(); return; }
+    if (LEFT_RE.test(low)) {
+      const here = current ? open.filter((i) => i.sectionKey === current.sectionKey) : open;
+      if (!here.length) { say(t('shopmode_all_done')); return; }
+      say(t('shopmode_hf_left', { section: current ? nameOf(current.sectionKey) : '', items: here.slice(0, 6).map((i) => i.text).join(', ') }));
+      return;
+    }
+    if (LOOK_RE.test(low)) { await lookRef.current(); return; }
+    // A bare item name ("milk") that is on the list counts as "got milk".
+    const bare = findItems(low, open).filter((h) => !h.missing);
+    if (bare.length && keyWords(low).length <= 4) { for (const h of bare) await got(h); return; }
+    say(t('shopmode_hf_unknown'));
+  };
+
+  const runHfLoop = async () => {
+    const run = ++hfLoopRef.current;
+    let errs = 0;
+    setHfErr('');
+    while (hfActiveRef.current && hfLoopRef.current === run) {
+      // Wait until Fern has finished talking and no photo is being read.
+      while ((speechRef.current.busy || lookBusyRef.current) && hfActiveRef.current && hfLoopRef.current === run) await sleep(250);
+      if (!hfActiveRef.current || hfLoopRef.current !== run) break;
+      await sleep(300);
+      if (speechRef.current.busy) continue;
+      const startedAt = Date.now();
+      setHfState('listen');
+      const r = await listenOnce();
+      if (!hfActiveRef.current || hfLoopRef.current !== run) break;
+      if (r.cancelled || (speechRef.current.lastPlayAt || 0) >= startedAt) continue; // Fern spoke over it
+      if (r.err) {
+        errs += 1;
+        if (errs >= 3) { setHfErr(r.err); setHfOn(false); break; }
+        await sleep(800);
+        continue;
+      }
+      errs = 0;
+      if (!r.text) continue;
+      setHfHeard(r.text);
+      try { await handleHeardRef.current(r.text); } catch (e) { /* keep listening */ }
+    }
+    if (hfLoopRef.current === run) setHfState('idle');
+  };
+  const runHfLoopRef = useRef(runHfLoop);
+  runHfLoopRef.current = runHfLoop;
+
+  useEffect(() => {
+    if (!visible) { hfIntroRef.current = false; setHfOn(true); setHfHeard(''); setHfErr(''); }
+  }, [visible]);
+  useEffect(() => {
+    if (!hfActive) {
+      hfLoopRef.current += 1;
+      hfResolve({ text: '', cancelled: true });
+      hfMicRef.current.stop().catch(() => {});
+      setHfState('idle');
+      return undefined;
+    }
+    if (!hfIntroRef.current) {
+      hfIntroRef.current = true;
+      say(t('shopmode_hf_intro'), { keep: true });
+    }
+    runHfLoopRef.current();
+    return () => {
+      hfLoopRef.current += 1;
+      hfResolve({ text: '', cancelled: true });
+      hfMicRef.current.stop().catch(() => {});
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hfActive]);
+
   if (visible && !picked) {
     return (
       <Modal visible animationType="slide" onRequestClose={onClose}>
@@ -446,7 +630,18 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
         {glasses && !celebrate && !recapOn && !showCoupons ? (
           glasses.phase === 'ready' ? (
             <View style={styles.glassesBar}>
-              <Text style={styles.glassesText}>{glasses.tapsOn ? t('glasses_bar_tap') : t('glasses_bar_phone')}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.glassesText}>{voice ? t('shopmode_hf_bar') : (glasses.tapsOn ? t('glasses_bar_tap') : t('glasses_bar_phone'))}</Text>
+                {voice ? (
+                  <TouchableOpacity onPress={() => { setHfErr(''); setHfOn((v) => !v); }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    <Text style={styles.hfChip}>
+                      {hfOn ? (hfState === 'listen' ? `🎙 ${t('shopmode_hf_listening')}` : `🎙 ${t('shopmode_hf_waiting')}`) : `🔇 ${t('shopmode_hf_mic_off')}`}
+                      {hfOn && hfHeard ? `  ·  “${hfHeard.slice(0, 40)}”` : ''}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+                {hfErr ? <Text style={styles.hfErr}>{t('shopmode_hf_mic_err', { err: hfErr.slice(0, 80) })}</Text> : null}
+              </View>
               <TouchableOpacity style={styles.glassesBtn} activeOpacity={0.85} disabled={lookBusy} onPress={() => lookRef.current()}>
                 {lookBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.glassesBtnText}>{`👓 ${t('glasses_look_btn')}`}</Text>}
               </TouchableOpacity>
@@ -645,6 +840,8 @@ const styles = StyleSheet.create({
   couponImg: { width: '100%', height: 140, marginTop: 10 },
   glassesBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#ECF2E6', borderBottomWidth: 1, borderBottomColor: '#C8D6BE' },
   glassesText: { flex: 1, fontSize: 14, color: '#2F4535', lineHeight: 19 },
+  hfChip: { fontSize: 13, fontWeight: '800', color: '#3F6845', marginTop: 4 },
+  hfErr: { fontSize: 12, color: '#B23A2A', marginTop: 2 },
   glassesBtn: { backgroundColor: '#3F6845', borderRadius: 999, paddingVertical: 12, paddingHorizontal: 18, minWidth: 96, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   glassesBtnText: { color: '#fff', fontSize: 15, fontWeight: '800' },
   footer: { paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#C8D6BE', backgroundColor: '#F7FAF3' },
