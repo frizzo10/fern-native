@@ -1,1 +1,1 @@
-export const CODE_VERSION = "12-02 p: no auto note on dish photo";
+export const CODE_VERSION = "12-03 m: no repeat arrival alert while shopping";
