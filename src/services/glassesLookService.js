@@ -3,7 +3,8 @@
 // { kind: 'scene', area, spots: [{ listId, text, where }], missing, say } when a whole section is in view (see the web repo's glasses-look.js).
 const URL = 'https://app.clickpickandcook.com/.netlify/functions/glasses-look';
 
-export async function lookAtItem({ imageData, list, deals, store, locale, timeoutMs = 25000 }) {
+// substituteFor { text, recipe }: "can't find it" mode -> { kind: 'sub', pick, why, say }; imageData may then be empty.
+export async function lookAtItem({ imageData, list, deals, store, locale, substituteFor, timeoutMs = 25000 }) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -21,6 +22,7 @@ export async function lookAtItem({ imageData, list, deals, store, locale, timeou
         })),
         store: store || '',
         locale: locale || 'en',
+        ...(substituteFor ? { substituteFor } : {}),
       }),
       signal: ctrl.signal,
     });

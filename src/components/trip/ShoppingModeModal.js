@@ -44,6 +44,10 @@ const LOOK_RE = /\b(take (a |the )?(picture|photo|pic|look)|look( at (this|that|
 const GOT_RE = /^(?:ok(?:ay)?[,\s]+)?(?:i\s+)?(?:got|get|have|grabbed|found|bought|check(?:ed)?(?: off)?|cross(?:ed)? off|tick(?:ed)? off|mark(?:ed)?(?: off)?|done with|tengo|ya tengo|agarr[eé]|compr[eé]|marca|tacha)\s+(.+)$/i;
 const GOT_TAIL_RE = /^(.+?)\s+(?:is |are )?(?:done|checked|check|got it|in the cart|listo|lista)$/i;
 const UNCHECK_RE = /^(?:un-?check|put back|undo|i don'?t have|desmarca|devuelve)\s+(.+)$/i;
+// "Can't find X" / "what can I use instead of X": Fern suggests a substitute (from a glasses photo of the shelf when she can).
+const CANT_RE = /(?:can'?t|cannot|couldn'?t|could not|don'?t) (?:find|see)\s+(?:the |any |my )?(.+)|they (?:don'?t|do not) (?:have|carry)\s+(?:any )?(.+)|(?:there'?s|there is) no\s+(.+)|(?:they'?re |they are )?out of\s+(.+)|(?:what can i use |what'?s a |what is a |any )?(?:substitute|sub|replacement) (?:for|instead of)\s+(.+)|what can i use instead of\s+(.+)|instead of\s+(.+)|no (?:encuentro|veo|hay|tienen)\s+(?:el |la |los |las )?(.+)|(?:qu[eé] uso en vez de|sustituto (?:de|para)|en vez de)\s+(.+)/i;
+const CANT_BARE_RE = /^(?:i )?(?:can'?t|cannot|couldn'?t) find (?:it|this|that)|^(?:what('?s| is) a )?substitute|^no (?:lo|la) encuentro|^sustituto/i;
+const YES_TAKE_RE = /^(?:ok(?:ay)?[,\s]*)?(?:yes|yeah|yep|sure|got it|take it|i'?ll take it|i took it|that one|perfect|s[ií]|lo tengo|me lo llevo|listo)\b/i;
 const NEXT_RE = /\b(next section|move on|skip (this|the) section|siguiente secci[oó]n|sigamos)\b/i;
 const LEFT_RE = /\b(what('?s| is) left|what (do|else do) i (still )?need|read (me )?(my|the) list|qu[eé] (me )?falta)\b/i;
 const STOP_RE = /\b(stop listening|be quiet|quiet|deja de escuchar|silencio)\b/i;
@@ -467,6 +471,34 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     got(flat.find((f) => f.id === item.id) || { ...item, sectionKey: aisleFor(item.text).key });
   };
 
+  // "Can't find it": Fern suggests a substitute. With the glasses camera on she looks at the shelf first and picks one
+  // that is really there; without it she names what to look for. "Got it" afterwards checks off the original item.
+  const pendingSubRef = useRef(null);
+  const [subBusyId, setSubBusyId] = useState(null);
+  const askSubstitute = async (item) => {
+    if (!item || subBusyId) return;
+    nextAutoAtRef.current = Math.max(nextAutoAtRef.current || 0, Date.now() + AUTO_LOOK_EVERY_MS);
+    setSubBusyId(item.id);
+    const useCam = Boolean(lookSessionRef.current) && !lookBusyRef.current;
+    say(useCam ? t('shopmode_sub_looking', { item: item.text }) : t('shopmode_sub_thinking', { item: item.text }));
+    if (useCam) { lookBusyRef.current = true; setLookBusy(true); lastLookAtRef.current = Date.now(); }
+    try {
+      let imageData = '';
+      if (useCam) { try { imageData = await captureLook(); } catch (e) { imageData = ''; } }
+      const recipe = item.recipe && !/^(manual add|fern starter|fern suggestion|coupon deal)$/i.test(String(item.recipe).trim()) ? String(item.recipe) : '';
+      const r = await lookAtItem({ imageData, list: [], deals: [], store: storeName, locale, substituteFor: { text: item.text, recipe } });
+      const line = r && r.say ? r.say : t('shopmode_sub_none', { item: item.text });
+      pendingSubRef.current = { id: item.id, at: Date.now(), pick: (r && r.pick) || '' };
+      say(line);
+    } catch (e) {
+      say(t('shopmode_sub_failed'));
+      setStatus(`${t('shopmode_sub_failed')} (${String((e && e.message) || e).slice(0, 80)})`);
+    } finally {
+      if (useCam) { lookBusyRef.current = false; setLookBusy(false); }
+      setSubBusyId(null);
+    }
+  };
+
   const laterOpen = current ? open.some((i) => i.sectionKey !== current.sectionKey && !skipped.includes(i.id)) : false;
 
   const moveOn = () => {
@@ -634,6 +666,22 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     if (!text) return;
     const low = text.toLowerCase().replace(/^(hey |ok |okay )?(fern|vern|firn)[,\s]*/i, '');
     if (STOP_RE.test(low)) { setHfOn(false); say(t('shopmode_hf_off')); return; }
+    // After a substitute suggestion: "got it" / "yes" checks off the item it replaces.
+    const ps = pendingSubRef.current;
+    if (ps && Date.now() - ps.at < 180000 && YES_TAKE_RE.test(low)) {
+      pendingSubRef.current = null;
+      const it = open.find((i) => i.id === ps.id);
+      if (it) { await got(it); return; }
+    }
+    const cm = low.match(CANT_RE);
+    if (cm || CANT_BARE_RE.test(low)) {
+      const phrase = cm ? (cm.slice(1).find(Boolean) || '') : '';
+      const hit = phrase ? findItems(phrase, open).find((h) => !h.missing) : null;
+      const target = hit || (!phrase || CANT_BARE_RE.test(low) ? current : null);
+      if (target) { await askSubstitute(target); return; }
+      // Not on the list: still help with what they named.
+      if (phrase) { await askSubstitute({ id: `x-${phrase}`, text: phrase, recipe: '' }); return; }
+    }
     const un = low.match(UNCHECK_RE);
     if (un) {
       const done = flat.filter((i) => i.checked);
@@ -969,6 +1017,11 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
                     {it.recipe && !/^(manual add|fern starter|fern suggestion|coupon deal)$/i.test(String(it.recipe).trim()) ? (
                       <Text style={[styles.rowFor, pSub]} numberOfLines={1}>{t('shopmode_for', { recipe: it.recipe })}</Text>
                     ) : null}
+                    {!it.checked ? (
+                      <TouchableOpacity onPress={() => askSubstitute(it)} disabled={Boolean(subBusyId)} hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }} style={styles.cantFind}>
+                        {subBusyId === it.id ? <ActivityIndicator size="small" color="#4E7A54" /> : <Text style={styles.cantFindText}>{`🔄 ${t('shopmode_cant_find')}`}</Text>}
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
                 </TouchableOpacity>
               ))}
@@ -1009,6 +1062,8 @@ const styles = StyleSheet.create({
   checkmark: { color: '#fff', fontSize: 16, fontWeight: '900' },
   rowText: { fontSize: 18, color: '#2F4535' },
   rowFor: { fontSize: 13, color: '#5C7262', marginTop: 2 },
+  cantFind: { alignSelf: 'flex-start', marginTop: 6, paddingVertical: 4 },
+  cantFindText: { fontSize: 14, fontWeight: '700', color: '#4E7A54', textDecorationLine: 'underline' },
   rowTextChecked: { color: '#5C7262', textDecorationLine: 'line-through' },
   celebrate: { alignItems: 'center', justifyContent: 'center', paddingVertical: 70 },
   celebrateEmoji: { fontSize: 56 },
