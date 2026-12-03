@@ -28,7 +28,9 @@ export const GEOFENCE_TASK = 'fern-store-geofence';
 export const GEOFENCE_RADIUS_M = 100;      // ~330 ft; 300 m, 200 m, 125 m: neighbouring stores still fired (Harris Teeter / Walmart); set to 100 m 2026-11-21
 import { LAUNCH_ALL_FREE } from '../constants/launch';
 
-export const COOLDOWN_MS = 30 * 60 * 1000; // per-store, shared by both layers
+// Per-store, shared by both layers. 3 hours: a long shopping trip used to outlast 30 minutes and the phone,
+// still inside the store, "arrived" again (geofence re-entry or the foreground poll). Nobody shops the same store twice in 3 h.
+export const COOLDOWN_MS = 3 * 60 * 60 * 1000;
 // iOS monitors at most 20 regions per app; Android allows more, but one limit keeps
 // behaviour identical on both. Nearest stores win when the user has more than this.
 export const MAX_REGIONS = 20;
