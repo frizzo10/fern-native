@@ -546,8 +546,20 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   }, [musicAllowed, shopMusic]);
 
   // ---- Hands-free with the glasses ----
-  const hfActive = Boolean(visible && picked && voice && hfOn && glasses && glasses.phase === 'ready' && !recapOn && !showCoupons);
+  // Voice commands work on the glasses test build even while the glasses camera is not connected (the phone's mic listens).
+  const glassesReady = Boolean(glasses && glasses.phase === 'ready');
+  const hfActive = Boolean(glassesAvailable && visible && picked && voice && hfOn && !recapOn && !showCoupons);
   const hfActiveRef = useRef(false);
+  const glassesReadyRef = useRef(false);
+  glassesReadyRef.current = glassesReady;
+  const hfCamToldRef = useRef(false);
+  // The glasses camera came on after the voice intro: say so once.
+  useEffect(() => {
+    if (!glassesReady || !hfActive || !hfIntroRef.current || hfCamToldRef.current) return;
+    hfCamToldRef.current = true;
+    say(t('shopmode_hf_cam_on'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [glassesReady, hfActive]);
   hfActiveRef.current = hfActive;
   const hfLoopRef = useRef(0);
   const hfIntroRef = useRef(false);
@@ -635,7 +647,10 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       say(t('shopmode_hf_left', { section: current ? nameOf(current.sectionKey) : '', items: here.slice(0, 6).map((i) => i.text).join(', ') }));
       return;
     }
-    if (LOOK_RE.test(low)) { await lookRef.current(); return; }
+    if (LOOK_RE.test(low)) {
+      if (!lookSessionRef.current) { say(t('shopmode_hf_no_camera')); startGlassesRef.current(true); return; }
+      await lookRef.current(); return;
+    }
     // A bare item name ("milk") that is on the list counts as "got milk".
     const bare = findItems(low, open).filter((h) => !h.missing);
     if (bare.length && keyWords(low).length <= 4) { for (const h of bare) await got(h); return; }
@@ -706,7 +721,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   }, [visible]);
 
   useEffect(() => {
-    if (!visible) { hfIntroRef.current = false; setHfOn(true); setHfHeard(''); setHfErr(''); }
+    if (!visible) { hfIntroRef.current = false; hfCamToldRef.current = false; setHfOn(true); setHfHeard(''); setHfErr(''); }
   }, [visible]);
   useEffect(() => {
     if (!hfActive) {
@@ -718,7 +733,8 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     }
     if (!hfIntroRef.current) {
       hfIntroRef.current = true;
-      say(t('shopmode_hf_intro'), { keep: true });
+      hfCamToldRef.current = glassesReadyRef.current;
+      say(glassesReadyRef.current ? t('shopmode_hf_intro') : t('shopmode_hf_intro_phone'), { keep: true });
     }
     runHfLoopRef.current();
     return () => {
@@ -817,6 +833,20 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
               ) : null}
             </View>
           )
+        ) : null}
+        {voice && glassesAvailable && !glassesReady && !celebrate && !recapOn && !showCoupons ? (
+          <View style={styles.glassesBar}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.glassesText}>{t('shopmode_hf_bar_phone')}</Text>
+              <TouchableOpacity onPress={() => { setHfErr(''); setHfOn((v) => !v); }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Text style={styles.hfChip}>
+                  {hfOn ? (hfState === 'listen' ? `🎙 ${t('shopmode_hf_listening')}` : `🎙 ${t('shopmode_hf_waiting')}`) : `🔇 ${t('shopmode_hf_mic_off')}`}
+                  {hfOn && hfHeard ? `  ·  “${hfHeard.slice(0, 40)}”` : ''}
+                </Text>
+              </TouchableOpacity>
+              {hfErr ? <Text style={styles.hfErr}>{t('shopmode_hf_mic_err', { err: hfErr.slice(0, 80) })}</Text> : null}
+            </View>
+          </View>
         ) : null}
 
         <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
