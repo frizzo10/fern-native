@@ -33,6 +33,11 @@ const SHOP_MUSIC_KEY = 'fern_shop_music';
 const SHOP_MUSIC_ORDER = ['jazz', 'acoustic', 'lofi', 'off'];
 const SHOP_MUSIC_BASE = 'https://app.clickpickandcook.com/assets/music/';
 const QUIET_MS = 45000;
+// Auto-look (glasses): one picture shortly after you move to a new section, else about once a minute.
+const AUTO_LOOK_KEY = 'fern_shop_autolook';
+const AUTO_LOOK_EVERY_MS = 60000;
+const AUTO_LOOK_NEW_SECTION_MS = 12000;
+const AUTO_LOOK_MAX = 50;
 // Hands-free commands (glasses on, Shop with Fern). English and Spanish.
 const LOOK_RE = /\b(take (a |the )?(picture|photo|pic|look)|look( at (this|that|it))?|what('?s| is) (this|that)|where('?s| is| are| do)|help me find|find (the |my |some )?|toma (una )?foto|mira|qu[eé] es esto|d[oó]nde)\b/i;
 const GOT_RE = /^(?:ok(?:ay)?[,\s]+)?(?:i\s+)?(?:got|get|have|grabbed|found|bought|check(?:ed)?(?: off)?|cross(?:ed)? off|tick(?:ed)? off|mark(?:ed)?(?: off)?|done with|tengo|ya tengo|agarr[eé]|compr[eé]|marca|tacha)\s+(.+)$/i;
@@ -169,6 +174,10 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   const speechRef = useRef({ busy: false, heard: false, pending: [], timer: null });
   const haltMicRef = useRef(null);
   const musicStopRef = useRef(null);
+  const lookBusyRef = useRef(false);
+  const lastLookAtRef = useRef(0);
+  const nextAutoAtRef = useRef(0);
+  const spokenSpotsRef = useRef(new Set());
   const playNext = useRef(null);
   playNext.current = () => {
     const sp = speechRef.current;
@@ -302,6 +311,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
         msg.push(t(pickWit('shopmode_section_done', nameOf(item.sectionKey)), { section: nameOf(item.sectionKey) }), t('shopmode_section_intro', { section: nameOf(next.sectionKey), n: nextCount }));
         sectionChange = true;
         speakSection = next.sectionKey;
+        nextAutoAtRef.current = Math.min(nextAutoAtRef.current || Infinity, Date.now() + AUTO_LOOK_NEW_SECTION_MS);
       } else if (others.length) {
         // Only skipped items are left: the effect above says "now back to the ones you skipped" once, after this line.
       } else {
@@ -373,17 +383,36 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     };
   }, [visible, picked]);
 
-  lookRef.current = async () => {
-    if (lookBusy) return;
-    if (!lookSessionRef.current) { startGlassesRef.current(true); return; }
+  lookRef.current = async (opts = {}) => {
+    const auto = Boolean(opts && opts.auto);
+    if (lookBusy || lookBusyRef.current) return;
+    if (!lookSessionRef.current) { if (!auto) startGlassesRef.current(true); return; }
+    lookBusyRef.current = true;
+    lastLookAtRef.current = Date.now();
+    nextAutoAtRef.current = Date.now() + AUTO_LOOK_EVERY_MS;
     setLookBusy(true);
-    setStatus(t('glasses_looking'));
+    if (!auto) setStatus(t('glasses_looking'));
     try {
       const imageData = await captureLook();
       const listForAi = open.map((i) => ({ id: i.id, text: i.text, section: nameOf(i.sectionKey) }));
       const r = await lookAtItem({ imageData, list: listForAi, deals, store: storeName, locale });
       const findOpen = (id) => (id ? open.find((i) => String(i.id) === String(id) || (i.ids || []).map(String).includes(String(id))) : null);
+      if (auto) {
+        // Auto-look: speak only when she spots list items she has not pointed out yet; never checks anything off.
+        if (r.kind !== 'scene') return;
+        const fresh = (r.spots || []).filter((x) => { const it = findOpen(x && x.listId); return it && !spokenSpotsRef.current.has(String(it.id)); });
+        if (!fresh.length) return;
+        fresh.forEach((x) => { const it = findOpen(x.listId); if (it) spokenSpotsRef.current.add(String(it.id)); });
+        const first = findOpen(fresh[0].listId);
+        if (first && (!current || first.sectionKey !== current.sectionKey)) setFocusKey(first.sectionKey);
+        const line = fresh.length === 1 && fresh[0].where
+          ? t('shopmode_auto_spot', { item: findOpen(fresh[0].listId)?.text || fresh[0].text || '', where: fresh[0].where })
+          : (r.say || '');
+        if (line) { setStatus(line); say(line); }
+        return;
+      }
       if (r.kind === 'scene') {
+        (r.spots || []).forEach((x) => { const it = findOpen(x && x.listId); if (it) spokenSpotsRef.current.add(String(it.id)); });
         // A whole section in view: Fern says where the list items are; nothing is checked off. The screen jumps to
         // the section the photo shows (most of the list items she saw or expects there), so screen and voice match.
         const votes = {};
@@ -407,9 +436,12 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
         say(r.say || t('glasses_unsure'));
       }
     } catch (e) {
-      say(t('glasses_failed'));
-      setStatus(`${t('glasses_failed')} (${String((e && e.message) || e).slice(0, 80)})`);
+      if (!auto) {
+        say(t('glasses_failed'));
+        setStatus(`${t('glasses_failed')} (${String((e && e.message) || e).slice(0, 80)})`);
+      }
     } finally {
+      lookBusyRef.current = false;
       setLookBusy(false);
     }
   };
@@ -456,8 +488,6 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
 
   const choose = (withFern) => { onPickVoice?.(withFern); setPicked(true); };
 
-  const lookBusyRef = useRef(false);
-  lookBusyRef.current = lookBusy;
   // ---- Shopping music after a long quiet stretch (Shop with Fern only) ----
   const [shopMusic, setShopMusic] = useState('jazz');
   const [musicOn, setMusicOn] = useState(false);
@@ -554,6 +584,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     if (!next) { say(t('shopmode_hf_no_next')); return; }
     setSkipped((prev) => [...prev, ...left.map((i) => i.id)]);
     setFocusKey(null);
+    nextAutoAtRef.current = Date.now() + AUTO_LOOK_NEW_SECTION_MS;
     say([t('shopmode_moving', { section: nameOf(next.sectionKey) }), intro(next.sectionKey)], { keep: true, section: next.sectionKey });
   };
 
@@ -627,6 +658,35 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   };
   const runHfLoopRef = useRef(runHfLoop);
   runHfLoopRef.current = runHfLoop;
+
+  // ---- Auto-look ----
+  const [autoLook, setAutoLook] = useState(true);
+  useEffect(() => {
+    AsyncStorage.getItem(AUTO_LOOK_KEY).then((v) => { if (v === 'off') setAutoLook(false); }).catch(() => {});
+  }, []);
+  const toggleAutoLook = () => {
+    const next = !autoLook;
+    setAutoLook(next);
+    AsyncStorage.setItem(AUTO_LOOK_KEY, next ? 'on' : 'off').catch(() => {});
+    if (next) nextAutoAtRef.current = Date.now() + 3000;
+  };
+  const autoCountRef = useRef(0);
+  const autoActive = Boolean(visible && picked && voice && autoLook && glasses && glasses.phase === 'ready' && !recapOn && !showCoupons && !celebrate && open.length > 0);
+  useEffect(() => {
+    if (!autoActive) return undefined;
+    if (!nextAutoAtRef.current || nextAutoAtRef.current < Date.now()) nextAutoAtRef.current = Date.now() + 15000;
+    const iv = setInterval(() => {
+      if (lookBusyRef.current || speechRef.current.busy) return;
+      if (autoCountRef.current >= AUTO_LOOK_MAX) return;
+      if (Date.now() < (nextAutoAtRef.current || 0)) return;
+      autoCountRef.current += 1;
+      lookRef.current({ auto: true });
+    }, 3000);
+    return () => clearInterval(iv);
+  }, [autoActive]);
+  useEffect(() => {
+    if (!visible) { autoCountRef.current = 0; spokenSpotsRef.current = new Set(); nextAutoAtRef.current = 0; }
+  }, [visible]);
 
   useEffect(() => {
     if (!visible) { hfIntroRef.current = false; setHfOn(true); setHfHeard(''); setHfErr(''); }
@@ -706,6 +766,11 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
                       {hfOn ? (hfState === 'listen' ? `🎙 ${t('shopmode_hf_listening')}` : `🎙 ${t('shopmode_hf_waiting')}`) : `🔇 ${t('shopmode_hf_mic_off')}`}
                       {hfOn && hfHeard ? `  ·  “${hfHeard.slice(0, 40)}”` : ''}
                     </Text>
+                  </TouchableOpacity>
+                ) : null}
+                {voice ? (
+                  <TouchableOpacity onPress={toggleAutoLook} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    <Text style={styles.hfChip}>{autoLook ? `👀 ${t('shopmode_auto_on')}` : `👀 ${t('shopmode_auto_off')}`}</Text>
                   </TouchableOpacity>
                 ) : null}
                 {hfErr ? <Text style={styles.hfErr}>{t('shopmode_hf_mic_err', { err: hfErr.slice(0, 80) })}</Text> : null}

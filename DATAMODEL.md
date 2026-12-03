@@ -108,6 +108,7 @@ All keys are `AsyncStorage` unless marked SecureStore. "Synced" means the key is
 | `fern_fridge_challenge_last_played` | Plain date-key string (one Fridge Challenge per day gate) | `HomeScreen.js` | `HomeScreen.js`; `AccountScreen.js` (via `multiGet`, shown as a completed badge) | Device-only |
 | `fern_nutrition_goals` | `{ calorieTarget, proteinGoal, carbLimit, dietaryFocus }` | `NutritionTrackerModal.js` | `NutritionTrackerModal.js` | Device-only |
 | `fern_nutrition_analysis` | `{ goals, result: { days[], weekly_avg, tip, off_goal_days[], goal_recipe_suggestion }, analyzedAt }` | `NutritionTrackerModal.js` | `NutritionTrackerModal.js` (restores last result instead of the form on reopen) | Device-only |
+| `fern_shop_autolook` | `'on'` \| `'off'` — glasses auto-look in Shop with Fern (missing = on) | `ShoppingModeModal.js` | same | Device-only |
 | `fern_shop_music` | `'jazz'` \| `'acoustic'` \| `'lofi'` \| `'off'` — music Shop with Fern plays after a long quiet stretch (missing = jazz) | `ShoppingModeModal.js` | same | Device-only |
 | `fern_cook_music` | `'jazz'` \| `'acoustic'` \| `'lofi'` \| `'off'` — background loop in phone Cook Mode | `CookModeModal.js` | same | Device-only |
 | `fern_cook_progress` | `{ [recipe id or title]: { step, at } }` — where Cook Mode was left; reopened within 3 days it starts there (cleared on Finish) | `CookModeModal.js` | same | Device-only |
