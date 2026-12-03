@@ -1750,6 +1750,11 @@ export default function ShoppingScreen({ user }) {
         storeName={tripStore}
         deals={tripStore && chainKey(tripStore) ? dealsForStore(allWeekDeals, tripStore) : weekDeals}
         onClearChecked={() => persistShopping(items.filter((i) => !i.checked))}
+        onAddItem={async (text, recipe) => {
+          const name = String(text || '').trim();
+          if (!name || items.some((i) => !i.checked && String(i.text).toLowerCase() === name.toLowerCase())) return;
+          await persistShopping([...items, { id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, text: name, recipe: recipe || 'Manual Add', checked: false }]);
+        }}
         onClose={() => { setShopModeOpen(false); pull(); }}
         onSetChecked={async (ids, checked) => {
           const wanted = new Set(Array.isArray(ids) ? ids : [ids]);

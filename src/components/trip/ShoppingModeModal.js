@@ -72,7 +72,7 @@ function Barcode({ value }) {
 // Stores reported to take Coupons.com digital coupons (loaded to the store account). Anything else gets a "check first" note.
 const DIGITAL_OK = /publix|kroger|albertsons|safeway|food lion|meijer|walgreens|dollar general/i;
 
-export default function ShoppingModeModal({ visible, items, onSetChecked, onClose, user, voice, coupons: allCoupons = [], usedIds, onToggleCouponUsed, onClearChecked, storeName = '', onPickVoice, deals = [] }) {
+export default function ShoppingModeModal({ visible, items, onSetChecked, onClose, user, voice, coupons: allCoupons = [], usedIds, onToggleCouponUsed, onClearChecked, storeName = '', onPickVoice, deals = [], onAddItem }) {
   const { t, locale } = useLanguage();
   const { prepareSpeech, playPrepared, stopSpeaking, isSpeaking } = useFernVoice({
     onError: (m) => console.warn('[ShoppingMode] voice error:', m),
@@ -475,6 +475,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   // that is really there; without it she names what to look for. "Got it" afterwards checks off the original item.
   const pendingSubRef = useRef(null);
   const [subBusyId, setSubBusyId] = useState(null);
+  const [subCard, setSubCard] = useState(null); // { forText, pick, where, reason, avoid, tweaks: [{ tip, buy, added }] }
   const askSubstitute = async (item) => {
     if (!item || subBusyId) return;
     nextAutoAtRef.current = Math.max(nextAutoAtRef.current || 0, Date.now() + AUTO_LOOK_EVERY_MS);
@@ -489,6 +490,9 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       const r = await lookAtItem({ imageData, list: [], deals: [], store: storeName, locale, substituteFor: { text: item.text, recipe } });
       const line = r && r.say ? r.say : t('shopmode_sub_none', { item: item.text });
       pendingSubRef.current = { id: item.id, at: Date.now(), pick: (r && r.pick) || '' };
+      if (r && (r.pick || r.reason || (r.tweaks || []).length)) {
+        setSubCard({ itemId: item.id, forText: item.text, recipe, pick: r.pick || '', where: r.where || '', reason: r.reason || '', avoid: r.avoid || '', tweaks: (r.tweaks || []).map((x) => ({ ...x, added: false })) });
+      }
       say(line);
     } catch (e) {
       say(t('shopmode_sub_failed'));
@@ -497,6 +501,21 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       if (useCam) { lookBusyRef.current = false; setLookBusy(false); }
       setSubBusyId(null);
     }
+  };
+
+  const addTweakItem = async (idx) => {
+    const c = subCard;
+    const tw = c && c.tweaks[idx];
+    if (!tw || !tw.buy || tw.added || !onAddItem) return;
+    setSubCard((cc) => (cc ? { ...cc, tweaks: cc.tweaks.map((x, i) => (i === idx ? { ...x, added: true } : x)) } : cc));
+    try { await onAddItem(tw.buy, c.recipe || ''); } catch (e) { /* the list screen shows sync problems */ }
+  };
+  const takeSub = async () => {
+    const c = subCard;
+    setSubCard(null);
+    pendingSubRef.current = null;
+    const it = c && open.find((i) => i.id === c.itemId);
+    if (it) await got(it);
   };
 
   const laterOpen = current ? open.some((i) => i.sectionKey !== current.sectionKey && !skipped.includes(i.id)) : false;
@@ -670,6 +689,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     const ps = pendingSubRef.current;
     if (ps && Date.now() - ps.at < 180000 && YES_TAKE_RE.test(low)) {
       pendingSubRef.current = null;
+      setSubCard(null);
       const it = open.find((i) => i.id === ps.id);
       if (it) { await got(it); return; }
     }
@@ -1004,6 +1024,35 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
             <View>
               <Text style={[styles.sectionHeader, pHead]}>{`${currentSection.emoji} ${currentSection.name} · ${t('shopmode_left', { n: openIn(currentSection.key) })}`}</Text>
               {status ? <Text style={[styles.status, pSub]}>{status}</Text> : null}
+              {subCard ? (
+                <View style={styles.subCard}>
+                  <View style={styles.subHead}>
+                    <Text style={styles.subTitle}>{t('shopmode_sub_title', { item: subCard.forText })}</Text>
+                    <TouchableOpacity onPress={() => setSubCard(null)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                      <Text style={styles.subClose}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                  {subCard.pick ? <Text style={styles.subPick}>{`✅ ${subCard.pick}`}{subCard.where ? <Text style={styles.subWhere}>{`  ·  ${subCard.where}`}</Text> : null}</Text> : null}
+                  {subCard.reason ? <Text style={styles.subBody}>{subCard.reason}</Text> : null}
+                  {subCard.avoid ? <Text style={styles.subAvoid}>{`⚠️ ${subCard.avoid}`}</Text> : null}
+                  {subCard.tweaks.length ? <Text style={styles.subLabel}>{t('shopmode_sub_tweaks')}</Text> : null}
+                  {subCard.tweaks.map((tw, i) => (
+                    <View key={`tw-${i}`} style={styles.subTweak}>
+                      <Text style={styles.subBody}>{`• ${tw.tip}`}</Text>
+                      {tw.buy && onAddItem ? (
+                        <TouchableOpacity onPress={() => addTweakItem(i)} disabled={tw.added} style={[styles.subAddBtn, tw.added && styles.subAddBtnDone]}>
+                          <Text style={[styles.subAddText, tw.added && styles.subAddTextDone]}>{tw.added ? t('shopmode_sub_added', { item: tw.buy }) : t('shopmode_sub_add', { item: tw.buy })}</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  ))}
+                  {subCard.pick ? (
+                    <TouchableOpacity onPress={takeSub} style={styles.subTakeBtn} activeOpacity={0.85}>
+                      <Text style={styles.subTakeText}>{t('shopmode_sub_take', { item: subCard.pick })}</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              ) : null}
               {currentSection.items.map((it) => (
                 <TouchableOpacity key={it.id} style={styles.row} activeOpacity={0.7} onPress={() => tapRow(it)}>
                   <View style={[styles.checkbox, paper ? { borderColor: paper.accent, backgroundColor: paper.bg } : null, it.checked && styles.checkboxChecked, it.checked && paper ? { backgroundColor: paper.accent, borderColor: paper.accent } : null]}>
@@ -1062,6 +1111,22 @@ const styles = StyleSheet.create({
   checkmark: { color: '#fff', fontSize: 16, fontWeight: '900' },
   rowText: { fontSize: 18, color: '#2F4535' },
   rowFor: { fontSize: 13, color: '#5C7262', marginTop: 2 },
+  subCard: { backgroundColor: '#ECF2E6', borderRadius: 14, borderWidth: 1, borderColor: '#C8D6BE', padding: 14, marginHorizontal: 4, marginBottom: 10 },
+  subHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
+  subTitle: { flex: 1, fontSize: 13, fontWeight: '800', color: '#5C7262', textTransform: 'uppercase', letterSpacing: 0.5 },
+  subClose: { fontSize: 18, color: '#5C7262', fontWeight: '700' },
+  subPick: { fontSize: 18, fontWeight: '800', color: '#2F4535', marginTop: 6 },
+  subWhere: { fontSize: 14, fontWeight: '600', color: '#5C7262' },
+  subBody: { fontSize: 15, lineHeight: 21, color: '#2F4535', marginTop: 6 },
+  subAvoid: { fontSize: 14, lineHeight: 20, color: '#7A4A1E', marginTop: 8 },
+  subLabel: { fontSize: 13, fontWeight: '800', color: '#3F5645', marginTop: 12, textTransform: 'uppercase', letterSpacing: 0.5 },
+  subTweak: { marginTop: 2 },
+  subAddBtn: { alignSelf: 'flex-start', marginTop: 6, marginLeft: 12, borderWidth: 1.5, borderColor: '#4E7A54', borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12, minHeight: 36, justifyContent: 'center' },
+  subAddBtnDone: { borderColor: '#C8D6BE', backgroundColor: '#F7FAF3' },
+  subAddText: { fontSize: 14, fontWeight: '700', color: '#4E7A54' },
+  subAddTextDone: { color: '#6B7F66' },
+  subTakeBtn: { marginTop: 14, backgroundColor: '#4E7A54', borderRadius: 12, paddingVertical: 12, alignItems: 'center', minHeight: 44, justifyContent: 'center' },
+  subTakeText: { color: '#fff', fontSize: 16, fontWeight: '800' },
   cantFind: { alignSelf: 'flex-start', marginTop: 6, paddingVertical: 4 },
   cantFindText: { fontSize: 14, fontWeight: '700', color: '#4E7A54', textDecorationLine: 'underline' },
   rowTextChecked: { color: '#5C7262', textDecorationLine: 'line-through' },
