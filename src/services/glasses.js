@@ -184,6 +184,7 @@ export async function startLookSession({ onTap, onStatus, onLost, resolution = '
       unTap();
       cleanup();
       try { await native.stopSession(sessionId); } catch (e) { /* already stopped */ }
+      purgeLookPhotos();
     },
   };
 }
@@ -205,9 +206,32 @@ export async function captureLook(timeoutMs = 12000, maxWidth = 1400) {
   });
   if (!filePath) throw new Error('the glasses did not send a photo');
   const uri = String(filePath).startsWith('file://') ? filePath : `file://${filePath}`;
-  const small = await shrinkToJpeg(uri, maxWidth, 0.6);
-  if (small) return small.base64;
-  return FileSystem.readAsStringAsync(uri, { encoding: 'base64' });
+  pendingPhotos.add(uri);
+  try {
+    const small = await shrinkToJpeg(uri, maxWidth, 0.6);
+    if (small) {
+      if (small.uri) pendingPhotos.add(small.uri);
+      return small.base64;
+    }
+    return await FileSystem.readAsStringAsync(uri, { encoding: 'base64' });
+  } finally {
+    // The photo is only needed in memory to send it once: delete the files from the phone right away.
+    purgeLookPhotos();
+  }
+}
+
+// Every glasses photo file this app run has made and not yet deleted (the glasses' original and the shrunk copy).
+const pendingPhotos = new Set();
+
+// Deletes every glasses photo file still on the phone. Called after each photo and when a trip / session ends.
+export async function purgeLookPhotos() {
+  const list = Array.from(pendingPhotos);
+  await Promise.all(list.map(async (u) => {
+    try {
+      await FileSystem.deleteAsync(u, { idempotent: true });
+      pendingPhotos.delete(u);
+    } catch (e) { /* try again at the next purge */ }
+  }));
 }
 
 // One photo of a paper circular through the glasses (flyer scan): its own short session at the highest stream size,

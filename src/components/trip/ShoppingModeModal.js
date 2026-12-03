@@ -12,7 +12,7 @@ import Confetti from '../Confetti';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STATIONERY_KEY, stationeryById } from '../../constants/stationery';
 import { code128Widths } from '../../utils/code128';
-import { glassesAvailable, getGlassesStatus, startLookSession, captureLook } from '../../services/glasses';
+import { glassesAvailable, getGlassesStatus, startLookSession, captureLook, purgeLookPhotos } from '../../services/glasses';
 import { lookAtItem } from '../../services/glassesLookService';
 import { useContinuousMic } from '../../hooks/useContinuousMic';
 import { createAudioPlayer } from 'expo-audio';
@@ -379,6 +379,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       const sess = lookSessionRef.current;
       lookSessionRef.current = null;
       if (sess) sess.stop();
+      purgeLookPhotos(); // trip over: no glasses photo stays on the phone
       setGlasses(null);
     };
   }, [visible, picked]);
