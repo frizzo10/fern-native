@@ -23,6 +23,7 @@ import TechniqueHelpModal from './TechniqueHelpModal';
 import { useFernVoice } from '../../hooks/useFernVoice';
 import { askWhileCooking } from '../../services/cookAskService';
 import { keepScreenOn, letScreenSleep } from '../../utils/keepAwake';
+import { fetchIngredientSubstitutions } from '../../services/substitutionService';
 import { useContinuousMic } from '../../hooks/useContinuousMic';
 import { playWorkSound } from '../../utils/workSounds';
 import { addTimer, clockText, dropNotifSoon, findTimers, getTimers, markDone, removeTimer, subscribeTimers } from '../../utils/cookTimers';
@@ -46,9 +47,27 @@ const BACK_RE = /\b(back|previous|go back|anterior|atr[aá]s|regresa)\b/i;
 const REPEAT_RE = /\b(repeat|again|say that again|what was that|repite|otra vez)\b/i;
 const JUNK_RE = /^(thank you|thanks|thanks for watching|you|bye|okay|ok|yes|no|um+|uh+|hmm+|gracias|s[ií])[.!?]*$/i;
 const NAME_RE = /^(hey |hi |ok |okay |oye )?(fern|vern|fernn|firn|fur?n)[,.!?]?\s*/i;
+const PAUSE_RE = /\b(pause|wait|hold on|hang on|one (sec|second|minute)|pausa|espera|un momento)\b/i;
+const SUB_RE = /\b(substitute|substitution|swap|replace|instead of|don'?t have|out of|ran out|sustitu\w*|reemplaz\w*|cambia\w*|en vez de|no tengo|se me acab\w*)\b/i;
+const ORDINALS = [/\b(first|one|1st|primer[oa]?|uno|una)\b/i, /\b(second|two|2nd|segund[oa]|dos)\b/i, /\b(third|three|3rd|tercer[oa]?|tres)\b/i, /\b(fourth|four|4th|cuart[oa]|cuatro)\b/i];
+const PROGRESS_KEY = 'fern_cook_progress'; // { [recipeKey]: { step, at } } (device-only): where you left off
+const PROGRESS_MS = 3 * 24 * 3600 * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const words = (x) => String(x || '').toLowerCase().replace(/[^a-záéíóúñü ]/g, ' ').split(/\s+/).filter((w) => w.length > 2);
+const STOPWORDS = new Set(['cup', 'cups', 'tbsp', 'tsp', 'teaspoon', 'tablespoon', 'and', 'the', 'for', 'fresh', 'large', 'small', 'medium', 'chopped', 'diced', 'minced', 'sliced', 'taza', 'tazas', 'cucharada', 'cucharadita', 'para', 'con']);
+// Which ingredient line was spoken about ("I don't have butter" -> the butter line). -1 = none clear.
+function findIngredientIndex(text, list) {
+  const said = new Set(words(text));
+  let best = -1; let bestScore = 0; let tie = false;
+  (list || []).forEach((line, i) => {
+    const score = words(line).filter((w) => !STOPWORDS.has(w) && (said.has(w) || said.has(w.replace(/s$/, '')) || said.has(w + 's'))).length;
+    if (score > bestScore) { best = i; bestScore = score; tie = false; } else if (score && score === bestScore) tie = true;
+  });
+  return bestScore && !tie ? best : -1;
+}
+const recipeKeyOf = (r) => String(r?.id || r?.title || '').slice(0, 120);
 
-export default function CookModeModal({ visible, recipe, user, onClose }) {
+export default function CookModeModal({ visible, recipe, user, onClose, onSubstitute }) {
   const { t, locale } = useLanguage();
   const insets = useSafeAreaInsets();
   const [stepIndex, setStepIndex] = useState(0);
@@ -70,6 +89,17 @@ export default function CookModeModal({ visible, recipe, user, onClose }) {
   const prepCacheRef = useRef({});
   const volRef = useRef(MUSIC_VOL);
   const [replay, setReplay] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  pausedRef.current = paused;
+  const [progressLoaded, setProgressLoaded] = useState(false);
+  const [resumedAt, setResumedAt] = useState(0); // step we picked up at (0 = fresh start)
+  // ---- swap an ingredient while cooking ----
+  const [subFor, setSubFor] = useState(null); // { idx, line }
+  const [subRows, setSubRows] = useState([]);
+  const [subBusy, setSubBusy] = useState(false);
+  const [subErr, setSubErr] = useState('');
+  const [subDone, setSubDone] = useState('');
 
   // ---- kitchen timers (module-level list, so they keep running if Cook Mode is closed) ----
   const [timers, setTimers] = useState(getTimers());
@@ -90,7 +120,7 @@ export default function CookModeModal({ visible, recipe, user, onClose }) {
   const [hfNote, setHfNote] = useState('');
   const [hfErr, setHfErr] = useState('');
   const handsRef = useRef(false);
-  handsRef.current = handsFree && visible;
+  handsRef.current = handsFree && visible && !paused;
   const voiceOnRef = useRef(true);
   voiceOnRef.current = voiceOn;
   const loopRef = useRef(0);
@@ -166,7 +196,7 @@ export default function CookModeModal({ visible, recipe, user, onClose }) {
         try { pl.remove(); } catch (e) {}
       }
     };
-    if (!visible || !musicLoaded || music === 'off' || handsFree) {
+    if (!visible || !musicLoaded || music === 'off' || handsFree || paused) {
       stopPlayer();
       return undefined;
     }
@@ -186,7 +216,7 @@ export default function CookModeModal({ visible, recipe, user, onClose }) {
       }
     })();
     return () => { cancelled = true; stopPlayer(); };
-  }, [visible, music, musicLoaded, handsFree]);
+  }, [visible, music, musicLoaded, handsFree, paused]);
 
   // ---- hands-free loop helpers ----
   const spokenDuration = (secs) => {
@@ -267,6 +297,50 @@ export default function CookModeModal({ visible, recipe, user, onClose }) {
       setHfState('idle');
       return false;
     }
+    // Picking one of the substitutes Fern just read out.
+    const pend = subPendingRef.current;
+    if (pend) {
+      subPendingRef.current = null;
+      const rows = pend.rows;
+      let pick = ORDINALS.findIndex((re, i) => i < rows.length && re.test(low));
+      if (pick < 0) pick = rows.findIndex((r) => words(r.name).some((w) => low.includes(w)));
+      if (pick >= 0) {
+        applySub(pend.idx, rows[pick]);
+        await speakLine(tt('cook_sub_said', { from: pend.short, to: rows[pick].name }));
+        return true;
+      }
+      if (!/\b(no|cancel|never ?mind|keep|nada|no importa)\b/i.test(low)) { /* fall through to normal commands */ }
+      else { await speakLine(tt('cook_sub_kept')); return true; }
+    }
+    if (PAUSE_RE.test(low) && !TIMER_RE.test(low)) {
+      setPaused(true);
+      pausedRef.current = true;
+      handsRef.current = false;
+      await speakLine(tt('cook_pause_say'));
+      return false;
+    }
+    if (SUB_RE.test(low)) {
+      const list = Array.isArray(recipeRef.current?.ingredients) ? recipeRef.current.ingredients : [];
+      const idx = findIngredientIndex(text, list);
+      if (idx < 0) { await speakLine(tt('cook_sub_which')); return true; }
+      setHfState('think');
+      let rows = [];
+      try {
+        rows = await fetchIngredientSubstitutions({ recipeTitle: recipeRef.current?.title, ingredient: list[idx], locale, token: user?.token });
+      } catch (e) { rows = []; }
+      if (loopRef.current !== run) return false;
+      rows = rows.slice(0, 3);
+      if (!rows.length) { await speakLine(tt('substitution_error')); return true; }
+      const short = words(list[idx]).filter((w) => !STOPWORDS.has(w)).slice(0, 3).join(' ') || list[idx];
+      subPendingRef.current = { idx, rows, short };
+      setSubFor({ idx, line: list[idx] });
+      setSubRows(rows);
+      setSubErr('');
+      setSubDone('');
+      const names = rows.map((r, i) => `${i + 1}, ${r.amount ? r.amount + ' ' : ''}${r.name}`).join('. ');
+      await speakLine(tt('cook_sub_offer', { item: short, list: names }));
+      return true;
+    }
     if (TIMER_STOP_RE.test(low) || (ringing.length && RING_STOP_RE.test(low)) || (ringing.length && EXIT_RE.test(low))) {
       const list = getTimers();
       const target = ringing[0] || list.filter((x) => !x.done).slice(-1)[0];
@@ -307,6 +381,32 @@ export default function CookModeModal({ visible, recipe, user, onClose }) {
     if (loopRef.current !== run) return false;
     await speakLine(answer);
     return true;
+  };
+
+  const subPendingRef = useRef(null);
+  const applySub = (idx, row) => {
+    const name = String(row?.name || '').trim();
+    if (idx < 0 || !name) return;
+    try { onSubstitute?.(idx, row); } catch (e) { /* ignore */ }
+    setSubDone(t('cook_sub_done', { to: name }));
+    setSubRows([]);
+    setSubFor(null);
+  };
+  const openSub = async (idx, line) => {
+    setSubFor({ idx, line });
+    setSubRows([]);
+    setSubErr('');
+    setSubDone('');
+    setSubBusy(true);
+    try {
+      const rows = await fetchIngredientSubstitutions({ recipeTitle: recipe?.title, ingredient: line, locale, token: user?.token });
+      setSubRows(rows.slice(0, 4));
+      if (!rows.length) setSubErr(t('substitution_empty'));
+    } catch (e) {
+      setSubErr(t('substitution_error'));
+    } finally {
+      setSubBusy(false);
+    }
   };
 
   const startListening = async () => {
@@ -407,7 +507,7 @@ export default function CookModeModal({ visible, recipe, user, onClose }) {
   const stepsKey = Array.isArray(recipe?.methodSteps) ? recipe.methodSteps.join('|') : '';
   useEffect(() => {
     const stepList = Array.isArray(recipe?.methodSteps) ? recipe.methodSteps : [];
-    if (!visible || !voiceLoaded || !stepList.length) return undefined;
+    if (!visible || !voiceLoaded || !stepList.length || paused || !progressLoaded) return undefined;
     let cancelled = false;
     const after = () => { if (!cancelled && handsRef.current) startListeningRef.current(); };
     if (!voiceOn) {
@@ -447,7 +547,7 @@ export default function CookModeModal({ visible, recipe, user, onClose }) {
       rampMusic(MUSIC_VOL);
       stopListeningRef.current();
     };
-  }, [visible, voiceLoaded, voiceOn, stepIndex, recipeId, recipeTitle, stepsKey, replay]);
+  }, [visible, voiceLoaded, voiceOn, stepIndex, recipeId, recipeTitle, stepsKey, replay, paused, progressLoaded]);
 
   // Fresh cache per recipe / each time Cook Mode opens; make sure the ramp timer never outlives the modal.
   useEffect(() => {
@@ -464,9 +564,56 @@ export default function CookModeModal({ visible, recipe, user, onClose }) {
     AsyncStorage.setItem(MUSIC_KEY, next).catch(() => {});
   };
 
+  // Open where you left off (a saved place under 3 days old), else step 1. Fern waits until this is known.
+  useEffect(() => {
+    if (!visible) { setProgressLoaded(false); return undefined; }
+    let alive = true;
+    setStepIndex(0);
+    setPaused(false);
+    setResumedAt(0);
+    setSubFor(null);
+    setSubRows([]);
+    setSubDone('');
+    subPendingRef.current = null;
+    const key = recipeKeyOf(recipe);
+    const total = Array.isArray(recipe?.methodSteps) ? recipe.methodSteps.length : 0;
+    AsyncStorage.getItem(PROGRESS_KEY)
+      .then((raw) => {
+        if (!alive) return;
+        const all = raw ? JSON.parse(raw) : {};
+        const p = all && key ? all[key] : null;
+        if (p && p.step > 0 && p.step < total && Date.now() - (p.at || 0) < PROGRESS_MS) {
+          setStepIndex(p.step);
+          setResumedAt(p.step + 1);
+        }
+      })
+      .catch(() => {})
+      .finally(() => { if (alive) setProgressLoaded(true); });
+    return () => { alive = false; };
+  }, [visible, recipe?.id, recipe?.title]); // eslint-disable-line
+
+  // Remember the step so a closed or paused recipe opens at the same place next time.
+  const saveProgress = (step) => {
+    const key = recipeKeyOf(recipe);
+    if (!key) return;
+    AsyncStorage.getItem(PROGRESS_KEY).then((raw) => {
+      let all = {};
+      try { all = raw ? JSON.parse(raw) || {} : {}; } catch (e) { all = {}; }
+      if (step == null) delete all[key];
+      else all[key] = { step, at: Date.now() };
+      Object.keys(all).forEach((k) => { if (Date.now() - (all[k]?.at || 0) > PROGRESS_MS) delete all[k]; });
+      return AsyncStorage.setItem(PROGRESS_KEY, JSON.stringify(all));
+    }).catch(() => {});
+  };
+  useEffect(() => {
+    if (visible && progressLoaded) saveProgress(stepIndex);
+  }, [visible, progressLoaded, stepIndex]); // eslint-disable-line
+
+  const startOver = () => { setResumedAt(0); setStepIndex(0); setReplay((n) => n + 1); };
+  const resume = () => { setPaused(false); };
+
   useEffect(() => {
     if (visible) {
-      setStepIndex(0);
       setIsIngredientsOpen(false);
       setIsHelpVisible(false);
       setAskOpen(false);
@@ -515,6 +662,9 @@ export default function CookModeModal({ visible, recipe, user, onClose }) {
         <View style={[styles.darkPanel, { paddingTop: insets.top + 12 }]}>
           <View style={styles.headerRow}>
             <Text style={styles.headerTitle} numberOfLines={1}>{recipe.title}</Text>
+            <TouchableOpacity style={styles.musicBtn} activeOpacity={0.85} onPress={() => setPaused(true)} accessibilityLabel={t('cook_pause_btn')}>
+              <Text style={styles.musicBtnText}>⏸</Text>
+            </TouchableOpacity>
             <TouchableOpacity style={styles.musicBtn} activeOpacity={0.85} onPress={toggleVoice}>
               <Text style={styles.musicBtnText}>{voiceOn ? '🗣' : '🔇'} {t(voiceOn ? 'cook_voice_on' : 'cook_voice_off')}</Text>
             </TouchableOpacity>
@@ -565,10 +715,24 @@ export default function CookModeModal({ visible, recipe, user, onClose }) {
           {isIngredientsOpen ? (
             <ScrollView style={styles.ingredientsList} nestedScrollEnabled showsVerticalScrollIndicator persistentScrollbar indicatorStyle="white">
               {(recipe.ingredients || []).map((ingredient, idx) => (
-                <Text key={`cook-ing-${idx}`} style={styles.ingredientItemText}>- {ingredient}</Text>
+                <TouchableOpacity key={`cook-ing-${idx}`} activeOpacity={0.6} onPress={() => openSub(idx, ingredient)} style={styles.ingRow}>
+                  <Text style={[styles.ingredientItemText, { flex: 1 }]}>- {ingredient}</Text>
+                  <Text style={styles.ingSwap}>⇄</Text>
+                </TouchableOpacity>
               ))}
             </ScrollView>
           ) : null}
+
+          {resumedAt > 1 ? (
+            <View style={styles.resumeRow}>
+              <Text style={styles.resumeText}>↩ {t('cook_resumed', { n: resumedAt })}</Text>
+              <TouchableOpacity onPress={startOver} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Text style={styles.resumeLink}>{t('cook_start_over')}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+          {isIngredientsOpen ? <Text style={styles.subHint}>{t('cook_sub_hint')}</Text> : null}
+          {subDone ? <Text style={styles.subDoneText}>✓ {subDone}</Text> : null}
 
           <View style={styles.progressTrack}>
             <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
@@ -628,6 +792,7 @@ export default function CookModeModal({ visible, recipe, user, onClose }) {
               activeOpacity={0.85}
               onPress={() => {
                 if (isLastStep) {
+                  saveProgress(null);
                   handleClose();
                 } else {
                   setStepIndex((prev) => Math.min(total - 1, prev + 1));
@@ -685,6 +850,47 @@ export default function CookModeModal({ visible, recipe, user, onClose }) {
         </TouchableOpacity>
       )}
 
+      {subFor ? (
+        <View style={styles.askWrap} pointerEvents="box-none">
+          <View style={styles.askCard}>
+            <View style={styles.askHead}>
+              <Text style={styles.askTitle} numberOfLines={2}>⇄ {t('cook_sub_title', { item: subFor.line })}</Text>
+              <TouchableOpacity onPress={() => { setSubFor(null); subPendingRef.current = null; }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <Text style={styles.askX}>×</Text>
+              </TouchableOpacity>
+            </View>
+            {subBusy ? <ActivityIndicator color="#ECF2E6" style={{ marginVertical: 8 }} /> : null}
+            {subErr ? <Text style={styles.askAnswer}>{subErr}</Text> : null}
+            <ScrollView style={{ maxHeight: 320 }}>
+              {subRows.map((row, i) => (
+                <TouchableOpacity key={`sub-${i}`} style={styles.subRow} activeOpacity={0.8} onPress={() => { subPendingRef.current = null; applySub(subFor.idx, row); }}>
+                  <Text style={styles.subName}>{i + 1}. {row.amount ? `${row.amount} ` : ''}{row.name}</Text>
+                  {row.note ? <Text style={styles.subNote}>{row.note}</Text> : null}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            {subRows.length ? <Text style={styles.subFoot}>{t('cook_sub_foot')}</Text> : null}
+          </View>
+        </View>
+      ) : null}
+
+      {paused ? (
+        <View style={styles.pauseWrap}>
+          <View style={styles.pauseCard}>
+            <Text style={styles.pauseIcon}>⏸</Text>
+            <Text style={styles.pauseTitle}>{t('cook_paused_title')}</Text>
+            <Text style={styles.pauseBody}>{t('cook_paused_body', { n: stepIndex + 1, total })}</Text>
+            {timers.some((x) => !x.done) ? <Text style={styles.pauseBody}>{t('cook_paused_timers')}</Text> : null}
+            <TouchableOpacity style={styles.pauseResume} activeOpacity={0.85} onPress={resume}>
+              <Text style={styles.pauseResumeText}>▶ {t('cook_resume_btn')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.pauseLeave} activeOpacity={0.85} onPress={() => { setPaused(false); handleClose(); }}>
+              <Text style={styles.pauseLeaveText}>{t('cook_leave_btn')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : null}
+
       <TechniqueHelpModal
         visible={isHelpVisible}
         recipeTitle={recipe.title}
@@ -697,6 +903,26 @@ export default function CookModeModal({ visible, recipe, user, onClose }) {
 }
 
 const styles = StyleSheet.create({
+  ingRow: { flexDirection: 'row', alignItems: 'center', minHeight: 32 },
+  ingSwap: { color: '#C8D6BE', fontSize: 16, paddingHorizontal: 8 },
+  subHint: { color: '#C8D6BE', fontSize: 12, marginTop: 6 },
+  subDoneText: { color: '#B5E3A8', fontSize: 14, fontWeight: '700', marginTop: 8 },
+  subRow: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.12)', marginTop: 8 },
+  subName: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  subNote: { color: '#C8D6BE', fontSize: 13, lineHeight: 18, marginTop: 3 },
+  subFoot: { color: '#C8D6BE', fontSize: 12, marginTop: 10 },
+  resumeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: 'rgba(78,122,84,0.45)' },
+  resumeText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700', flex: 1 },
+  resumeLink: { color: '#ECF2E6', fontSize: 14, fontWeight: '700', textDecorationLine: 'underline', marginLeft: 10 },
+  pauseWrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(10,16,10,0.9)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  pauseCard: { width: '100%', maxWidth: 420, padding: 24, borderRadius: 22, backgroundColor: '#2F4535', alignItems: 'center' },
+  pauseIcon: { fontSize: 44 },
+  pauseTitle: { color: '#FFFFFF', fontSize: 24, fontWeight: '800', marginTop: 8 },
+  pauseBody: { color: '#ECF2E6', fontSize: 16, lineHeight: 22, textAlign: 'center', marginTop: 10 },
+  pauseResume: { marginTop: 22, alignSelf: 'stretch', height: 54, borderRadius: 27, backgroundColor: '#4E7A54', alignItems: 'center', justifyContent: 'center' },
+  pauseResumeText: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
+  pauseLeave: { marginTop: 12, alignSelf: 'stretch', height: 48, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', alignItems: 'center', justifyContent: 'center' },
+  pauseLeaveText: { color: '#ECF2E6', fontSize: 16, fontWeight: '700' },
   hfRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
   hfChip: { paddingHorizontal: 14, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
   hfChipOn: { backgroundColor: '#4E7A54' },

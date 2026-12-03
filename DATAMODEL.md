@@ -109,6 +109,7 @@ All keys are `AsyncStorage` unless marked SecureStore. "Synced" means the key is
 | `fern_nutrition_goals` | `{ calorieTarget, proteinGoal, carbLimit, dietaryFocus }` | `NutritionTrackerModal.js` | `NutritionTrackerModal.js` | Device-only |
 | `fern_nutrition_analysis` | `{ goals, result: { days[], weekly_avg, tip, off_goal_days[], goal_recipe_suggestion }, analyzedAt }` | `NutritionTrackerModal.js` | `NutritionTrackerModal.js` (restores last result instead of the form on reopen) | Device-only |
 | `fern_cook_music` | `'jazz'` \| `'acoustic'` \| `'lofi'` \| `'off'` — background loop in phone Cook Mode | `CookModeModal.js` | same | Device-only |
+| `fern_cook_progress` | `{ [recipe id or title]: { step, at } }` — where Cook Mode was left; reopened within 3 days it starts there (cleared on Finish) | `CookModeModal.js` | same | Device-only |
 | `fern_cook_handsfree` | `'on'` \| `'off'` — Cook Mode listens for next / back / timers / questions (missing = off) | `CookModeModal.js` | same | Device-only |
 | `fern_cook_voice` | `'on'` \| `'off'` — Fern reads Cook Mode steps aloud (missing = on) | `CookModeModal.js` | same | Device-only |
 | `fern_voice_enabled` | `'on'`/`'off'` string (legacy `'0'/'false'/'off'/'disabled'` also treated as off) | `AccountScreen.js` | `AccountScreen.js`; `useFernVoice.js`; `useContinuousMic.js` | Device-only |

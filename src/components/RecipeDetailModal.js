@@ -208,8 +208,9 @@ export default function RecipeDetailModal({
   useEffect(() => { gallery.forEach((uri) => { try { Image.prefetch(uri); } catch (e) {} }); }, [gallery.join('|')]); // eslint-disable-line
   const openViewer = (index) => { if (gallery.length) setViewer({ index: Math.max(0, Math.min(gallery.length - 1, index)), grid: false }); };
 
-  const handleSubstitute = async (sub) => {
-    const idx = substitutionIdx;
+  // opts.save false = only for this cook (Cook Mode swaps don't change the saved recipe).
+  const handleSubstitute = async (sub, idxArg, opts = {}) => {
+    const idx = typeof idxArg === 'number' ? idxArg : substitutionIdx;
     const name = String(sub?.name || '').trim();
     if (idx < 0 || !name) return;
     const amount = String(sub?.amount || '').trim();
@@ -219,7 +220,7 @@ export default function RecipeDetailModal({
     setIngredientOverrides(nextOverrides);
     setSubstitutionIngredient(null);
     setSubstitutionIdx(-1);
-    if (onSaveEdits) {
+    if (onSaveEdits && opts.save !== false) {
       try {
         await onSaveEdits({
           title: (recipe.title || '').trim(),
@@ -238,6 +239,7 @@ export default function RecipeDetailModal({
         return;
       }
     }
+    if (opts.save === false) return; // Cook Mode shows its own "swapped" line
     setTimeout(() => Alert.alert(t('substitution_swapped_title'), t('substitution_swapped_desc', { item: line })), 300);
   };
 
@@ -1162,6 +1164,7 @@ export default function RecipeDetailModal({
           visible={isCookModeVisible && !!recipe}
           recipe={cookRecipe}
           user={user}
+          onSubstitute={(idx, sub) => handleSubstitute(sub, idx, { save: false })}
           onClose={() => setIsCookModeVisible(false)}
         />
 
