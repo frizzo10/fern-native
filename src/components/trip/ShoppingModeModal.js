@@ -32,7 +32,8 @@ const pickWit = (base, seed) => {
 const SHOP_MUSIC_KEY = 'fern_shop_music';
 const SHOP_MUSIC_ORDER = ['jazz', 'acoustic', 'lofi', 'off'];
 const SHOP_MUSIC_BASE = 'https://app.clickpickandcook.com/assets/music/';
-const QUIET_MS = 45000;
+const MUSIC_FULL = 0.22;
+const MUSIC_DUCKED = 0.05;
 // Auto-look (glasses): one picture shortly after you move to a new section, else about once a minute.
 const AUTO_LOOK_KEY = 'fern_shop_autolook';
 const AUTO_LOOK_EVERY_MS = 60000;
@@ -188,7 +189,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     sp.heard = false;
     sp.lastPlayAt = Date.now();
     haltMicRef.current?.(); // never record while Fern talks (she would hear herself)
-    musicStopRef.current?.(); // shopping music stops when Fern talks
+    musicStopRef.current?.(); // shopping music turns down while Fern talks
     sp.curSection = next.section || null;
     sp.seq = (sp.seq || 0) + 1;
     const seq = sp.seq;
@@ -517,30 +518,42 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     if (pl) { try { pl.pause(); } catch (e) { /* ignore */ } try { pl.remove(); } catch (e) { /* ignore */ } }
     setMusicOn(false);
   };
-  musicStopRef.current = () => { lastNoiseRef.current = Date.now(); if (musicPlayerRef.current) stopMusic(); };
+  // Fern starts a line: turn the music down at once (it keeps playing, so it never has to load again).
+  musicStopRef.current = () => {
+    lastNoiseRef.current = Date.now();
+    const pl = musicPlayerRef.current;
+    if (pl) { try { pl.volume = MUSIC_DUCKED; } catch (e) { /* ignore */ } }
+  };
   const cycleMusic = () => {
     const next = SHOP_MUSIC_ORDER[(SHOP_MUSIC_ORDER.indexOf(shopMusic) + 1) % SHOP_MUSIC_ORDER.length];
     setShopMusic(next);
     AsyncStorage.setItem(SHOP_MUSIC_KEY, next).catch(() => {});
     stopMusic();
-    lastNoiseRef.current = Date.now() - QUIET_MS + 3000; // a new pick plays in a few seconds
   };
   const musicAllowed = Boolean(visible && picked && voice && shopMusic !== 'off' && !recapOn && !showCoupons && !celebrate);
   useEffect(() => {
     if (!musicAllowed) { stopMusic(); return undefined; }
+    // Music plays the whole trip: it starts a few seconds in, turns down while Fern talks and comes straight back after.
+    const startAt = Date.now() + 3000;
     const iv = setInterval(() => {
       const sp = speechRef.current;
-      if (sp.busy || lookBusyRef.current) { lastNoiseRef.current = Date.now(); return; }
-      if (musicPlayerRef.current || Date.now() - lastNoiseRef.current < QUIET_MS) return;
+      const quietNow = !sp.busy && !lookBusyRef.current;
+      const pl0 = musicPlayerRef.current;
+      if (pl0) {
+        const want = quietNow ? MUSIC_FULL : MUSIC_DUCKED;
+        try { if (Math.abs((pl0.volume || 0) - want) > 0.01) pl0.volume = want; } catch (e) { /* ignore */ }
+        return;
+      }
+      if (Date.now() < startAt) return;
       try {
         const pl = createAudioPlayer({ uri: SHOP_MUSIC_BASE + shopMusic + '.mp3' });
         pl.loop = true;
-        pl.volume = 0.22;
+        pl.volume = quietNow ? MUSIC_FULL : MUSIC_DUCKED;
         musicPlayerRef.current = pl;
         pl.play();
         setMusicOn(true);
       } catch (e) { /* music is a nicety */ }
-    }, 3000);
+    }, 400);
     return () => { clearInterval(iv); stopMusic(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [musicAllowed, shopMusic]);
