@@ -454,6 +454,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   };
 
   const tapRow = (item) => {
+    nextAutoAtRef.current = Math.max(nextAutoAtRef.current || 0, Date.now() + AUTO_LOOK_EVERY_MS);
     if (item.checked) { onSetChecked(item.ids || [item.id], false); return; }
     got(flat.find((f) => f.id === item.id) || { ...item, sectionKey: aisleFor(item.text).key });
   };
@@ -659,6 +660,8 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       if (!r.text) continue;
       setHfHeard(r.text);
       lastNoiseRef.current = Date.now();
+      // The person is talking to Fern: hold auto-look off for a minute (they are already getting help).
+      nextAutoAtRef.current = Math.max(nextAutoAtRef.current || 0, Date.now() + AUTO_LOOK_EVERY_MS);
       try { await handleHeardRef.current(r.text); } catch (e) { /* keep listening */ }
     }
     if (hfLoopRef.current === run) setHfState('idle');
