@@ -19,7 +19,6 @@ import { createAudioPlayer } from 'expo-audio';
 import { keepScreenOn, letScreenSleep } from '../../utils/keepAwake';
 import MusicStationPicker from '../MusicStationPicker';
 import { notifyListDone } from '../../services/listDoneService';
-import AisleOrderEditor from './AisleOrderEditor';
 import { loadAisleOrder, saveAisleOrder, orderedAisles, subscribeAisleOrder, aisleKeyFromWords, moveAisle } from '../../utils/aisleOrder';
 import { MUSIC_BASE, MUSIC_IDS, stationEmoji } from '../../constants/musicStations';
 
@@ -59,6 +58,24 @@ const LEFT_RE = /\b(what('?s| is) left|what (do|else do) i (still )?need|read (m
 // "Move the deli first", "put beer and wine at the end", "move produce after bakery", "pon la panadería primero".
 const MOVE_RE = /^(?:please |por favor )?(?:move|put|switch|pon(?:er)?|mueve|mover)\s+(?:the |el |la |los |las )?(.+?)\s+((?:first|to the (?:front|start|beginning|top)|at the (?:front|start|beginning|top)|last|to the (?:end|back|bottom)|at the (?:end|back|bottom)|primero|al principio|al (?:inicio|comienzo)|al final|de [uú]ltim[oa])|(?:after|before|despu[eé]s de|antes de)\s+(?:the |el |la |los |las )?(.+))\.?$/i;
 const FINISH_RE = /^(?:ok(?:ay)?[,\s]*)?(?:i'?m |i am |we'?re |we are )?(?:all )?(?:finish(?:ed)?|done)(?: shopping| here| with the list)?$|\b(?:finish(?:ed)? (?:shopping|up|the trip|the list)|i'?m (?:all )?(?:done|finished)|that'?s (?:it|everything|all)|done shopping|end (?:the )?(?:trip|shopping)|ya termin[eé]|termin[eé]|eso es todo|acab[eé])\b/i;
+// "Am I done?" -> show and read everything still to get.
+const AMIDONE_RE = /\b(am i done|are we done|i'?m i done|did i (get|miss) (everything|anything)|did we get everything|anything left|is that everything|have i got everything|me falta algo|nos falta algo|falta algo|estoy list[oa])\b/i;
+// "Deli", "start with produce", "take me to the deli", "let's do frozen", "empecemos con la panadería".
+const PICK_PREFIX_RE = /^(?:(?:ok(?:ay)?|so|now|then|first|next)\s+)*(?:(?:let'?s\s+|lets\s+)?(?:start|begin)(?:\s+(?:with|in|at))?|let'?s do|lets do|let'?s go to|go to|take me to|head to|switch to|empecemos(?:\s+(?:con|en|por))?|empieza(?:\s+(?:con|en|por))?|vamos a|ve a|ir a)\s+/i;
+const SECTION_ALIASES = {
+  produce: ['produce', 'fruit', 'fruits', 'vegetables', 'veggies', 'fruits and vegetables', 'fruit and vegetables', 'frutas', 'verduras', 'frutas y verduras'],
+  bakery: ['bakery', 'bread aisle', 'panaderia', 'panadería'],
+  deli: ['deli', 'the deli', 'deli counter', 'charcuteria', 'charcutería', 'fiambres'],
+  meat: ['meat', 'meats', 'seafood', 'meat and seafood', 'butcher', 'carne', 'carnes', 'mariscos', 'carnes y mariscos'],
+  dairy: ['dairy', 'lacteos', 'lácteos'],
+  frozen: ['frozen', 'frozen food', 'frozen foods', 'freezer', 'congelados'],
+  pantry: ['pantry', 'canned goods', 'dry goods', 'center aisles', 'despensa'],
+  beverages: ['drinks', 'beverages', 'bebidas'],
+  alcohol: ['beer', 'wine', 'beer and wine', 'alcohol', 'liquor', 'cerveza', 'vino', 'cerveza y vino', 'licores'],
+  household: ['household', 'cleaning', 'paper goods', 'hogar', 'limpieza'],
+  health: ['health', 'beauty', 'health and beauty', 'pharmacy', 'salud', 'belleza', 'salud y belleza', 'farmacia'],
+  other: ['other', 'otros'],
+};
 const STOP_RE = /\b(stop listening|be quiet|quiet|deja de escuchar|silencio)\b/i;
 const STOPWORDS = new Set(['the', 'a', 'an', 'some', 'of', 'my', 'and', 'please', 'off', 'list', 'it', 'too', 'also', 'el', 'la', 'los', 'las', 'un', 'una', 'de', 'mi', 'y', 'por', 'favor']);
 const keyWords = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9áéíóúñü\s]/g, ' ').split(/\s+/).filter((w) => w && !STOPWORDS.has(w))
@@ -103,6 +120,9 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   const hfMic = useContinuousMic({ onTranscript: onHfHeard, onEmpty: onHfSilent, onError: onHfErr, noSpeechMs: 8000, silenceMs: 900, autoSpeakReply: false, skipIfSilent: true, locale, token: user?.token });
   const hfMicRef = useRef(hfMic);
   hfMicRef.current = hfMic;
+  const [choosing, setChoosing] = useState(null); // 'start' | 'next': Fern asked "where do you want to go?"
+  const [showLeft, setShowLeft] = useState(false); // "am I done?": everything still to get, by section
+  const walkRef = useRef([]); // sections in the order this shopper picked them (becomes this store's layout)
   const [skipped, setSkipped] = useState([]); // group ids left behind with "Next section"
   const [focusKey, setFocusKey] = useState(null); // the section the glasses last saw you in; it wins over Fern's order
   const [status, setStatus] = useState('');
@@ -134,9 +154,8 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
 
   // This store's section order (Store layout); every store is laid out differently.
   const [aisleOrder, setAisleOrder] = useState(null);
-  const [layoutOpen, setLayoutOpen] = useState(false);
   useEffect(() => {
-    if (!visible) { setLayoutOpen(false); return undefined; }
+    if (!visible) return undefined;
     let alive = true;
     const load = () => loadAisleOrder(storeName).then((o) => { if (alive) setAisleOrder(o); });
     load();
@@ -275,13 +294,67 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   }, [visible]);
 
   const intro = (sectionKey) => t('shopmode_section_intro', { section: nameOf(sectionKey), n: openIn(sectionKey) });
+  // Sections that still have something to get (layout order), and "Produce, Deli and Dairy".
+  const openSectionKeys = (pool = open) => sections.map((x) => x.key).filter((k) => pool.some((i) => i.sectionKey === k));
+  const sectionList = (keys) => {
+    const names = keys.map(nameOf).filter(Boolean);
+    if (names.length < 2) return names.join('');
+    return `${names.slice(0, -1).join(', ')} ${t('shopmode_and')} ${names[names.length - 1]}`;
+  };
+  const itemsIn = (key, pool = open) => pool.filter((i) => i.sectionKey === key).map((i) => i.text);
+  // Go to a section: show it and say what is on the list there.
+  const pickSection = (key) => {
+    const here = itemsIn(key);
+    if (!here.length) {
+      const rest = openSectionKeys();
+      say(rest.length ? t('shopmode_section_empty', { section: nameOf(key) || t('sale_list_other'), sections: sectionList(rest) }) : t(pickWit('shopmode_all_done', storeName), {}));
+      return;
+    }
+    setFocusKey(key);
+    setChoosing(null);
+    setShowLeft(false);
+    setSkipped((prev) => prev.filter((id) => !open.some((i) => i.sectionKey === key && (i.id === id || (i.ids || []).includes(id)))));
+    if (!walkRef.current.includes(key)) walkRef.current = [...walkRef.current, key];
+    nextAutoAtRef.current = Date.now() + AUTO_LOOK_NEW_SECTION_MS;
+    say([intro(key), t('shopmode_section_need', { items: here.slice(0, 8).join(', ') })], { keep: true, section: key });
+  };
+  // What a spoken phrase names as a section, or null ("deli", "go to frozen", "take me to the bakery").
+  const sectionFromSpeech = (low) => {
+    const prefixed = PICK_PREFIX_RE.test(low);
+    let s2 = low.replace(PICK_PREFIX_RE, '').replace(/^(?:the|el|la|los|las)\s+/i, '')
+      .replace(/\s+(?:section|aisle|area|secci[oó]n|pasillo|please|por favor|first|next|now)$/i, '').trim();
+    s2 = s2.replace(/\s+(?:section|aisle|secci[oó]n|pasillo)$/i, '').trim();
+    for (const a of AISLES) {
+      const names = [...(SECTION_ALIASES[a.key] || []), String(t(a.labelKey) || '').toLowerCase()];
+      if (names.includes(s2)) return a.key;
+    }
+    return prefixed ? aisleKeyFromWords(s2) : null;
+  };
 
   // Start fresh each time it opens, and read the first section.
   useEffect(() => {
-    if (!visible) { announced.current = false; setPicked(false); setSkipped([]); setFocusKey(null); setStatus(''); setCelebrate(null); setShowRecap(false); setShowCoupons(false); resetSpeech(); stopSpeaking?.(); return; }
+    if (!visible) {
+      // The order they walked becomes this store's layout for next time.
+      if (walkRef.current.length >= 2) {
+        const walked = walkRef.current;
+        saveAisleOrder(storeName, [...walked, ...orderedAisles(aisleOrder).map((a) => a.key).filter((k) => !walked.includes(k))]);
+      }
+      walkRef.current = [];
+      announced.current = false; setPicked(false); setSkipped([]); setFocusKey(null); setChoosing(null); setShowLeft(false); setStatus(''); setCelebrate(null); setShowRecap(false); setShowCoupons(false); resetSpeech(); stopSpeaking?.(); return;
+    }
     if (!picked || announced.current || !current) return;
     announced.current = true;
-    say([t(storeName ? 'shopmode_start_store' : 'shopmode_start', { store: storeName, n: open.length }), intro(current.sectionKey)], { keep: true, section: current.sectionKey });
+    const startLine = t(storeName ? 'shopmode_start_store' : 'shopmode_start', { store: storeName, n: open.length });
+    const secs = openSectionKeys();
+    if (voice && secs.length > 1) {
+      // Fern asks where to start; the shopper names a section.
+      hfIntroRef.current = true;
+      hfCamToldRef.current = glassesReadyRef.current;
+      setChoosing('start');
+      say([startLine, glassesReadyRef.current ? t('shopmode_hf_intro') : glassesAvailable ? t('shopmode_hf_intro_phone') : t('shopmode_hf_intro_plain'), t('shopmode_where_start', { sections: sectionList(secs) })], { keep: true });
+      return;
+    }
+    say([startLine, intro(current.sectionKey)], { keep: true, section: current.sectionKey });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, current?.id, picked]);
 
@@ -343,7 +416,16 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       msg.push(t('shopmode_remaining', { n: sameSection.length, section: nameOf(item.sectionKey) }));
     } else {
       const next = others.find((i) => !skipped.includes(i.id));
-      if (next) {
+      const restKeys = openSectionKeys(others.filter((i) => !skipped.includes(i.id)));
+      if (next && voice && hfActiveRef.current && restKeys.length > 1) {
+        // Hands-free: the shopper chooses where to go next.
+        celebrateSection(nameOf(item.sectionKey), '');
+        msg.push(t(pickWit('shopmode_section_done', nameOf(item.sectionKey)), { section: nameOf(item.sectionKey) }), t('shopmode_where_next', { sections: sectionList(restKeys) }));
+        setFocusKey(null);
+        setChoosing('next');
+        sectionChange = true;
+        speakSection = null;
+      } else if (next) {
         celebrateSection(nameOf(item.sectionKey), nameOf(next.sectionKey));
         const nextCount = others.filter((i) => i.sectionKey === next.sectionKey).length;
         msg.push(t(pickWit('shopmode_section_done', nameOf(item.sectionKey)), { section: nameOf(item.sectionKey) }), t('shopmode_section_intro', { section: nameOf(next.sectionKey), n: nextCount }));
@@ -682,7 +764,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   // ---- Hands-free with the glasses ----
   // Voice commands work on the glasses test build even while the glasses camera is not connected (the phone's mic listens).
   const glassesReady = Boolean(glasses && glasses.phase === 'ready');
-  const hfActive = Boolean(glassesAvailable && visible && picked && voice && hfOn && !recapOn && !showCoupons);
+  const hfActive = Boolean(visible && picked && voice && hfOn && !recapOn && !showCoupons);
   const hfActiveRef = useRef(false);
   const glassesReadyRef = useRef(false);
   glassesReadyRef.current = glassesReady;
@@ -745,6 +827,8 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     if (!next) { say(t('shopmode_hf_no_next')); return; }
     setSkipped((prev) => [...prev, ...left.map((i) => i.id)]);
     setFocusKey(null);
+    const restKeys = openSectionKeys(open.filter((i) => i.sectionKey !== key && !skipped.includes(i.id)));
+    if (restKeys.length > 1) { setChoosing('next'); say(t('shopmode_where_next', { sections: sectionList(restKeys) }), { keep: true }); return; }
     nextAutoAtRef.current = Date.now() + AUTO_LOOK_NEW_SECTION_MS;
     say([t('shopmode_moving', { section: nameOf(next.sectionKey) }), intro(next.sectionKey)], { keep: true, section: next.sectionKey });
   };
@@ -771,6 +855,15 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       if (target) { await askSubstitute(target); return; }
       // No word match ("Thai sauce" for "Red curry paste"): Fern works out which list item they mean.
       if (phrase) { await askSubstitute({ id: `x-${phrase}`, text: phrase, recipe: '' }, { guess: true }); return; }
+    }
+    if (AMIDONE_RE.test(low)) {
+      if (!open.length) { say(t(pickWit('shopmode_all_done', storeName), {})); setShowRecap(true); return; }
+      setChoosing(null);
+      setShowLeft(true);
+      const keys = openSectionKeys();
+      const parts = keys.map((k) => `${nameOf(k)}: ${itemsIn(k).slice(0, 5).join(', ')}`);
+      say([t('shopmode_not_done', { n: open.length }), ...parts, t('shopmode_say_section')], { keep: true });
+      return;
     }
     const mv = low.match(MOVE_RE);
     if (mv) {
@@ -821,6 +914,10 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       if (!here.length) { say(t('shopmode_all_done')); return; }
       say(t('shopmode_hf_left', { section: current ? nameOf(current.sectionKey) : '', items: here.slice(0, 6).map((i) => i.text).join(', ') }));
       return;
+    }
+    {
+      const secKey = sectionFromSpeech(low);
+      if (secKey) { pickSection(secKey); return; }
     }
     if (LOOK_RE.test(low)) {
       if (!lookSessionRef.current) { say(t('shopmode_hf_no_camera')); startGlassesRef.current(true); return; }
@@ -909,7 +1006,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     if (!hfIntroRef.current) {
       hfIntroRef.current = true;
       hfCamToldRef.current = glassesReadyRef.current;
-      say(glassesReadyRef.current ? t('shopmode_hf_intro') : t('shopmode_hf_intro_phone'), { keep: true });
+      say(glassesReadyRef.current ? t('shopmode_hf_intro') : glassesAvailable ? t('shopmode_hf_intro_phone') : t('shopmode_hf_intro_plain'), { keep: true });
     }
     runHfLoopRef.current();
     return () => {
@@ -965,15 +1062,6 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
         {voice && musicPick ? (
           <MusicStationPicker value={shopMusic} onPick={pickMusic} onClose={() => setMusicPick(false)} />
         ) : null}
-        {!recapOn && !showCoupons && !celebrate ? (
-          layoutOpen ? (
-            <ScrollView style={{ maxHeight: 460 }}><AisleOrderEditor storeName={storeName} onClose={() => setLayoutOpen(false)} /></ScrollView>
-          ) : (
-            <TouchableOpacity onPress={() => setLayoutOpen(true)} style={styles.layoutLink} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
-              <Text style={styles.layoutLinkText}>{t('aisle_order_btn')}</Text>
-            </TouchableOpacity>
-          )
-        ) : null}
 
         {glasses && !celebrate && !recapOn && !showCoupons ? (
           glasses.phase === 'ready' ? (
@@ -1021,7 +1109,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
             </View>
           )
         ) : null}
-        {voice && glassesAvailable && !glassesReady && !celebrate && !recapOn && !showCoupons ? (
+        {voice && !glassesReady && !celebrate && !recapOn && !showCoupons ? (
           <View style={styles.glassesBar}>
             <View style={{ flex: 1 }}>
               <Text style={styles.glassesText}>{t('shopmode_hf_bar_phone')}</Text>
@@ -1126,6 +1214,20 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
                 </TouchableOpacity>
               ) : null}
             </View>
+          ) : (choosing || showLeft) && open.length ? (
+            <View style={styles.pickCard}>
+              <Text style={[styles.pickTitle, pHead]}>
+                {showLeft ? t('shopmode_left_title', { n: open.length }) : choosing === 'next' ? t('shopmode_where_next_title') : t('shopmode_where_start_title')}
+              </Text>
+              <Text style={[styles.pickSub, pSub]}>{t('shopmode_pick_hint')}</Text>
+              {voice && voiceErr ? <Text style={styles.voiceErr}>{t('shopmode_voice_missed', { n: voiceErr.n, reason: voiceErr.msg })}</Text> : null}
+              {openSectionKeys().map((k) => (
+                <TouchableOpacity key={k} style={styles.pickRow} activeOpacity={0.8} onPress={() => pickSection(k)}>
+                  <Text style={styles.pickName}>{`${sectionOf(k)?.emoji || ''} ${nameOf(k)} · ${openIn(k)}`}</Text>
+                  <Text style={[styles.pickItems, pInk]} numberOfLines={showLeft ? 6 : 2}>{itemsIn(k).join(' · ')}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           ) : currentSection ? (
             <View>
               <Text style={[styles.sectionHeader, pHead]}>{`${currentSection.emoji} ${currentSection.name} · ${t('shopmode_left', { n: openIn(currentSection.key) })}`}</Text>
@@ -1199,8 +1301,12 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
 }
 
 const styles = StyleSheet.create({
-  layoutLink: { alignSelf: 'flex-end', marginRight: 16, marginTop: 6, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 14, backgroundColor: '#ECF2E6' },
-  layoutLinkText: { fontSize: 14, fontWeight: '700', color: '#3F5645' },
+  pickCard: { marginTop: 4 },
+  pickTitle: { fontSize: 22, fontWeight: '800', color: '#2F4535', marginBottom: 4 },
+  pickSub: { fontSize: 14, color: '#5C7262', marginBottom: 10 },
+  pickRow: { backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#C8D6BE', padding: 14, marginBottom: 10 },
+  pickName: { fontSize: 19, fontWeight: '800', color: '#3F5645' },
+  pickItems: { fontSize: 15, color: '#2F4535', marginTop: 4 },
   choiceWrap: { flex: 1, justifyContent: 'center', paddingHorizontal: 20, gap: 14 },
   choiceTitle: { fontSize: 24, fontWeight: '800', color: '#2F4535', textAlign: 'center', marginBottom: 10 },
   choiceBtn: { backgroundColor: '#ECF2E6', borderWidth: 2, borderColor: '#C8D6BE', borderRadius: 18, paddingVertical: 22, paddingHorizontal: 18, alignItems: 'center' },
