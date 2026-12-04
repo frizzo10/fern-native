@@ -51,19 +51,35 @@ function withArrivalSounds(config) {
 module.exports = ({ config: rawConfig }) => {
   const config = withArrivalSounds(dedupeDomains(rawConfig));
   if (process.env.FERN_GLASSES !== '1') return config;
-  let found = false;
-  try { require.resolve('@chrisgocode/expo-meta-wearables-dat/app.plugin.js'); found = true; } catch (e) { found = false; }
-  if (!found) return config;
-  // Must happen before pod install; reading the app config during prebuild is that moment (see scripts/patch-emwdat.js).
-  const path = require('path');
-  require('./scripts/patch-emwdat').patchEmwdat(path.join(__dirname, 'node_modules', '@chrisgocode', 'expo-meta-wearables-dat'));
-  return withRnUuidsOff({
+  // "Share to Fern": a share extension so a picture can be sent to Fern from the Meta AI gallery or Photos
+  // (glasses build only for now). Added even when the glasses package is not installed: EAS reads this config on
+  // the owner's computer (where that package is never installed) to set up Apple signing for the extension and
+  // the App Group; without it there the build fails with "No profiles for ...share-extension" (2026-12-04).
+  // Target name must differ from the app's own target ("Fern"), so the extension is "Fern Recipes".
+  const shareCfg = {
     ...config,
     // The share extension target needs a signing team written into the project (EAS build failed 2026-12-04:
     // "requires setting the development team"); expo-share-intent copies it from the app target.
     ios: { ...(config.ios || {}), appleTeamId: 'C5ZH47GAYT' },
     plugins: [
       ...(config.plugins || []),
+      ['expo-share-intent', {
+        iosActivationRules: { NSExtensionActivationSupportsImageWithMaxCount: 1 },
+        iosShareExtensionName: 'Fern Recipes',
+        disableAndroid: true,
+      }],
+    ],
+  };
+  let found = false;
+  try { require.resolve('@chrisgocode/expo-meta-wearables-dat/app.plugin.js'); found = true; } catch (e) { found = false; }
+  if (!found) return shareCfg;
+  // Must happen before pod install; reading the app config during prebuild is that moment (see scripts/patch-emwdat.js).
+  const path = require('path');
+  require('./scripts/patch-emwdat').patchEmwdat(path.join(__dirname, 'node_modules', '@chrisgocode', 'expo-meta-wearables-dat'));
+  return withRnUuidsOff({
+    ...shareCfg,
+    plugins: [
+      ...(shareCfg.plugins || []),
       ['@chrisgocode/expo-meta-wearables-dat', {
         urlScheme: 'fern',
         // Developer Mode: Meta AI refuses to connect ("missing its project credentials", 2026-12-01) when MetaAppID is
@@ -72,14 +88,6 @@ module.exports = ({ config: rawConfig }) => {
         clientToken: '0',
         bluetoothUsageDescription: 'Fern connects to your Meta glasses over Bluetooth so it can see what you are holding while you shop.',
         crashReportingOptOut: true,
-      }],
-      // "Share to Fern": a share extension so a picture can be sent to Fern from the Meta AI gallery or Photos
-      // (glasses build only for now). Pictures only; Android untouched. Target name must differ from the app's
-      // own target ("Fern"), so the extension is "Fern Recipes" in the share sheet.
-      ['expo-share-intent', {
-        iosActivationRules: { NSExtensionActivationSupportsImageWithMaxCount: 1 },
-        iosShareExtensionName: 'Fern Recipes',
-        disableAndroid: true,
       }],
     ],
   });
