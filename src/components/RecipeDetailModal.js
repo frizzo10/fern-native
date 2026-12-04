@@ -1,3 +1,4 @@
+import { warmPrep } from '../services/cookPrepService';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRecipePhoto } from './RecipePhoto';
@@ -102,7 +103,7 @@ export default function RecipeDetailModal({
   onSaveToCookbook,
   user,
 }) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const photoUrl = useRecipePhoto(recipe?.title, recipe?.image);
   // Reader text size for ingredients + method (A-/A+ buttons). Device-only, remembered.
   const [textLevel, setTextLevel] = useState(0);
@@ -150,6 +151,12 @@ export default function RecipeDetailModal({
       servings: scaledView ? scaledView.servings : recipe.servings,
     };
   }, [recipe, scaledView, ingredientOverrides]);
+  // Have Cook Mode's "Get ready" list waiting: fetched (and cached) once the recipe has been open a few seconds.
+  useEffect(() => {
+    if (!cookRecipe || !(cookRecipe.methodSteps || []).length) return undefined;
+    const timer = setTimeout(() => warmPrep(cookRecipe, locale), 3000);
+    return () => clearTimeout(timer);
+  }, [cookRecipe?.id, cookRecipe?.title]); // eslint-disable-line
 
   const applyScaled = (v) => { setIngredientOverrides({}); setScaledView(v); };
   useEffect(() => { if (recipe?.title) trackEvent('recipe_view', recipe.title); }, [recipe?.id, recipe?.title]);

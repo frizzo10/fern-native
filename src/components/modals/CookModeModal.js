@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   AppState,
@@ -26,6 +26,7 @@ import { keepScreenOn, letScreenSleep } from '../../utils/keepAwake';
 import { fetchIngredientSubstitutions } from '../../services/substitutionService';
 import { useContinuousMic } from '../../hooks/useContinuousMic';
 import { playWorkSound } from '../../utils/workSounds';
+import { getPrep, localPrep } from '../../services/cookPrepService';
 import { addTimer, clockText, dropNotifSoon, findTimers, getTimers, markDone, removeTimer, subscribeTimers } from '../../utils/cookTimers';
 
 // Quiet background music while cooking (same three loops as the Alexa Cook Mode).
@@ -67,8 +68,35 @@ function findIngredientIndex(text, list) {
 }
 const recipeKeyOf = (r) => String(r?.id || r?.title || '').slice(0, 120);
 
-export default function CookModeModal({ visible, recipe, user, onClose, onSubstitute }) {
+// Every recipe starts with a "Get ready" step (what to preheat, get out, chop, measure, thaw) before step 1.
+// The wrapper puts it in front of the method steps; until the list is ready that step shows a spinner and Fern waits.
+export default function CookModeModal(props) {
+  const { visible, recipe } = props;
+  const { locale } = useLanguage();
+  const [prep, setPrep] = useState(null);
+  const [prepLoading, setPrepLoading] = useState(false);
+  useEffect(() => {
+    if (!visible || !recipe || !(recipe.methodSteps || []).length) return undefined;
+    let dead = false;
+    const local = localPrep(recipe, locale);
+    setPrep(null);
+    setPrepLoading(true);
+    const done = (lines) => { if (dead) return; setPrep((p) => p || (lines && lines.length ? lines : local)); setPrepLoading(false); };
+    const timer = setTimeout(() => done(null), 7000); // never hold Cook Mode longer than this; the AI list is still cached for next time
+    getPrep(recipe, locale).then(done).catch(() => done(null));
+    return () => { dead = true; clearTimeout(timer); };
+  }, [visible, recipe?.id, recipe?.title, locale]); // eslint-disable-line
+  const withPrep = useMemo(() => {
+    const steps = Array.isArray(recipe?.methodSteps) ? recipe.methodSteps : [];
+    if (!recipe || !steps.length) return recipe;
+    return { ...recipe, methodSteps: [(prep || []).join('\n') || '…', ...steps], hasPrep: true, prepLoading: prepLoading || !prep, prepLines: prep || [] };
+  }, [recipe, prep, prepLoading]);
+  return <CookModeInner {...props} recipe={withPrep} />;
+}
+
+function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
   const { t, locale } = useLanguage();
+  const off = recipe?.hasPrep ? 1 : 0; // the Get ready step is not counted as a numbered step
   const insets = useSafeAreaInsets();
   const [stepIndex, setStepIndex] = useState(0);
   const [isIngredientsOpen, setIsIngredientsOpen] = useState(false);
@@ -507,7 +535,7 @@ export default function CookModeModal({ visible, recipe, user, onClose, onSubsti
   const stepsKey = Array.isArray(recipe?.methodSteps) ? recipe.methodSteps.join('|') : '';
   useEffect(() => {
     const stepList = Array.isArray(recipe?.methodSteps) ? recipe.methodSteps : [];
-    if (!visible || !voiceLoaded || !stepList.length || paused || !progressLoaded) return undefined;
+    if (!visible || !voiceLoaded || !stepList.length || paused || !progressLoaded || recipe?.prepLoading) return undefined;
     let cancelled = false;
     const after = () => { if (!cancelled && handsRef.current) startListeningRef.current(); };
     if (!voiceOn) {
@@ -519,8 +547,8 @@ export default function CookModeModal({ visible, recipe, user, onClose, onSubsti
       if (!body) return '';
       const parts = [];
       if (i === 0) parts.push(t('cook_voice_start', { title: recipeTitle || '' }));
-      parts.push(t('cook_voice_step', { n: i + 1 }));
-      parts.push(body);
+      if (off && i === 0) { parts.push(t('cook_prep_say')); parts.push(body.split('\n').join('. ')); }
+      else { parts.push(t('cook_voice_step', { n: i + 1 - off })); parts.push(body); }
       if (i === stepList.length - 1) parts.push(t('cook_voice_done'));
       return parts.join(' ');
     };
@@ -547,7 +575,7 @@ export default function CookModeModal({ visible, recipe, user, onClose, onSubsti
       rampMusic(MUSIC_VOL);
       stopListeningRef.current();
     };
-  }, [visible, voiceLoaded, voiceOn, stepIndex, recipeId, recipeTitle, stepsKey, replay, paused, progressLoaded]);
+  }, [visible, voiceLoaded, voiceOn, stepIndex, recipeId, recipeTitle, stepsKey, replay, paused, progressLoaded, recipe?.prepLoading]);
 
   // Fresh cache per recipe / each time Cook Mode opens; make sure the ramp timer never outlives the modal.
   useEffect(() => {
@@ -584,7 +612,7 @@ export default function CookModeModal({ visible, recipe, user, onClose, onSubsti
         const p = all && key ? all[key] : null;
         if (p && p.step > 0 && p.step < total && Date.now() - (p.at || 0) < PROGRESS_MS) {
           setStepIndex(p.step);
-          setResumedAt(p.step + 1);
+          setResumedAt(Math.max(1, p.step + 1 - (recipe?.hasPrep ? 1 : 0)));
         }
       })
       .catch(() => {})
@@ -738,8 +766,27 @@ export default function CookModeModal({ visible, recipe, user, onClose, onSubsti
             <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
           </View>
 
-          <Text style={styles.stepCounter}>{t('cook_mode_step_of', { current: stepIndex + 1, total })}</Text>
-          <Text style={styles.stepText}>{currentStep}</Text>
+          <Text style={styles.stepCounter}>{off && stepIndex === 0 ? t('cook_prep_label') : t('cook_mode_step_of', { current: stepIndex + 1 - off, total: total - off })}</Text>
+          {off && stepIndex === 0 ? (
+            recipe.prepLoading ? (
+              <View style={styles.prepLoading}>
+                <ActivityIndicator color="#ECF2E6" />
+                <Text style={styles.prepLoadingText}>{t('cook_prep_loading')}</Text>
+              </View>
+            ) : (
+              <View style={styles.prepList}>
+                <Text style={styles.prepIntro}>{t('cook_prep_intro')}</Text>
+                {(recipe.prepLines || []).map((line, i) => (
+                  <View key={`prep-${i}`} style={styles.prepRow}>
+                    <Text style={styles.prepBullet}>☐</Text>
+                    <Text style={styles.prepText}>{line}</Text>
+                  </View>
+                ))}
+              </View>
+            )
+          ) : (
+            <Text style={styles.stepText}>{currentStep}</Text>
+          )}
 
           <View style={styles.timerRow}>
             {stepTimers.map((x) => (
@@ -777,7 +824,7 @@ export default function CookModeModal({ visible, recipe, user, onClose, onSubsti
               <Text style={styles.controlBtnText}>{t('cook_mode_back_btn')}</Text>
             </TouchableOpacity>
 
-            <Text style={styles.stepFraction}>{stepIndex + 1} / {total}</Text>
+            <Text style={styles.stepFraction}>{off && stepIndex === 0 ? '✓' : `${stepIndex + 1 - off} / ${total - off}`}</Text>
 
             <TouchableOpacity
               style={styles.helpBtn}
@@ -879,7 +926,7 @@ export default function CookModeModal({ visible, recipe, user, onClose, onSubsti
           <View style={styles.pauseCard}>
             <Text style={styles.pauseIcon}>⏸</Text>
             <Text style={styles.pauseTitle}>{t('cook_paused_title')}</Text>
-            <Text style={styles.pauseBody}>{t('cook_paused_body', { n: stepIndex + 1, total })}</Text>
+            <Text style={styles.pauseBody}>{t('cook_paused_body', { n: Math.max(1, stepIndex + 1 - off), total: total - off })}</Text>
             {timers.some((x) => !x.done) ? <Text style={styles.pauseBody}>{t('cook_paused_timers')}</Text> : null}
             <TouchableOpacity style={styles.pauseResume} activeOpacity={0.85} onPress={resume}>
               <Text style={styles.pauseResumeText}>▶ {t('cook_resume_btn')}</Text>
@@ -1047,6 +1094,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     letterSpacing: 2,
   },
+  prepLoading: { marginTop: 16, alignItems: 'center', gap: 8 },
+  prepLoadingText: { color: '#ECF2E6', fontFamily: 'Jost-SemiBold', fontSize: 15 },
+  prepList: { marginTop: 10 },
+  prepIntro: { color: '#ECF2E6', fontFamily: 'PlayfairDisplay-Bold', fontSize: 19, textAlign: 'center', marginBottom: 10 },
+  prepRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 7 },
+  prepBullet: { color: '#5FBF63', fontSize: 16, width: 24, lineHeight: 22 },
+  prepText: { flex: 1, color: '#ECF2E6', fontFamily: 'Jost-SemiBold', fontSize: 16, lineHeight: 22 },
   stepText: {
     marginTop: 10,
     textAlign: 'center',
