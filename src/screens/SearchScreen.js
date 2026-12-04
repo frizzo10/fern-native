@@ -246,6 +246,11 @@ export default function SearchScreen({ user }) {
     // Import / fridge live on Find (2026-11-30): importOpen = { mode, url?, auto? } shows ImportScreen in place.
     const [importOpen, setImportOpen] = useState(null);
     const [fridgeGate, setFridgeGate] = useState(false);
+    // A picture shared to Fern from another app: App.js holds it in sharedPhotoBus and opens Find with this param.
+    const sharedAt = route?.params?.sharedPhotoAt;
+    useEffect(() => {
+        if (sharedAt) setImportOpen({ mode: 'dish', shared: sharedAt });
+    }, [sharedAt]);
     const { hasAccess } = useEntitlement();
     const [isBloggersModalOpen, setIsBloggersModalOpen] = useState(false);
     const [bloggerQuery, setBloggerQuery] = useState('');
@@ -1186,6 +1191,8 @@ export default function SearchScreen({ user }) {
                 initialMode={importOpen.mode}
                 initialUrl={importOpen.url}
                 autoStart={!!importOpen.auto}
+                sharedAt={importOpen.shared}
+                key={importOpen.shared ? `shared-${importOpen.shared}` : 'import'}
                 onBack={() => setImportOpen(null)}
                 onImported={(info) => {
                     setImportOpen(null);

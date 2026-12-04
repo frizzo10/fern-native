@@ -58,6 +58,9 @@ import { useSync } from './src/hooks/useSync';
 import { scheduleActivityReminders } from './src/services/activityReminders';
 import { startJoin } from './src/services/householdJoin';
 import { startLinkListener, subscribeLink, checkShareClipboardOnce } from './src/services/linkBus';
+import useSharedPhoto from './src/hooks/useSharedPhoto';
+import { setSharedPhoto } from './src/services/sharedPhotoBus';
+import { shrinkToJpeg } from './src/utils/imageShrink';
 
 startLinkListener(); // fern://cookbook?id=... links: listen from the very first moment (cold start included)
 
@@ -325,6 +328,36 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
   useEffect(() => subscribeOpenHelp(() => { requestToursScroll(); openAccountModal(); }), [openAccountModal]);
   const [showArrivalUpsell, setShowArrivalUpsell] = useState(false);
   const navigationRef = React.useRef(null);
+
+  // A picture shared to Fern from another app (Meta AI gallery, Photos...): shrink it, then open Find, which
+  // reads it as a written recipe or a plate of food. Glasses build only (the share extension is only there).
+  const sharedPhoto = useSharedPhoto();
+  const sharedPath = sharedPhoto.photo ? sharedPhoto.photo.path : '';
+  const sharedDoneRef = React.useRef('');
+  useEffect(() => {
+    if (!sharedPath || sharedDoneRef.current === sharedPath) return;
+    sharedDoneRef.current = sharedPath;
+    let cancelled = false;
+    (async () => {
+      const fileUri = sharedPath.startsWith('/') ? `file://${sharedPath}` : sharedPath;
+      const shrunk = await shrinkToJpeg(fileUri, 1800, 0.7);
+      sharedPhoto.clear();
+      if (cancelled) return;
+      if (!shrunk || !shrunk.base64) { Alert.alert(t('import_shared_failed_title'), t('import_shared_read')); return; }
+      setSharedPhoto({ base64: shrunk.base64, mimeType: 'image/jpeg', uri: `data:image/jpeg;base64,${shrunk.base64}` });
+      let tries = 0;
+      const go = () => {
+        const nav = navigationRef.current;
+        if (!nav?.isReady?.()) { if (tries++ < 40) setTimeout(go, 250); return; }
+        closeTour();
+        setIsChatOpen(false);
+        setTimeout(() => navigationRef.current?.navigate('Find', { sharedPhotoAt: Date.now() }), 400);
+      };
+      go();
+    })();
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedPath]);
 
   // A fern:// cookbook/recipe link was tapped: open Recipes and import it (RecipesScreen does the import).
   useEffect(() => subscribeLink((p) => {

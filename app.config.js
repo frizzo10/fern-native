@@ -70,6 +70,14 @@ module.exports = ({ config: rawConfig }) => {
         bluetoothUsageDescription: 'Fern connects to your Meta glasses over Bluetooth so it can see what you are holding while you shop.',
         crashReportingOptOut: true,
       }],
+      // "Share to Fern": a share extension so a picture can be sent to Fern from the Meta AI gallery or Photos
+      // (glasses build only for now). Pictures only; Android untouched. Target name must differ from the app's
+      // own target ("Fern"), so the extension is "Fern Recipes" in the share sheet.
+      ['expo-share-intent', {
+        iosActivationRules: { NSExtensionActivationSupportsImageWithMaxCount: 1 },
+        iosShareExtensionName: 'Fern Recipes',
+        disableAndroid: true,
+      }],
     ],
   });
 };

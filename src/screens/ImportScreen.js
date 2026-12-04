@@ -16,7 +16,7 @@ import useLanguage from '../hooks/useLanguage';
 import { useSync } from '../hooks/useSync';
 import { pickPhotoFromCamera, pickPhotoFromLibrary } from '../services/photoPickerService';
 import { captureFlyerPhoto, glassesAvailable } from '../services/glasses';
-import { latestPhotoAvailable, getLatestPhoto } from '../utils/latestPhoto';
+import { takeSharedPhoto } from '../services/sharedPhotoBus';
 import { useContinuousMic } from '../hooks/useContinuousMic';
 import { useFernVoice } from '../hooks/useFernVoice';
 
@@ -51,7 +51,7 @@ const lineText = (x) => {
 
 // Opened from the Find tab: initialMode picks one method (no tab row then), initialUrl + autoStart
 // import a pasted link straight away.
-export default function ImportScreen({ user, onBack, onImported, initialMode, initialUrl, autoStart }) {
+export default function ImportScreen({ user, onBack, onImported, initialMode, initialUrl, autoStart, sharedAt }) {
   const { t, locale } = useLanguage();
   const { pushChangedFromStorage, pull, data } = useSync(user);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -307,62 +307,33 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---- Newest photo on the phone (e.g. one the Meta glasses saved to Photos) ----
-  // One tap: Fern takes the newest photo, works out whether it is a written recipe or a plate, and shows it.
-  // Builds without the media-library module never show the button.
-  const [latestBusy, setLatestBusy] = useState(false);
-  const runLatest = async (p) => {
-    setLatestBusy(true);
-    setLoading(true);
-    setSavedInfo(null);
-    try {
-      const { recipe, isDish } = await readGlassesPhoto(p);
-      if (isDish) { setMode('dish'); setDishPhoto(p); } else { setMode('card'); setCardPhoto(p); }
-      glassAutoRef.current = false;
-      setPreviewRecipe(recipe);
-    } catch (e) {
-      const msg = e && e.notFood ? t('import_dish_not_food') : String((e && e.message) || e).slice(0, 200);
-      Alert.alert(t('import_latest_failed_title'), msg);
-    } finally {
-      setLoading(false);
-      setLatestBusy(false);
-    }
-  };
-  const handleLatestPhoto = async () => {
-    if (latestBusy || loading) return;
-    setLatestBusy(true);
-    let p = null;
-    try {
-      p = await getLatestPhoto(1800);
-    } catch (e) {
-      setLatestBusy(false);
-      const why = String((e && e.message) || '');
-      const msg = why === 'perm' ? t('import_latest_perm') : why === 'limited' ? t('import_latest_limited')
-        : why === 'none' ? t('import_latest_none') : why === 'read' ? t('import_latest_read') : why.slice(0, 200);
-      Alert.alert(t('import_latest_failed_title'), msg);
-      return;
-    }
-    const age = p.takenAt ? Date.now() - p.takenAt : 0;
-    if (age > 2 * 60 * 60 * 1000) {
-      setLatestBusy(false);
-      let when = '';
-      try { when = new Date(p.takenAt).toLocaleString(locale === 'es' ? 'es' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (er) { when = ''; }
-      Alert.alert(t('import_latest_old_title'), t('import_latest_old', { when }), [
-        { text: t('cancel_btn'), style: 'cancel' },
-        { text: t('import_latest_use'), onPress: () => runLatest(p) },
-      ]);
-      return;
-    }
-    await runLatest(p);
-  };
-  const latestRow = !latestPhotoAvailable ? null : (
-    <View style={[s.glassBox, { alignItems: 'stretch' }]}>
-      <TouchableOpacity style={[s.glassBtn, { marginTop: 0 }]} onPress={handleLatestPhoto} disabled={latestBusy || loading}>
-        <Text style={s.glassBtnText}>{latestBusy ? '…' : t('import_latest_btn')}</Text>
-      </TouchableOpacity>
-      <Text style={s.glassHint}>{t('import_latest_hint')}</Text>
-    </View>
-  );
+  // ---- A picture shared to Fern from another app (share sheet) ----
+  // App.js already shrank it; Fern reads it as a written recipe first, else as a plate of food, and shows the preview.
+  const sharedRunRef = useRef(null);
+  React.useEffect(() => {
+    if (!sharedAt || sharedRunRef.current === sharedAt) return;
+    sharedRunRef.current = sharedAt;
+    const p = takeSharedPhoto();
+    if (!p || !p.base64) return;
+    (async () => {
+      setLoading(true);
+      setSavedInfo(null);
+      setPreviewRecipe(null);
+      setDishPhoto(p);
+      try {
+        const { recipe, isDish } = await readGlassesPhoto(p);
+        if (isDish) { setMode('dish'); setDishPhoto(p); } else { setMode('card'); setCardPhoto(p); setDishPhoto(null); }
+        glassAutoRef.current = false;
+        setPreviewRecipe(recipe);
+      } catch (e) {
+        const msg = e && e.notFood ? t('import_dish_not_food') : String((e && e.message) || e).slice(0, 200);
+        Alert.alert(t('import_shared_failed_title'), msg);
+      } finally {
+        setLoading(false);
+      }
+    })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedAt]);
 
   const listenRow = !glassesAvailable ? null : (
     <View style={[s.glassBox, { alignItems: 'stretch' }]}>
@@ -634,7 +605,6 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
                   </View>
                   {glassesRow(false)}
                   {listenRow}
-                  {latestRow}
                 </>
               )}
 
@@ -658,7 +628,6 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
                   </View>
                   {glassesRow(true)}
                   {listenRow}
-                  {latestRow}
                 </>
               )}
 
