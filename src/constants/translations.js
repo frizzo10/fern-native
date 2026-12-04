@@ -1467,6 +1467,12 @@ export const translations = {
     cook_music_acoustic: "Acoustic",
     cook_music_lofi: "Lo-fi",
     cook_music_off: "Music off",
+    cook_music_bossa: "Bossa nova",
+    cook_music_piano: "Piano",
+    cook_music_island: "Island",
+    cook_music_country: "Country",
+    cook_music_spa: "Calm spa",
+    music_pick_title: "Pick a music station",
 
     // Recipe Detail — Technique Help sheet
     technique_help_title: "Technique Help",
@@ -4411,6 +4417,12 @@ export const translations = {
     cook_music_acoustic: "Acústica",
     cook_music_lofi: "Lo-fi",
     cook_music_off: "Sin música",
+    cook_music_bossa: "Bossa nova",
+    cook_music_piano: "Piano",
+    cook_music_island: "Isla",
+    cook_music_country: "Country",
+    cook_music_spa: "Spa tranquilo",
+    music_pick_title: "Elige una estación de música",
 
     // Recipe Detail — Technique Help sheet
     technique_help_title: "Ayuda de Técnica",

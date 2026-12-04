@@ -27,11 +27,13 @@ import { fetchIngredientSubstitutions } from '../../services/substitutionService
 import { useContinuousMic } from '../../hooks/useContinuousMic';
 import { playWorkSound } from '../../utils/workSounds';
 import { getPrep, localPrep } from '../../services/cookPrepService';
+import MusicStationPicker from '../MusicStationPicker';
+import { MUSIC_BASE as STATION_BASE, MUSIC_IDS, stationEmoji } from '../../constants/musicStations';
 import { addTimer, clockText, dropNotifSoon, findTimers, getTimers, markDone, removeTimer, subscribeTimers } from '../../utils/cookTimers';
 
 // Quiet background music while cooking (same three loops as the Alexa Cook Mode).
-const MUSIC_BASE = 'https://app.clickpickandcook.com/assets/music/';
-const MUSIC_ORDER = ['jazz', 'acoustic', 'lofi', 'off'];
+const MUSIC_BASE = STATION_BASE;
+const MUSIC_ORDER = MUSIC_IDS;
 const MUSIC_KEY = 'fern_cook_music';
 const VOICE_KEY = 'fern_cook_voice'; // 'on' | 'off' (device-only): Fern reads each step aloud
 const MUSIC_VOL = 0.3;
@@ -586,8 +588,9 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
     };
   }, [visible, recipeId]);
 
-  const cycleMusic = () => {
-    const next = MUSIC_ORDER[(MUSIC_ORDER.indexOf(music) + 1) % MUSIC_ORDER.length];
+  const [musicPick, setMusicPick] = useState(false);
+  const pickMusic = (next) => {
+    setMusicPick(false);
     setMusic(next);
     AsyncStorage.setItem(MUSIC_KEY, next).catch(() => {});
   };
@@ -696,13 +699,16 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
             <TouchableOpacity style={styles.musicBtn} activeOpacity={0.85} onPress={toggleVoice}>
               <Text style={styles.musicBtnText}>{voiceOn ? '🗣' : '🔇'} {t(voiceOn ? 'cook_voice_on' : 'cook_voice_off')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.musicBtn} activeOpacity={0.85} onPress={cycleMusic}>
-              <Text style={styles.musicBtnText}>{music === 'off' ? '🔇' : '🎵'} {handsFree && music !== 'off' ? t('cook_music_paused') : t('cook_music_' + music)}</Text>
+            <TouchableOpacity style={styles.musicBtn} activeOpacity={0.85} onPress={() => setMusicPick((v) => !v)}>
+              <Text style={styles.musicBtnText}>{music === 'off' ? '🔇' : stationEmoji(music)} {handsFree && music !== 'off' ? t('cook_music_paused') : t('cook_music_' + music)}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.closeBtn} activeOpacity={0.85} onPress={handleClose}>
               <Text style={styles.closeText}>×</Text>
             </TouchableOpacity>
           </View>
+          {musicPick ? (
+            <MusicStationPicker dark value={music} onPick={pickMusic} onClose={() => setMusicPick(false)} />
+          ) : null}
 
           <View style={styles.hfRow}>
             <TouchableOpacity

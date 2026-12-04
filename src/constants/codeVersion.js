@@ -1,1 +1,1 @@
-export const CODE_VERSION = "12-03 o: Cook Mode starts with a Get ready step";
+export const CODE_VERSION = "12-03 p: music station picker + bossa nova";

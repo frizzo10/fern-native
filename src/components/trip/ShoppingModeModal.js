@@ -17,6 +17,8 @@ import { lookAtItem } from '../../services/glassesLookService';
 import { useContinuousMic } from '../../hooks/useContinuousMic';
 import { createAudioPlayer } from 'expo-audio';
 import { keepScreenOn, letScreenSleep } from '../../utils/keepAwake';
+import MusicStationPicker from '../MusicStationPicker';
+import { MUSIC_BASE, MUSIC_IDS, stationEmoji } from '../../constants/musicStations';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Fern's personality: each line has a few witty versions (translation keys <base>, <base>_v1..). The version is picked from
@@ -31,8 +33,8 @@ const pickWit = (base, seed) => {
 };
 // Shopping music: after a long quiet stretch Fern plays the chosen loop (same files as Cook Mode); it stops when she talks.
 const SHOP_MUSIC_KEY = 'fern_shop_music';
-const SHOP_MUSIC_ORDER = ['jazz', 'acoustic', 'lofi', 'off'];
-const SHOP_MUSIC_BASE = 'https://app.clickpickandcook.com/assets/music/';
+const SHOP_MUSIC_ORDER = MUSIC_IDS;
+const SHOP_MUSIC_BASE = MUSIC_BASE;
 const MUSIC_FULL = 0.22;
 const MUSIC_DUCKED = 0.05;
 // Auto-look (glasses): one picture shortly after you move to a new section, else about once a minute.
@@ -588,8 +590,10 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     const pl = musicPlayerRef.current;
     if (pl) { try { pl.volume = MUSIC_DUCKED; } catch (e) { /* ignore */ } }
   };
-  const cycleMusic = () => {
-    const next = SHOP_MUSIC_ORDER[(SHOP_MUSIC_ORDER.indexOf(shopMusic) + 1) % SHOP_MUSIC_ORDER.length];
+  const [musicPick, setMusicPick] = useState(false);
+  const pickMusic = (next) => {
+    setMusicPick(false);
+    if (next === shopMusic) return;
     setShopMusic(next);
     AsyncStorage.setItem(SHOP_MUSIC_KEY, next).catch(() => {});
     stopMusic();
@@ -872,8 +876,8 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
           <Text style={[styles.title, pHead, paper ? { fontFamily: paper.font } : null]}>{`${paper && paper.icon ? paper.icon : '🌿'} ${t('shopmode_title')}`}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             {voice ? (
-              <TouchableOpacity onPress={cycleMusic} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.musicChip}>
-                <Text style={styles.musicChipText}>{`${musicOn ? '🎶' : '🎵'} ${t('cook_music_' + shopMusic)}`}</Text>
+              <TouchableOpacity onPress={() => setMusicPick((v) => !v)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.musicChip}>
+                <Text style={styles.musicChipText}>{`${shopMusic === 'off' ? '🔇' : stationEmoji(shopMusic)} ${t('cook_music_' + shopMusic)}`}</Text>
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity onPress={finish} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
@@ -881,6 +885,9 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
             </TouchableOpacity>
           </View>
         </View>
+        {voice && musicPick ? (
+          <MusicStationPicker value={shopMusic} onPick={pickMusic} onClose={() => setMusicPick(false)} />
+        ) : null}
 
         {glasses && !celebrate && !recapOn && !showCoupons ? (
           glasses.phase === 'ready' ? (
