@@ -59,6 +59,9 @@ module.exports = ({ config: rawConfig }) => {
   require('./scripts/patch-emwdat').patchEmwdat(path.join(__dirname, 'node_modules', '@chrisgocode', 'expo-meta-wearables-dat'));
   return withRnUuidsOff({
     ...config,
+    // The share extension target needs a signing team written into the project (EAS build failed 2026-12-04:
+    // "requires setting the development team"); expo-share-intent copies it from the app target.
+    ios: { ...(config.ios || {}), appleTeamId: 'C5ZH47GAYT' },
     plugins: [
       ...(config.plugins || []),
       ['@chrisgocode/expo-meta-wearables-dat', {
