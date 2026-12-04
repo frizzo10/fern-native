@@ -16,6 +16,12 @@ import useLanguage from '../hooks/useLanguage';
 import { useSync } from '../hooks/useSync';
 import { pickPhotoFromCamera, pickPhotoFromLibrary } from '../services/photoPickerService';
 import { captureFlyerPhoto, glassesAvailable } from '../services/glasses';
+import { useContinuousMic } from '../hooks/useContinuousMic';
+import { useFernVoice } from '../hooks/useFernVoice';
+
+// Hands-free with the glasses: what counts as "take the picture" and as "stop listening" (EN + ES).
+const SNAP_RE = /\b(take (a |the )?(picture|photo|pic|shot)|snap( it| this)?|find (me )?a recipe|recipe for (this|that|it)|what can i make|scan (this|it)|toma (una |la )?foto|saca (una )?foto|busca (una )?receta|receta (de|para) (esto|eso))\b/i;
+const STOP_LISTEN_RE = /\b(stop listening|stop|never ?mind|cancel|be quiet|deja de escuchar|para|cancela)\b/i;
 import { fetchRecipeImage } from '../utils/recipeImage';
 import SaveToCookbookModal from '../components/modals/SaveToCookbookModal';
 import UpgradeGateModal from '../components/UpgradeGateModal';
@@ -158,6 +164,158 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cardPhoto, dishPhoto]);
+
+  // ---- Hands-free: "Fern, take a picture of this and find a recipe" ----
+  // Glasses build only. One tap on the mic, then the phone listens while this screen is open; the phrase
+  // takes the glasses picture and Fern works out whether it is a written recipe or a plate of food.
+  const [listenOn, setListenOn] = useState(false);
+  const [listenHeard, setListenHeard] = useState('');
+  const [listenNote, setListenNote] = useState('');
+  const listenOnRef = useRef(false);
+  const voiceBusyRef = useRef(false);
+  const listenWaitRef = useRef(null);
+  const listenResolve = (r) => { const w = listenWaitRef.current; listenWaitRef.current = null; if (w) w(r); };
+  const onHeard = React.useCallback((x) => listenResolve({ text: String(x || '') }), []);
+  const onSilent = React.useCallback(() => listenResolve({ text: '' }), []);
+  const onMicErr = React.useCallback((e) => listenResolve({ text: '', err: String(e || 'mic error') }), []);
+  const mic = useContinuousMic({ onTranscript: onHeard, onEmpty: onSilent, onError: onMicErr, noSpeechMs: 8000, silenceMs: 900, autoSpeakReply: false, skipIfSilent: true, locale, token: user?.token });
+  const micRef = useRef(mic);
+  micRef.current = mic;
+  const { prepareSpeech, playPrepared, stopSpeaking } = useFernVoice({ token: user?.token, allowFree: true });
+  const sayAndWait = async (line) => {
+    try {
+      const uri = await prepareSpeech(line);
+      if (!uri) return;
+      await new Promise((resolve) => {
+        const safety = setTimeout(resolve, 20000);
+        playPrepared(uri, () => { clearTimeout(safety); resolve(); });
+      });
+    } catch (e) { /* speech is a bonus; the screen still shows what is happening */ }
+  };
+  const listenOnce = async () => {
+    const heard = new Promise((resolve) => {
+      listenWaitRef.current = resolve;
+      setTimeout(() => { if (listenWaitRef.current === resolve) { listenWaitRef.current = null; resolve({ text: '' }); } }, 40000);
+    });
+    try { await micRef.current.start(); } catch (e) { /* the wait above answers */ }
+    const r = await heard;
+    try { await micRef.current.stop(); } catch (e) { /* ignore */ }
+    return r;
+  };
+
+  // Read the photo: a written recipe first; if that fails, treat it as a plate of food.
+  const readGlassesPhoto = async (photo) => {
+    let recipe = null;
+    let isDish = false;
+    try {
+      recipe = await importFromCard({ base64: photo.base64, mimeType: photo.mimeType, locale });
+      if (!recipe || !recipe.title || !(recipe.ingredients || []).length) recipe = null;
+    } catch (e) { recipe = null; }
+    if (!recipe) {
+      recipe = await importFromDishPhoto({ base64: photo.base64, mimeType: photo.mimeType, locale });
+      isDish = true;
+      recipe.notes = '';
+      try {
+        const url = await uploadPhoto(`data:image/jpeg;base64,${photo.base64}`, `dish_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`, 45000);
+        if (url) { recipe.image = url; recipe._cloudPhotos = [url]; }
+      } catch (upErr) { /* falls through to the looked-up photo */ }
+    }
+    if (!recipe.image) {
+      const img = await fetchRecipeImage(`${recipe.title || ''} ${recipe.mealType || ''} food`.trim(), user?.token);
+      if (img) recipe.image = img;
+    }
+    return { recipe, isDish };
+  };
+
+  const voiceSnap = async () => {
+    if (voiceBusyRef.current) return;
+    voiceBusyRef.current = true;
+    setListenNote('');
+    try {
+      await sayAndWait(t('import_voice_hold'));
+      const photo = await captureFlyerPhoto({ onStatus: setGlassStep, countdown: 2 });
+      setGlassStep(null);
+      const p = { uri: `data:image/jpeg;base64,${photo.base64}`, base64: photo.base64, mimeType: 'image/jpeg' };
+      setLoading(true);
+      setSavedInfo(null);
+      sayAndWait(t('import_voice_reading'));
+      const { recipe, isDish } = await readGlassesPhoto(p);
+      if (isDish) { setMode('dish'); setDishPhoto(p); } else { setMode('card'); setCardPhoto(p); }
+      glassAutoRef.current = false;
+      setPreviewRecipe(recipe);
+      setLoading(false);
+      // Saving needs a tap (where to keep it), so listening stops here.
+      listenOnRef.current = false;
+      setListenOn(false);
+      await sayAndWait(t('import_voice_found', { title: recipe.title || '' }));
+    } catch (e) {
+      setGlassStep(null);
+      setLoading(false);
+      const msg = e && e.notFood ? t('import_dish_not_food') : String((e && e.message) || e).slice(0, 160);
+      setListenNote(msg);
+      await sayAndWait(t('import_voice_failed'));
+    } finally {
+      voiceBusyRef.current = false;
+    }
+  };
+
+  const runListen = async () => {
+    let errs = 0;
+    await sayAndWait(t('import_voice_intro'));
+    while (listenOnRef.current) {
+      if (voiceBusyRef.current) { await new Promise((r) => setTimeout(r, 300)); continue; }
+      const r = await listenOnce();
+      if (!listenOnRef.current) break;
+      if (r.cancelled) continue;
+      if (r.err) {
+        errs += 1;
+        if (errs >= 3) { setListenNote(r.err); break; }
+        await new Promise((res) => setTimeout(res, 800));
+        continue;
+      }
+      errs = 0;
+      const said = String(r.text || '').trim();
+      if (!said) continue;
+      setListenHeard(said);
+      if (SNAP_RE.test(said)) { await voiceSnap(); continue; }
+      if (STOP_LISTEN_RE.test(said) && said.split(/\s+/).length <= 4) { await sayAndWait(t('import_voice_off')); break; }
+    }
+    listenOnRef.current = false;
+    setListenOn(false);
+  };
+  const toggleListen = () => {
+    if (listenOnRef.current) {
+      listenOnRef.current = false;
+      setListenOn(false);
+      listenResolve({ text: '', cancelled: true });
+      micRef.current.stop().catch(() => {});
+      stopSpeaking?.();
+      return;
+    }
+    listenOnRef.current = true;
+    setListenOn(true);
+    setListenHeard('');
+    setListenNote('');
+    setPreviewRecipe(null);
+    runListen();
+  };
+  React.useEffect(() => () => {
+    listenOnRef.current = false;
+    listenResolve({ text: '', cancelled: true });
+    try { micRef.current.stop().catch(() => {}); } catch (e) { /* ignore */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const listenRow = !glassesAvailable ? null : (
+    <View style={[s.glassBox, { alignItems: 'stretch' }]}>
+      <TouchableOpacity style={[s.glassBtn, { marginTop: 0 }, listenOn && { backgroundColor: '#4E7A54' }]} onPress={toggleListen}>
+        <Text style={[s.glassBtnText, listenOn && { color: '#fff' }]}>{listenOn ? t('import_voice_on') : t('import_voice_btn')}</Text>
+      </TouchableOpacity>
+      <Text style={s.glassHint}>{listenOn ? t('import_voice_say') : t('import_voice_sub')}</Text>
+      {listenOn && listenHeard ? <Text style={s.glassHint}>“{listenHeard}”</Text> : null}
+      {listenNote ? <Text style={[s.glassHint, { color: '#B3261E' }]}>{listenNote}</Text> : null}
+    </View>
+  );
 
   const glassesRow = (forDish) => (!glassesAvailable ? null : glassStep ? (
     <View style={s.glassBox}>
@@ -417,6 +575,7 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
                     </TouchableOpacity>
                   </View>
                   {glassesRow(false)}
+                  {listenRow}
                 </>
               )}
 
@@ -439,6 +598,7 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
                     </TouchableOpacity>
                   </View>
                   {glassesRow(true)}
+                  {listenRow}
                 </>
               )}
 
