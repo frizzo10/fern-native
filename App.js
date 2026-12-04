@@ -439,7 +439,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
   useEffect(() => {
     const open = (response, coldStart = false) => {
       const content = response?.notification?.request?.content;
-      if (!content?.data || !['store_arrival', 'store_exit', 'everyday_nudge', 'deals_alert'].includes(content.data.type)) return;
+      if (!content?.data || !['store_arrival', 'store_exit', 'everyday_nudge', 'deals_alert', 'list_done'].includes(content.data.type)) return;
       const isExit = content.data.type === 'store_exit';
       const id = response.notification.request.identifier;
       if (handledArrivalTaps.has(id)) return;
@@ -463,6 +463,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
         // Arrival: Home starts that store's flyer scan (same as tapping the store on Home). Leaving a store lands on the
         // Shopping savings card, and the everyday nudge on Shopping's Everyday card.
         if (content.data.type === 'everyday_nudge') nav.navigate('Shopping', { everyday: Date.now() });
+        else if (content.data.type === 'list_done') nav.navigate('Shopping', { listOnly: Date.now() }); // someone in the household finished the shopping
         else if (content.data.type === 'deals_alert') {
           // sale alert: that store's circular on Shopping when the push names a store, else the circulars list
           if (store) nav.navigate('Shopping', { guide: Date.now(), guideStore: store });

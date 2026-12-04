@@ -1,3 +1,4 @@
+import { notifyListDone } from '../services/listDoneService';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { chainKey, dealsForStore } from '../utils/flyerStore';
 import PaperChips from '../components/trip/PaperChips';
@@ -895,6 +896,13 @@ export default function ShoppingScreen({ user }) {
     {
       const had = new Set((items || []).map((it) => it.id));
       flashAdded(canonical.filter((it) => !had.has(it.id)));
+    }
+    // The list just got finished (it had something left, now everything is checked): tell the rest of the household.
+    {
+      const before = latestItemsRef.current || items || [];
+      const wasOpen = before.some((it) => !it.checked);
+      const nowDone = canonical.length > 0 && canonical.every((it) => it.checked);
+      if (wasOpen && nowDone) notifyListDone({ token: user?.token, store: displayStoreName, count: canonical.length });
     }
     setItems(canonical);
     latestItemsRef.current = canonical;
