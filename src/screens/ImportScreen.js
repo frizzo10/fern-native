@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import useLanguage from '../hooks/useLanguage';
 import { useSync } from '../hooks/useSync';
 import { pickPhotoFromCamera, pickPhotoFromLibrary } from '../services/photoPickerService';
+import { captureFlyerPhoto, glassesAvailable } from '../services/glasses';
 import { fetchRecipeImage } from '../utils/recipeImage';
 import SaveToCookbookModal from '../components/modals/SaveToCookbookModal';
 import UpgradeGateModal from '../components/UpgradeGateModal';
@@ -131,6 +132,47 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
     if (autoStart && initialUrl && !autoRanRef.current) { autoRanRef.current = true; handleImport(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Meta glasses (glasses test build only): look at the recipe / the plate, a short countdown, one photo,
+  // then the recipe is read straight away. The photo lives only in memory (the glasses file is deleted at once).
+  const [glassStep, setGlassStep] = useState(null);
+  const glassAutoRef = useRef(false);
+  async function handleGlassesPhoto(forDish = false) {
+    if (glassStep || loading) return;
+    try {
+      const photo = await captureFlyerPhoto({ onStatus: setGlassStep });
+      setGlassStep(null);
+      const p = { uri: `data:image/jpeg;base64,${photo.base64}`, base64: photo.base64, mimeType: 'image/jpeg' };
+      glassAutoRef.current = true;
+      if (forDish) setDishPhoto(p); else setCardPhoto(p);
+    } catch (e) {
+      setGlassStep(null);
+      Alert.alert(t('glasses_flyer_failed_title'), String((e && e.message) || e).slice(0, 220));
+    }
+  }
+  React.useEffect(() => {
+    if (!glassAutoRef.current) return;
+    if ((mode === 'card' && cardPhoto) || (mode === 'dish' && dishPhoto)) {
+      glassAutoRef.current = false;
+      handleImport();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cardPhoto, dishPhoto]);
+
+  const glassesRow = (forDish) => (!glassesAvailable ? null : glassStep ? (
+    <View style={s.glassBox}>
+      <ActivityIndicator color="#4E7A54" />
+      <Text style={s.glassBoxText}>
+        {glassStep.step === 'connect' ? t('glasses_flyer_connecting')
+          : glassStep.n > 0 ? t('glasses_flyer_look', { n: glassStep.n }) : t('glasses_flyer_snap')}
+      </Text>
+      <Text style={s.glassHint}>{forDish ? t('import_glasses_hint_dish') : t('import_glasses_hint_card')}</Text>
+    </View>
+  ) : (
+    <TouchableOpacity style={s.glassBtn} onPress={() => handleGlassesPhoto(forDish)} disabled={loading}>
+      <Text style={s.glassBtnText}>{t('import_glasses_btn')}</Text>
+    </TouchableOpacity>
+  ));
 
   async function handlePickPhoto(fromCamera, forDish = false) {
     const opts = forDish ? { maxWidth: 1600, quality: 0.6 } : { maxWidth: 2000, quality: 0.7 };
@@ -374,6 +416,7 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
                       <Text style={s.photoBtnOutlineText}>{t('uploadFromLibraryBtn')}</Text>
                     </TouchableOpacity>
                   </View>
+                  {glassesRow(false)}
                 </>
               )}
 
@@ -395,6 +438,7 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
                       <Text style={s.photoBtnOutlineText}>{t('uploadFromLibraryBtn')}</Text>
                     </TouchableOpacity>
                   </View>
+                  {glassesRow(true)}
                 </>
               )}
 
@@ -432,6 +476,11 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
 }
 
 const s = StyleSheet.create({
+  glassBtn: { marginTop: 10, minHeight: 48, borderRadius: 14, borderWidth: 2, borderColor: '#4E7A54', backgroundColor: '#ECF2E6', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 },
+  glassBtnText: { color: '#2F4535', fontSize: 16, fontWeight: '700' },
+  glassBox: { marginTop: 10, borderRadius: 14, borderWidth: 2, borderColor: '#4E7A54', backgroundColor: '#ECF2E6', padding: 14, alignItems: 'center' },
+  glassBoxText: { color: '#2F4535', fontSize: 18, fontWeight: '700', marginTop: 8, textAlign: 'center' },
+  glassHint: { color: '#5C7262', fontSize: 14, marginTop: 6, textAlign: 'center' },
   previewImg: { width: '100%', height: 180, borderRadius: 12, marginBottom: 12 },
   safe: { flex: 1, backgroundColor: C.parch },
   header: {
