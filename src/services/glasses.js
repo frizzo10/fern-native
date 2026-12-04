@@ -65,6 +65,20 @@ export async function allowGlassesCamera() {
 // The SDK starts sessions and streams asynchronously and reports failures (e.g. noEligibleDevice) as events, not as
 // thrown errors, so this waits for the session to be "started" and the stream to be "streaming" before saying ready.
 // onStatus(text) gets each step for the on-screen line; onLost(reason) fires if the session or stream dies later.
+// Plain reason why the toolkit will not use these glasses. Meta's rule: a session needs a device that is
+// connected AND compatible (glasses firmware vs this app's toolkit version, 1.0.1 in the glasses build).
+function explainDevice(d) {
+  const c = String((d && d.compatibility) || '');
+  const link = String((d && d.linkState) || '?');
+  const worn = String((d && d.donState) || '?');
+  const hinge = String((d && d.hingeState) || '?');
+  let why = '';
+  if (c === 'sdkUpdateRequired') why = 'your glasses are newer than Fern\'s glasses toolkit: Fern needs a new glasses build';
+  else if (c === 'deviceUpdateRequired') why = 'your glasses need a software update in the Meta AI app';
+  else if (c === 'undefined' || !c) why = 'the glasses have not told Fern their version yet';
+  return `${why ? `${why}; ` : ''}link ${link}, compat ${c || '?'}, worn ${worn}, hinge ${hinge}`;
+}
+
 export async function startLookSession({ onTap, onStatus, onLost, resolution = 'medium' } = {}) {
   await ensureConfigured();
   const tell = (x) => { try { if (onStatus) onStatus(x); } catch (e) { /* ignore */ } };
@@ -143,7 +157,7 @@ export async function startLookSession({ onTap, onStatus, onLost, resolution = '
     }
     if (!sessionId) {
       let seen = '';
-      try { seen = devices.length ? ` (glasses seen: ${JSON.stringify(devices[0]).slice(0, 140)})` : ' (the toolkit sees no glasses: open the Meta AI app, check they are on, unfolded and connected)'; } catch (e) { /* ignore */ }
+      try { seen = devices.length ? ` (${explainDevice(devices[0])})` : ' (the toolkit sees no glasses: open the Meta AI app, check they are on, unfolded and connected)'; } catch (e) { /* ignore */ }
       throw new Error(`${String((lastErr && lastErr.message) || lastErr || 'No eligible device available')}${seen}`);
     }
     await native.startSession(sessionId);
