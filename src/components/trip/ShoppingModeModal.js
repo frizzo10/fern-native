@@ -12,7 +12,7 @@ import Confetti from '../Confetti';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STATIONERY_KEY, stationeryById } from '../../constants/stationery';
 import { code128Widths } from '../../utils/code128';
-import { glassesAvailable, getGlassesStatus, startLookSession, captureLook, purgeLookPhotos } from '../../services/glasses';
+import { glassesAvailable, getGlassesStatus, startLookSession, captureLook, purgeLookPhotos, allowGlassesCamera } from '../../services/glasses';
 import { lookAtItem } from '../../services/glassesLookService';
 import { useContinuousMic } from '../../hooks/useContinuousMic';
 import { createAudioPlayer } from 'expo-audio';
@@ -222,6 +222,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   }, []);
   const speechRef = useRef({ busy: false, heard: false, pending: [], timer: null });
   const haltMicRef = useRef(null);
+  const micStateRef = useRef('idle'); // 'idle' | 'starting' | 'on': Fern waits for the mic to be fully off before she speaks
   const musicStopRef = useRef(null);
   const lookBusyRef = useRef(false);
   const lastLookAtRef = useRef(0);
@@ -247,8 +248,20 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     getLine(next.text).then((uri) => {
       if ((sp.gen || 0) !== gen || sp.seq !== seq) return; // closed / reset / replaced while the line was loading
       // The next line starts when THIS audio actually ends (not by watching isSpeaking flip, which short lines can miss).
-      const started = playPreparedRef.current(uri, () => { if (sp.seq === seq && (sp.gen || 0) === gen) playNext.current(); });
-      if (!uri || !started) playNext.current();
+      // Play only once the mic is fully off: recording switches the phone's audio over and cuts her off mid-sentence.
+      const play = () => {
+        if ((sp.gen || 0) !== gen || sp.seq !== seq) return;
+        const started = playPreparedRef.current(uri, () => { if (sp.seq === seq && (sp.gen || 0) === gen) playNext.current(); });
+        if (!uri || !started) playNext.current();
+      };
+      if (micStateRef.current === 'idle') { play(); return; }
+      haltMicRef.current?.();
+      const t0 = Date.now();
+      const wait = () => {
+        if (micStateRef.current === 'idle' || Date.now() - t0 > 2000) setTimeout(play, 150);
+        else setTimeout(wait, 100);
+      };
+      wait();
     }).catch(() => { if (sp.seq === seq) playNext.current(); });
   };
   const resetSpeech = () => {
@@ -477,8 +490,11 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       if (st.registration !== 'registered' || st.camera !== 'granted') {
         // The status can read wrong for a moment (glasses just woke, Meta AI app asleep): show what it said and keep checking.
         glassesTriesRef.current += 1;
-        setGlasses({ phase: 'setup', note: `${st.registration || '?'}, camera ${st.camera || '?'}` });
-        if (glassesTriesRef.current < 20) glassesRetryRef.current = setTimeout(() => startGlassesRef.current(false), 6000);
+        const needCamera = st.registration === 'registered' && st.camera !== 'granted';
+        setGlasses({ phase: 'setup', needCamera, note: `${st.registration || '?'}, camera ${st.camera || '?'}` });
+        // A refused camera does not fix itself, and every check wakes the glasses' connection (which cut into Fern's
+        // voice), so only keep checking when the glasses are not registered yet; for the camera, the person taps Allow.
+        if (!needCamera && glassesTriesRef.current < 5) glassesRetryRef.current = setTimeout(() => startGlassesRef.current(false), 6000);
         return;
       }
       const sess = await startLookSession({
@@ -785,16 +801,27 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       hfWaitRef.current = resolve;
       setTimeout(() => { if (hfWaitRef.current === resolve) { hfWaitRef.current = null; resolve({ text: '' }); } }, 40000);
     });
+    micStateRef.current = 'starting';
+    const startedAt = Date.now();
     try { await hfMicRef.current.start(); } catch (e) { /* the wait above answers */ }
+    // Fern began a line while the mic was still starting: turning the mic on now would cut into her voice.
+    if (speechRef.current.busy || (speechRef.current.lastPlayAt || 0) >= startedAt) {
+      try { await hfMicRef.current.stop(); } catch (e) { /* ignore */ }
+      micStateRef.current = 'idle';
+      if (hfWaitRef.current) hfResolve({ text: '', cancelled: true });
+      return { text: '', cancelled: true };
+    }
+    micStateRef.current = 'on';
     const r = await heard;
     try { await hfMicRef.current.stop(); } catch (e) { /* ignore */ }
+    micStateRef.current = 'idle';
     return r;
   };
   // Fern is about to speak: drop whatever is being recorded.
   haltMicRef.current = () => {
     if (!hfWaitRef.current) return;
     hfResolve({ text: '', cancelled: true });
-    hfMicRef.current.stop().catch(() => {});
+    hfMicRef.current.stop().catch(() => {}).finally(() => { micStateRef.current = 'idle'; });
   };
 
   // One or more list items from what was said ("milk", "milk and eggs"); best word match, current section first.
@@ -937,8 +964,9 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       // Wait until Fern has finished talking and no photo is being read.
       while ((speechRef.current.busy || lookBusyRef.current) && hfActiveRef.current && hfLoopRef.current === run) await sleep(250);
       if (!hfActiveRef.current || hfLoopRef.current !== run) break;
-      await sleep(300);
-      if (speechRef.current.busy) continue;
+      // Wait for a real pause: a short gap between two of Fern's lines must not open the mic.
+      await sleep(900);
+      if (speechRef.current.busy || speechRef.current.pending.length) continue;
       const startedAt = Date.now();
       setHfState('listen');
       const r = await listenOnce();
@@ -1090,8 +1118,16 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
           ) : glasses.phase === 'setup' ? (
             <View style={styles.glassesBar}>
               <Text style={styles.glassesText}>{`${t('glasses_setup_hint')}${glasses.note ? ` (${glasses.note})` : ''}`}</Text>
-              <TouchableOpacity onPress={() => startGlassesRef.current(true)} style={styles.glassesBtn}>
-                <Text style={styles.glassesBtnText}>{t('glasses_retry')}</Text>
+              <TouchableOpacity
+                onPress={async () => {
+                  if (glasses.needCamera) {
+                    try { await allowGlassesCamera(); } catch (e) { /* the check below shows the result */ }
+                  }
+                  startGlassesRef.current(true);
+                }}
+                style={styles.glassesBtn}
+              >
+                <Text style={styles.glassesBtnText}>{glasses.needCamera ? t('glasses_allow_camera') : t('glasses_retry')}</Text>
               </TouchableOpacity>
             </View>
           ) : (
