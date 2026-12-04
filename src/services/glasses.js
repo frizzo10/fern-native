@@ -65,20 +65,6 @@ export async function allowGlassesCamera() {
 // The SDK starts sessions and streams asynchronously and reports failures (e.g. noEligibleDevice) as events, not as
 // thrown errors, so this waits for the session to be "started" and the stream to be "streaming" before saying ready.
 // onStatus(text) gets each step for the on-screen line; onLost(reason) fires if the session or stream dies later.
-// Plain reason why the toolkit will not use these glasses. Meta's rule: a session needs a device that is
-// connected AND compatible (glasses firmware vs this app's toolkit version, 1.0.1 in the glasses build).
-function explainDevice(d) {
-  const c = String((d && d.compatibility) || '');
-  const link = String((d && d.linkState) || '?');
-  const worn = String((d && d.donState) || '?');
-  const hinge = String((d && d.hingeState) || '?');
-  let why = '';
-  if (c === 'sdkUpdateRequired') why = 'your glasses are newer than Fern\'s glasses toolkit: Fern needs a new glasses build';
-  else if (c === 'deviceUpdateRequired') why = 'your glasses need a software update in the Meta AI app';
-  else if (c === 'undefined' || !c) why = 'the glasses have not told Fern their version yet';
-  return `${why ? `${why}; ` : ''}link ${link}, compat ${c || '?'}, worn ${worn}, hinge ${hinge}`;
-}
-
 export async function startLookSession({ onTap, onStatus, onLost, resolution = 'medium' } = {}) {
   await ensureConfigured();
   const tell = (x) => { try { if (onStatus) onStatus(x); } catch (e) { /* ignore */ } };
@@ -138,46 +124,30 @@ export async function startLookSession({ onTap, onStatus, onLost, resolution = '
     // and retry the create a few times, for up to ~12 s.
     let devices = [];
     const t0 = Date.now();
-    while (Date.now() - t0 < 15000) {
+    while (Date.now() - t0 < 12000) {
       try { devices = (await native.getDevices()) || []; } catch (e) { devices = []; }
-      // Wait for glasses that are actually linked (a listed but disconnected pair cannot take a photo).
-      if (devices.some((d) => d && d.linkState === 'connected')) break;
+      if (devices.length) break;
       await new Promise((r) => setTimeout(r, 500));
     }
-    // Field test 2026-12-03 (Add a recipe with the glasses): "No eligible device available" with no device details,
-    // i.e. the session was created but then failed with that error while starting (an event, not a throw), and the
-    // old code gave up at once. Now the whole create + start is retried, alternating the automatic picker (what
-    // worked before) and the named glasses, for up to 6 tries.
     let lastErr = null;
-    let started = false;
-    for (let i = 0; i < 6 && !started; i += 1) {
-      sessionId = null;
-      sessState = 'idle';
-      sessErr = null;
+    for (let i = 0; i < 6 && !sessionId; i += 1) {
       try {
-        const pick = (devices || []).find((d) => d && d.identifier && d.linkState === 'connected' && d.compatibility === 'compatible')
-          || (devices || []).find((d) => d && d.identifier);
-        const useNamed = Boolean(pick) && i % 2 === 1;
-        sessionId = await native.createSession(useNamed ? String(pick.identifier) : null);
-        await native.startSession(sessionId);
-        await waitFor(() => sessState === 'started', () => sessErr || (sessState === 'stopped' ? 'session stopped' : null), 20000, 'session start');
-        started = true;
+        sessionId = await native.createSession(null);
       } catch (e) {
         lastErr = e;
-        if (sessionId) { try { await native.stopSession(sessionId); } catch (er) { /* ignore */ } }
-        sessionId = null;
-        const msg = String((e && e.message) || e);
-        if (!/eligible|stopped|timed out/i.test(msg)) throw e;
+        if (!/eligible/i.test(String((e && e.message) || e))) throw e;
         tell('waiting for your glasses');
         await new Promise((r) => setTimeout(r, 1500));
         try { devices = (await native.getDevices()) || []; } catch (er) { /* keep */ }
       }
     }
-    if (!started) {
+    if (!sessionId) {
       let seen = '';
-      try { seen = devices.length ? ` (${explainDevice(devices.find((d) => d && d.linkState === 'connected') || devices[0])})${devices.some((d) => d && d.linkState === 'connected') ? '' : ': your glasses are not connected to the phone right now. Open the Meta AI app, wait until it shows them connected, then try again'}` : ' (the toolkit sees no glasses: open the Meta AI app, check they are on, unfolded and connected)'; } catch (e) { /* ignore */ }
+      try { seen = devices.length ? ` (glasses seen: ${JSON.stringify(devices[0]).slice(0, 140)})` : ' (the toolkit sees no glasses: open the Meta AI app, check they are on, unfolded and connected)'; } catch (e) { /* ignore */ }
       throw new Error(`${String((lastErr && lastErr.message) || lastErr || 'No eligible device available')}${seen}`);
     }
+    await native.startSession(sessionId);
+    await waitFor(() => sessState === 'started', () => sessErr || (sessState === 'stopped' ? 'session stopped' : null), 20000, 'session start');
     tell('starting the camera');
     try {
       await native.addCameraToSession(sessionId, { resolution, frameRate: 15 });
