@@ -138,9 +138,10 @@ export async function startLookSession({ onTap, onStatus, onLost, resolution = '
     // and retry the create a few times, for up to ~12 s.
     let devices = [];
     const t0 = Date.now();
-    while (Date.now() - t0 < 12000) {
+    while (Date.now() - t0 < 15000) {
       try { devices = (await native.getDevices()) || []; } catch (e) { devices = []; }
-      if (devices.length) break;
+      // Wait for glasses that are actually linked (a listed but disconnected pair cannot take a photo).
+      if (devices.some((d) => d && d.linkState === 'connected')) break;
       await new Promise((r) => setTimeout(r, 500));
     }
     // Field test 2026-12-03 (Add a recipe with the glasses): "No eligible device available" with no device details,
@@ -174,7 +175,7 @@ export async function startLookSession({ onTap, onStatus, onLost, resolution = '
     }
     if (!started) {
       let seen = '';
-      try { seen = devices.length ? ` (${explainDevice(devices[0])})` : ' (the toolkit sees no glasses: open the Meta AI app, check they are on, unfolded and connected)'; } catch (e) { /* ignore */ }
+      try { seen = devices.length ? ` (${explainDevice(devices.find((d) => d && d.linkState === 'connected') || devices[0])})${devices.some((d) => d && d.linkState === 'connected') ? '' : ': your glasses are not connected to the phone right now. Open the Meta AI app, wait until it shows them connected, then try again'}` : ' (the toolkit sees no glasses: open the Meta AI app, check they are on, unfolded and connected)'; } catch (e) { /* ignore */ }
       throw new Error(`${String((lastErr && lastErr.message) || lastErr || 'No eligible device available')}${seen}`);
     }
     tell('starting the camera');
