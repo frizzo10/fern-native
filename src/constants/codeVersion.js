@@ -1,1 +1,1 @@
-export const CODE_VERSION = '12-04 a: glasses connect code back to 12-03 afternoon';
+export const CODE_VERSION = '12-04 b: glasses card labels say what they mean';
