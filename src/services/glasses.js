@@ -146,7 +146,18 @@ export async function startLookSession({ onTap, onStatus, onLost, resolution = '
     let lastErr = null;
     for (let i = 0; i < 6 && !sessionId; i += 1) {
       try {
-        sessionId = await native.createSession(null);
+        // Field test 2026-12-03: link connected, compatible, worn, yet the automatic device picker said
+        // "No eligible device". Name the glasses we can see (SpecificDeviceSelector); fall back to automatic.
+        const pick = (devices || []).find((d) => d && d.identifier && d.linkState === 'connected' && d.compatibility === 'compatible')
+          || (devices || []).find((d) => d && d.identifier);
+        if (pick && i % 2 === 0) {
+          try { sessionId = await native.createSession(String(pick.identifier)); } catch (e1) {
+            if (!/eligible/i.test(String((e1 && e1.message) || e1))) throw e1;
+            sessionId = await native.createSession(null);
+          }
+        } else {
+          sessionId = await native.createSession(null);
+        }
       } catch (e) {
         lastErr = e;
         if (!/eligible/i.test(String((e && e.message) || e))) throw e;

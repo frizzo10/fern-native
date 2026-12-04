@@ -925,7 +925,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
               {glasses.phase === 'starting' ? <ActivityIndicator color="#3F6845" /> : null}
               <Text style={styles.glassesText}>
                 {glasses.phase === 'starting' ? t('glasses_starting') : t('glasses_lost')}
-                {glasses.note ? ` (${String(glasses.note).slice(0, 80)})` : ''}
+                {glasses.note ? ` (${String(glasses.note).slice(0, 220)})` : ''}
               </Text>
               {glasses.phase === 'failed' ? (
                 <TouchableOpacity style={styles.glassesBtn} activeOpacity={0.85} onPress={() => startGlassesRef.current(true)}>
