@@ -9,7 +9,7 @@
 // Why: the add-on's Swift Package (spm_dependency) needs CocoaPods deterministic_uuids on, which breaks
 // React Native codegen (build 1: missing RNSScreenProps); with it off the Pods project collides and Xcode
 // sees no pod targets (builds 2 and 3: "module map not found", "no such module 'Expo'").
-//   1. download Meta's repo (tag 1.0.1) and copy its 7 xcframeworks into the add-on's ios/Frameworks;
+//   1. download Meta's repo (tag MWDAT_VERSION, now 1.1.0) and copy its 7 xcframeworks into the add-on's ios/Frameworks;
 //   2. rewrite EMWDAT.podspec to use them as vendored frameworks (no spm_dependency);
 //   3. stop the add-on's plugin adding its own "Embed MWDAT Frameworks" phase (CocoaPods embeds vendored
 //      dynamic frameworks itself; two phases writing the same files fail) and its deterministic_uuids line.
@@ -19,6 +19,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+// Meta's toolkit version. 1.0.1 until 2026-12-03, when glasses updated in the Meta AI app stopped being
+// "eligible" (newer firmware wants a newer toolkit). Override with env MWDAT_VERSION if needed.
+const MWDAT_VERSION = process.env.MWDAT_VERSION || '1.1.0';
 const FRAMEWORKS = ['MWDATCore', 'MWDATCamera', 'MWDATDisplay', 'MWDATInputs', 'MWDATMockDevice', 'MWDATMotion', 'MWDATSpeech'];
 
 function patchEmwdat(pkgDir) {
@@ -26,11 +29,13 @@ function patchEmwdat(pkgDir) {
   const fwDir = path.join(iosDir, 'Frameworks');
 
   // 1. frameworks
-  const have = FRAMEWORKS.every((fw) => fs.existsSync(path.join(fwDir, `${fw}.xcframework`, 'Info.plist')));
+  const marker = path.join(fwDir, '.mwdat-version');
+  const have = FRAMEWORKS.every((fw) => fs.existsSync(path.join(fwDir, `${fw}.xcframework`, 'Info.plist')))
+    && fs.existsSync(marker) && fs.readFileSync(marker, 'utf8').trim() === MWDAT_VERSION;
   if (!have) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mwdat-'));
-    console.log('[glasses] downloading Meta Wearables DAT 1.0.1');
-    execSync(`git clone --quiet --depth 1 --branch 1.0.1 https://github.com/facebook/meta-wearables-dat-ios "${tmp}/sdk"`, { stdio: 'inherit' });
+    console.log(`[glasses] downloading Meta Wearables DAT ${MWDAT_VERSION}`);
+    execSync(`git clone --quiet --depth 1 --branch ${MWDAT_VERSION} https://github.com/facebook/meta-wearables-dat-ios "${tmp}/sdk"`, { stdio: 'inherit' });
     fs.rmSync(fwDir, { recursive: true, force: true });
     fs.mkdirSync(fwDir, { recursive: true });
     for (const fw of FRAMEWORKS) {
@@ -38,6 +43,7 @@ function patchEmwdat(pkgDir) {
       if (!fs.existsSync(src)) throw new Error(`[glasses] missing ${fw}.xcframework in Meta's repo`);
       fs.cpSync(src, path.join(fwDir, `${fw}.xcframework`), { recursive: true });
     }
+    fs.writeFileSync(marker, MWDAT_VERSION);
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 
