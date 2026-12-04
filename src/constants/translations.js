@@ -73,7 +73,9 @@ export const translations = {
     shopmode_hf_unchecked: "{item} is back on your list.",
     shopmode_hf_left: "Still to get in {section}: {items}.",
     shopmode_hf_no_next: "This is the last section.",
-    shopmode_hf_unknown: "Sorry, I didn't catch that. Say got and the item, or take a picture.",
+    shopmode_hf_unknown: "Sorry, I didn't catch that. Say got and the item, take a picture, or say finish when you're done.",
+    shopmode_hf_finish: "Nice work. Here is what you got, and any coupons to use at the register.",
+    shopmode_hf_finish_none: "Nothing is checked off yet. Tap the X at the top if you want to leave shopping.",
     // Navigation / Header
     tagline: "WEEKLY AD TO DINNER TABLE • PATENT PENDING",
     nav_home: "Home",
@@ -2993,7 +2995,9 @@ export const translations = {
     shopmode_hf_unchecked: "{item} volvió a tu lista.",
     shopmode_hf_left: "Te falta en {section}: {items}.",
     shopmode_hf_no_next: "Esta es la última sección.",
-    shopmode_hf_unknown: "Perdona, no te entendí. Di tengo y el producto, o toma una foto.",
+    shopmode_hf_unknown: "Perdona, no te entendí. Di tengo y el producto, toma una foto, o di terminé cuando acabes.",
+    shopmode_hf_finish: "Buen trabajo. Aquí está lo que compraste y los cupones para usar en la caja.",
+    shopmode_hf_finish_none: "Todavía no has marcado nada. Toca la X de arriba si quieres salir de la compra.",
     // Navigation / Header
     tagline: "FOLLETO SEMANAL A LA MESA · PATENTE PENDIENTE",
     nav_home: "Inicio",

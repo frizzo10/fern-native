@@ -53,6 +53,7 @@ const CANT_BARE_RE = /^(?:i )?(?:can'?t|cannot|couldn'?t) find (?:it|this|that)|
 const YES_TAKE_RE = /^(?:ok(?:ay)?[,\s]*)?(?:yes|yeah|yep|sure|got it|take it|i'?ll take it|i took it|that one|perfect|s[ií]|lo tengo|me lo llevo|listo)\b/i;
 const NEXT_RE = /\b(next section|move on|skip (this|the) section|siguiente secci[oó]n|sigamos)\b/i;
 const LEFT_RE = /\b(what('?s| is) left|what (do|else do) i (still )?need|read (me )?(my|the) list|qu[eé] (me )?falta)\b/i;
+const FINISH_RE = /^(?:ok(?:ay)?[,\s]*)?(?:i'?m |i am |we'?re |we are )?(?:all )?(?:finish(?:ed)?|done)(?: shopping| here| with the list)?$|\b(?:finish(?:ed)? (?:shopping|up|the trip|the list)|i'?m (?:all )?(?:done|finished)|that'?s (?:it|everything|all)|done shopping|end (?:the )?(?:trip|shopping)|ya termin[eé]|termin[eé]|eso es todo|acab[eé])\b/i;
 const STOP_RE = /\b(stop listening|be quiet|quiet|deja de escuchar|silencio)\b/i;
 const STOPWORDS = new Set(['the', 'a', 'an', 'some', 'of', 'my', 'and', 'please', 'off', 'list', 'it', 'too', 'also', 'el', 'la', 'los', 'las', 'un', 'una', 'de', 'mi', 'y', 'por', 'favor']);
 const keyWords = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9áéíóúñü\s]/g, ' ').split(/\s+/).filter((w) => w && !STOPWORDS.has(w))
@@ -491,7 +492,24 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   const pendingSubRef = useRef(null);
   const [subBusyId, setSubBusyId] = useState(null);
   const [subCard, setSubCard] = useState(null); // { forText, pick, where, reason, avoid, tweaks: [{ tip, buy, added }] }
-  const askSubstitute = async (item) => {
+  // Looser match for "can't find X": any shared word with an open item's name or its recipe.
+  const looseItem = (phrase) => {
+    const want = keyWords(phrase);
+    if (!want.length) return null;
+    let best = null;
+    open.forEach((it) => {
+      const name = keyWords(it.text);
+      const rec = keyWords(it.recipe);
+      const s1 = want.filter((w) => name.includes(w)).length;
+      const s2 = want.filter((w) => rec.includes(w)).length;
+      const score = s1 * 3 + s2;
+      if (score && (!best || score > best.score)) best = { it, score, s1 };
+    });
+    return best && best.s1 ? best.it : null;
+  };
+
+  const askSubstitute = async (item0, opts = {}) => {
+    let item = item0;
     if (!item || subBusyId) return;
     nextAutoAtRef.current = Math.max(nextAutoAtRef.current || 0, Date.now() + AUTO_LOOK_EVERY_MS);
     setSubBusyId(item.id);
@@ -502,11 +520,15 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       let imageData = '';
       if (useCam) { try { imageData = await captureLook(); } catch (e) { imageData = ''; } }
       const recipe = item.recipe && !/^(manual add|fern starter|fern suggestion|coupon deal)$/i.test(String(item.recipe).trim()) ? String(item.recipe) : '';
-      const r = await lookAtItem({ imageData, list: [], deals: [], store: storeName, locale, substituteFor: { text: item.text, recipe } });
+      const listForGuess = opts.guess ? open.slice(0, 60).map((i) => ({ id: i.id, text: i.text, recipe: i.recipe || '' })) : [];
+      const r = await lookAtItem({ imageData, list: [], deals: [], store: storeName, locale, substituteFor: { text: item.text, recipe, list: listForGuess } });
+      // Fern recognised which list item they meant: tie the answer (and "got it") to that item.
+      const meant = r && r.listId ? open.find((i) => String(i.id) === String(r.listId)) : null;
+      if (meant) item = meant;
       const line = r && r.say ? r.say : t('shopmode_sub_none', { item: item.text });
       pendingSubRef.current = { id: item.id, at: Date.now(), pick: (r && r.pick) || '' };
       if (r && (r.pick || r.reason || (r.tweaks || []).length)) {
-        setSubCard({ itemId: item.id, forText: item.text, recipe, pick: r.pick || '', where: r.where || '', reason: r.reason || '', avoid: r.avoid || '', tweaks: (r.tweaks || []).map((x) => ({ ...x, added: false })) });
+        setSubCard({ itemId: item.id, forText: item.text, recipe: meant && meant.recipe && !/^(manual add|fern starter|fern suggestion|coupon deal)$/i.test(String(meant.recipe).trim()) ? String(meant.recipe) : recipe, pick: r.pick || '', where: r.where || '', reason: r.reason || '', avoid: r.avoid || '', tweaks: (r.tweaks || []).map((x) => ({ ...x, added: false })) });
       }
       say(line);
     } catch (e) {
@@ -713,11 +735,17 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     const cm = low.match(CANT_RE);
     if (cm || CANT_BARE_RE.test(low)) {
       const phrase = cm ? (cm.slice(1).find(Boolean) || '') : '';
-      const hit = phrase ? findItems(phrase, open).find((h) => !h.missing) : null;
+      const hit = phrase ? (findItems(phrase, open).find((h) => !h.missing) || looseItem(phrase)) : null;
       const target = hit || (!phrase || CANT_BARE_RE.test(low) ? current : null);
       if (target) { await askSubstitute(target); return; }
-      // Not on the list: still help with what they named.
-      if (phrase) { await askSubstitute({ id: `x-${phrase}`, text: phrase, recipe: '' }); return; }
+      // No word match ("Thai sauce" for "Red curry paste"): Fern works out which list item they mean.
+      if (phrase) { await askSubstitute({ id: `x-${phrase}`, text: phrase, recipe: '' }, { guess: true }); return; }
+    }
+    if (FINISH_RE.test(low)) {
+      resetSpeech(); stopSpeaking?.();
+      if (boughtCount > 0) { setShowRecap(true); say(t('shopmode_hf_finish')); }
+      else say(t('shopmode_hf_finish_none'));
+      return;
     }
     const un = low.match(UNCHECK_RE);
     if (un) {
