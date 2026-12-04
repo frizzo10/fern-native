@@ -487,16 +487,15 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     try {
       const st = await getGlassesStatus();
       if (!glassesAliveRef.current) return;
-      if (st.registration !== 'registered' || st.camera !== 'granted') {
-        // The status can read wrong for a moment (glasses just woke, Meta AI app asleep): show what it said and keep checking.
+      if (st.registration !== 'registered') {
+        // Not registered yet (or the status read wrong for a moment): show what it said and check a few more times.
         glassesTriesRef.current += 1;
-        const needCamera = st.registration === 'registered' && st.camera !== 'granted';
-        setGlasses({ phase: 'setup', needCamera, note: `${st.registration || '?'}, camera ${st.camera || '?'}` });
-        // A refused camera does not fix itself, and every check wakes the glasses' connection (which cut into Fern's
-        // voice), so only keep checking when the glasses are not registered yet; for the camera, the person taps Allow.
-        if (!needCamera && glassesTriesRef.current < 5) glassesRetryRef.current = setTimeout(() => startGlassesRef.current(false), 6000);
+        setGlasses({ phase: 'setup', needCamera: false, note: `${st.registration || '?'}` });
+        if (glassesTriesRef.current < 5) glassesRetryRef.current = setTimeout(() => startGlassesRef.current(false), 6000);
         return;
       }
+      // The camera check answers "denied" whenever the check itself fails (glasses asleep for a moment), even when the
+      // camera is allowed, so never stop on it: just start the camera, and only ask for permission if that is refused.
       const sess = await startLookSession({
         onTap: () => lookRef.current(),
         onStatus: (x) => { if (glassesAliveRef.current) setGlasses((g) => (g && g.phase === 'starting' ? { ...g, note: x } : g)); },
@@ -507,7 +506,12 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       glassesTriesRef.current = 0;
       setGlasses({ phase: 'ready', tapsOn: sess.tapsOn });
     } catch (e) {
-      retryLater(String((e && e.message) || e));
+      const msg = String((e && e.message) || e);
+      if (/permission|unauthori[sz]ed|not allowed|denied/i.test(msg)) {
+        setGlasses({ phase: 'setup', needCamera: true, note: msg.slice(0, 120) });
+        return;
+      }
+      retryLater(msg);
     }
   };
   useEffect(() => {
