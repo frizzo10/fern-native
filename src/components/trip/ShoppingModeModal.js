@@ -19,6 +19,8 @@ import { createAudioPlayer } from 'expo-audio';
 import { keepScreenOn, letScreenSleep } from '../../utils/keepAwake';
 import MusicStationPicker from '../MusicStationPicker';
 import { notifyListDone } from '../../services/listDoneService';
+import AisleOrderEditor from './AisleOrderEditor';
+import { loadAisleOrder, saveAisleOrder, orderedAisles, subscribeAisleOrder, aisleKeyFromWords, moveAisle } from '../../utils/aisleOrder';
 import { MUSIC_BASE, MUSIC_IDS, stationEmoji } from '../../constants/musicStations';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -54,6 +56,8 @@ const CANT_BARE_RE = /^(?:i )?(?:can'?t|cannot|couldn'?t) find (?:it|this|that)|
 const YES_TAKE_RE = /^(?:ok(?:ay)?[,\s]*)?(?:yes|yeah|yep|sure|got it|take it|i'?ll take it|i took it|that one|perfect|s[ií]|lo tengo|me lo llevo|listo)\b/i;
 const NEXT_RE = /\b(next section|move on|skip (this|the) section|siguiente secci[oó]n|sigamos)\b/i;
 const LEFT_RE = /\b(what('?s| is) left|what (do|else do) i (still )?need|read (me )?(my|the) list|qu[eé] (me )?falta)\b/i;
+// "Move the deli first", "put beer and wine at the end", "move produce after bakery", "pon la panadería primero".
+const MOVE_RE = /^(?:please |por favor )?(?:move|put|switch|pon(?:er)?|mueve|mover)\s+(?:the |el |la |los |las )?(.+?)\s+((?:first|to the (?:front|start|beginning|top)|at the (?:front|start|beginning|top)|last|to the (?:end|back|bottom)|at the (?:end|back|bottom)|primero|al principio|al (?:inicio|comienzo)|al final|de [uú]ltim[oa])|(?:after|before|despu[eé]s de|antes de)\s+(?:the |el |la |los |las )?(.+))\.?$/i;
 const FINISH_RE = /^(?:ok(?:ay)?[,\s]*)?(?:i'?m |i am |we'?re |we are )?(?:all )?(?:finish(?:ed)?|done)(?: shopping| here| with the list)?$|\b(?:finish(?:ed)? (?:shopping|up|the trip|the list)|i'?m (?:all )?(?:done|finished)|that'?s (?:it|everything|all)|done shopping|end (?:the )?(?:trip|shopping)|ya termin[eé]|termin[eé]|eso es todo|acab[eé])\b/i;
 const STOP_RE = /\b(stop listening|be quiet|quiet|deja de escuchar|silencio)\b/i;
 const STOPWORDS = new Set(['the', 'a', 'an', 'some', 'of', 'my', 'and', 'please', 'off', 'list', 'it', 'too', 'also', 'el', 'la', 'los', 'las', 'un', 'una', 'de', 'mi', 'y', 'por', 'favor']);
@@ -128,6 +132,18 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   const [picked, setPicked] = useState(false); // the "on my own or with Fern" choice has been made
   const [showRecap, setShowRecap] = useState(false); // the "what you bought + coupons for the register" screen
 
+  // This store's section order (Store layout); every store is laid out differently.
+  const [aisleOrder, setAisleOrder] = useState(null);
+  const [layoutOpen, setLayoutOpen] = useState(false);
+  useEffect(() => {
+    if (!visible) { setLayoutOpen(false); return undefined; }
+    let alive = true;
+    const load = () => loadAisleOrder(storeName).then((o) => { if (alive) setAisleOrder(o); });
+    load();
+    const off = subscribeAisleOrder(load);
+    return () => { alive = false; off(); };
+  }, [visible, storeName]);
+
   const sections = useMemo(() => {
     const by = new Map(AISLES.map((a) => [a.key, []]));
     const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean)
@@ -143,9 +159,9 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
         bucket.push({ ...it, key, ids: [it.id], checked: Boolean(it.checked) });
       }
     });
-    return AISLES.filter((a) => by.get(a.key).length)
+    return orderedAisles(aisleOrder).filter((a) => by.get(a.key).length)
       .map((a) => ({ key: a.key, emoji: a.emoji, name: t(a.labelKey), items: by.get(a.key) }));
-  }, [items, t]);
+  }, [items, t, aisleOrder]);
 
   const flat = useMemo(() => sections.flatMap((s) => s.items.map((it) => ({ ...it, sectionKey: s.key }))), [sections]);
   const open = flat.filter((i) => !i.checked);
@@ -756,6 +772,24 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       // No word match ("Thai sauce" for "Red curry paste"): Fern works out which list item they mean.
       if (phrase) { await askSubstitute({ id: `x-${phrase}`, text: phrase, recipe: '' }, { guess: true }); return; }
     }
+    const mv = low.match(MOVE_RE);
+    if (mv) {
+      const key = aisleKeyFromWords(mv[1]);
+      const tail = mv[2] || '';
+      const where = /^(after|despu[eé]s)/i.test(tail) ? 'after' : /^(before|antes)/i.test(tail) ? 'before' : /(last|end|back|bottom|final)/i.test(tail) ? 'last' : 'first';
+      const other = (where === 'after' || where === 'before') ? aisleKeyFromWords(mv[3] || '') : null;
+      if (key) {
+        const keys = moveAisle(aisleOrder, key, where, other);
+        setAisleOrder(keys);
+        saveAisleOrder(storeName, keys);
+        const n = keys.indexOf(key) + 1;
+        const pos = n === 1 ? t('aisle_order_pos_first') : n === keys.length || (keys[n] === 'other' && n === keys.length - 1) ? t('aisle_order_pos_last') : t('aisle_order_pos_n', { n });
+        const label = t((AISLES.find((a) => a.key === key) || {}).labelKey || 'sale_list_other');
+        const shortStore = String(storeName || '').split(/ - |#/)[0].trim();
+        say(shortStore ? t('aisle_order_moved', { section: label, pos, store: shortStore }) : t('aisle_order_moved_any', { section: label, pos }));
+        return;
+      }
+    }
     if (FINISH_RE.test(low)) {
       resetSpeech(); stopSpeaking?.();
       if (boughtCount > 0) { sendFinished(); setShowRecap(true); say(t('shopmode_hf_finish')); }
@@ -930,6 +964,15 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
         </View>
         {voice && musicPick ? (
           <MusicStationPicker value={shopMusic} onPick={pickMusic} onClose={() => setMusicPick(false)} />
+        ) : null}
+        {!recapOn && !showCoupons && !celebrate ? (
+          layoutOpen ? (
+            <ScrollView style={{ maxHeight: 460 }}><AisleOrderEditor storeName={storeName} onClose={() => setLayoutOpen(false)} /></ScrollView>
+          ) : (
+            <TouchableOpacity onPress={() => setLayoutOpen(true)} style={styles.layoutLink} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+              <Text style={styles.layoutLinkText}>{t('aisle_order_btn')}</Text>
+            </TouchableOpacity>
+          )
         ) : null}
 
         {glasses && !celebrate && !recapOn && !showCoupons ? (
@@ -1156,6 +1199,8 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
 }
 
 const styles = StyleSheet.create({
+  layoutLink: { alignSelf: 'flex-end', marginRight: 16, marginTop: 6, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 14, backgroundColor: '#ECF2E6' },
+  layoutLinkText: { fontSize: 14, fontWeight: '700', color: '#3F5645' },
   choiceWrap: { flex: 1, justifyContent: 'center', paddingHorizontal: 20, gap: 14 },
   choiceTitle: { fontSize: 24, fontWeight: '800', color: '#2F4535', textAlign: 'center', marginBottom: 10 },
   choiceBtn: { backgroundColor: '#ECF2E6', borderWidth: 2, borderColor: '#C8D6BE', borderRadius: 18, paddingVertical: 22, paddingHorizontal: 18, alignItems: 'center' },

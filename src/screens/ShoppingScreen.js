@@ -41,6 +41,8 @@ import { storeCouponUrl } from '../components/trip/DigitalCouponHowTo';
 import { isDigitalCoupon, isWalmartCoupon } from '../components/trip/DigitalCouponHowTo';
 import { addRecipesToShoppingList, buyCount } from '../utils/shoppingListSync';
 import { AISLES, aisleFor } from '../utils/aisles';
+import AisleOrderEditor from '../components/trip/AisleOrderEditor';
+import { loadAisleOrder, orderedAisles, subscribeAisleOrder } from '../utils/aisleOrder';
 import { toShoppingName } from '../utils/shoppingName';
 import { ListAddPreviewBody } from '../components/ListAddPreview';
 import { subscribeReview } from '../services/reviewBus';
@@ -802,6 +804,17 @@ export default function ShoppingScreen({ user }) {
   }, [guideStoreName]);
   const displayStoreName = guideStoreName || lastTripStore || String((data.userStores || [])[0]?.name || '');
   const bagStore = displayStoreName ? displayStoreName.split(/ - |#/)[0].trim() : '';
+  // This store's section order (Store layout, utils/aisleOrder): every store is laid out differently.
+  const layoutStore = tripStore || displayStoreName;
+  const [aisleOrder, setAisleOrder] = useState(null);
+  const [layoutOpen, setLayoutOpen] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const load = () => loadAisleOrder(layoutStore).then((o) => { if (alive) setAisleOrder(o); });
+    load();
+    const off = subscribeAisleOrder(load);
+    return () => { alive = false; off(); };
+  }, [layoutStore]);
   // The list grouped by store section, in the order you walk the store.
   const aisleSections = useMemo(() => {
     const byAisle = new Map();
@@ -811,7 +824,7 @@ export default function ShoppingScreen({ user }) {
       byAisle.get(aisle.key).push(item);
     });
 
-    return AISLES.filter((a) => byAisle.has(a.key)).map((aisle) => {
+    return orderedAisles(aisleOrder).filter((a) => byAisle.has(a.key)).map((aisle) => {
       const sectionItems = byAisle.get(aisle.key);
       return {
         aisle,
@@ -820,7 +833,7 @@ export default function ShoppingScreen({ user }) {
         checkedCount: sectionItems.filter((item) => item.checked).length,
       };
     });
-  }, [items]);
+  }, [items, aisleOrder]);
 
   // "Cook it on <day>": writes the dinner into the Family week.
   const planDinnerOnDay = async (recipe, dateKey) => {
@@ -1581,6 +1594,15 @@ export default function ShoppingScreen({ user }) {
                 <Text style={styles.clearListText}>{`🗑 ${t('clear_whole_btn')}`}</Text>
               </TouchableOpacity>
             </View>
+            {items.length > 0 ? (
+              layoutOpen ? (
+                <AisleOrderEditor storeName={layoutStore} onClose={() => setLayoutOpen(false)} />
+              ) : (
+                <TouchableOpacity onPress={() => setLayoutOpen(true)} style={styles.layoutLink} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                  <Text style={styles.layoutLinkText}>{t('aisle_order_btn')}</Text>
+                </TouchableOpacity>
+              )
+            ) : null}
             {aisleSections.map((section) => (
               <View key={section.aisle.key} style={styles.recipeSectionWrap}>
                 <View style={styles.recipeSectionHeader}>
@@ -1861,6 +1883,8 @@ export default function ShoppingScreen({ user }) {
 const SMALL_SCREEN = Dimensions.get('window').height < 700;
 
 const styles = StyleSheet.create({
+  layoutLink: { alignSelf: 'flex-start', marginTop: 8, marginBottom: 2, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 16, backgroundColor: '#ECF2E6' },
+  layoutLinkText: { fontSize: 14, fontWeight: '700', color: '#3F5645' },
   reviewScreen: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#F7FAF3', zIndex: 50 },
   reviewBar: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 6 },
   reviewBack: { fontSize: 16, fontWeight: '700', color: '#3F5645' },
