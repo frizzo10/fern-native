@@ -18,6 +18,7 @@ import { useContinuousMic } from '../../hooks/useContinuousMic';
 import { createAudioPlayer } from 'expo-audio';
 import { keepScreenOn, letScreenSleep } from '../../utils/keepAwake';
 import MusicStationPicker from '../MusicStationPicker';
+import { notifyListDone } from '../../services/listDoneService';
 import { MUSIC_BASE, MUSIC_IDS, stationEmoji } from '../../constants/musicStations';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -583,9 +584,23 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   const boughtCount = bought.reduce((n, s) => n + s.items.reduce((m, i) => m + (i.ids ? i.ids.length : 1), 0), 0);
   const recapOn = showRecap || (allDone && !celebrate);
 
+  // Finish (tap or voice) tells the rest of the household what was bought and what was not found. Once per open.
+  const finishSentRef = useRef(false);
+  useEffect(() => { if (visible) finishSentRef.current = false; }, [visible]);
+  const sendFinished = () => {
+    if (finishSentRef.current || boughtCount === 0) return;
+    finishSentRef.current = true;
+    notifyListDone({
+      token: user?.token, store: storeName, count: flat.length,
+      bought: flat.filter((i) => i.checked).map((i) => i.text),
+      missed: open.map((i) => i.text),
+    });
+  };
+
   // Finish: with things checked off, show the recap + coupons first; the second tap closes.
   const finish = () => {
     if (showCoupons) { setShowCoupons(false); return; }
+    sendFinished();
     if (!recapOn && boughtCount > 0) { resetSpeech(); stopSpeaking?.(); setShowRecap(true); return; }
     onClose();
   };
@@ -743,7 +758,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     }
     if (FINISH_RE.test(low)) {
       resetSpeech(); stopSpeaking?.();
-      if (boughtCount > 0) { setShowRecap(true); say(t('shopmode_hf_finish')); }
+      if (boughtCount > 0) { sendFinished(); setShowRecap(true); say(t('shopmode_hf_finish')); }
       else say(t('shopmode_hf_finish_none'));
       return;
     }

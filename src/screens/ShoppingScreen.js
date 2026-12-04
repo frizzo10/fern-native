@@ -902,7 +902,7 @@ export default function ShoppingScreen({ user }) {
       const before = latestItemsRef.current || items || [];
       const wasOpen = before.some((it) => !it.checked);
       const nowDone = canonical.length > 0 && canonical.every((it) => it.checked);
-      if (wasOpen && nowDone) notifyListDone({ token: user?.token, store: displayStoreName, count: canonical.length });
+      if (wasOpen && nowDone) notifyListDone({ token: user?.token, store: displayStoreName, count: canonical.length, bought: [...new Set(canonical.map((it) => it.text).filter(Boolean))], missed: [] });
     }
     setItems(canonical);
     latestItemsRef.current = canonical;
