@@ -86,6 +86,7 @@ function collageHeight(n, W, g) {
 }
 
 export default function RecipeDetailModal({
+  onShown,
   recipe,
   onClose,
   noteText,
@@ -501,6 +502,7 @@ export default function RecipeDetailModal({
       transparent
       animationType="slide"
       onRequestClose={handleClose}
+      onShow={() => { try { onShown && onShown(); } catch (e) {} }}
     >
       <View style={styles.overlayBackdrop}>
         <TouchableOpacity

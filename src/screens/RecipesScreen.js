@@ -13,6 +13,7 @@ import {
   Linking,
   Share,
   ActivityIndicator,
+  AppState,
 } from 'react-native';
 import { useFocusEffect, useRoute } from '@react-navigation/native';
 import useLivePull from '../hooks/useLivePull';
@@ -299,6 +300,25 @@ export default function RecipesScreen({ user }) {
       return { ok: false, error: 'shared_cb_err_generic' };
     }
   };
+  // A recipe opened from a share link. iOS can drop a Modal shown while the app is still
+  // coming back from Messages (or while another sheet closes), so wait until the app is
+  // active, show it, and if the viewer never reports it is on screen, show it again.
+  const shownRef = useRef(false);
+  const showRecipeSurely = (recipe) => {
+    if (!recipe) return;
+    let tries = 0;
+    const attempt = () => {
+      if (AppState.currentState !== 'active') { if (tries++ < 40) setTimeout(attempt, 300); return; }
+      shownRef.current = false;
+      setSelectedRecipe(null);
+      setTimeout(() => {
+        setSelectedRecipe(recipe);
+        setNoteText(recipe.note || '');
+        setTimeout(() => { if (!shownRef.current && tries++ < 4) attempt(); }, 1600);
+      }, 120);
+    };
+    setTimeout(attempt, 900);
+  };
   // Opened from a fern:// share link (App.js -> linkBus): import it straight away, no pasting.
   const handledImportRef = useRef('');
   useEffect(() => {
@@ -341,7 +361,7 @@ export default function RecipesScreen({ user }) {
                   pushChangedFromStorage({ saved: next }).then(() => pull()).catch(() => {});
                 }
               } catch (e) {}
-              setTab('recipes'); setTimeout(() => setSelectedRecipe(normalizeRecipe(opened)), 400); return;
+              setTab('recipes'); showRecipeSurely(normalizeRecipe(opened)); return;
             }
             if (!hasAccess(TIERS.PRO) && (await recipeLimitReached())) { Alert.alert(t('shared_cb_title'), t('shared_rc_err_limit')); return; }
             setPendingShared(shared);
@@ -378,7 +398,7 @@ export default function RecipesScreen({ user }) {
       setPendingShared(null);
       setTab('recipes');
       // iOS drops a Modal opened while another is still closing.
-      setTimeout(() => setSelectedRecipe(normalizeRecipe(entry)), 500);
+      showRecipeSurely(normalizeRecipe(entry));
       await pushChangedFromStorage({ saved: next });
       await pull();
     } catch (e) {
@@ -2118,6 +2138,7 @@ export default function RecipesScreen({ user }) {
       />
       <RecipeDetailModal
         recipe={selectedRecipe}
+        onShown={() => { shownRef.current = true; }}
         onClose={() => setSelectedRecipe(null)}
         noteText={noteText}
         onChangeNoteText={setNoteText}
