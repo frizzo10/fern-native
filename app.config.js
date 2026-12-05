@@ -56,7 +56,10 @@ module.exports = ({ config: rawConfig }) => {
   // the owner's computer (where that package is never installed) to set up Apple signing for the extension and
   // the App Group; without it there the build fails with "No profiles for ...share-extension" (2026-12-04).
   // Target name must differ from the app's own target ("Fern"), so the extension is "Fern Recipes".
-  const shareCfg = {
+  // Switched OFF for now (2026-12-05): two glasses builds failed on the extension's Apple signing, so the glasses
+  // themselves are tested first without it. Turn it back on with FERN_SHARE=1 in the eas.json "glasses" env AND remove
+  // "expo-share-intent" from package.json expo.autolinking.exclude.
+  const shareCfg = process.env.FERN_SHARE !== '1' ? config : {
     ...config,
     // The share extension target needs a signing team written into the project (EAS build failed 2026-12-04:
     // "requires setting the development team"); expo-share-intent copies it from the app target.

@@ -49,5 +49,12 @@
     "ota": "node scripts/stamp.js && eas update --branch production --environment production --message \"Fern update\"",
     "eas-build-pre-install": "node scripts/eas-pre-install.js"
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "autolinking": {
+      "exclude": [
+        "expo-share-intent"
+      ]
+    }
+  }
 }
