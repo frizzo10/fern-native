@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import useLanguage from '../../hooks/useLanguage';
 import { fetchPlatingCoach } from '../../services/platingCoachService';
+import { useFernVoice } from '../../hooks/useFernVoice';
+import { chefVoiceFor } from '../../services/cookChefService';
 
 export default function RecipePlatingCoachModal({ visible, recipe, user, onClose }) {
   const { t, locale } = useLanguage();
@@ -22,6 +24,58 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
   const [composition, setComposition] = useState([]);
   const [garnishes, setGarnishes] = useState([]);
   const [sauceApplication, setSauceApplication] = useState('');
+  // Spoken walk-through: the chef voice (Echo, English) or Fern (Spanish) reads each part; the part being read is outlined.
+  const voice = useFernVoice({});
+  const voiceRef = useRef(voice);
+  voiceRef.current = voice;
+  const [part, setPart] = useState(null); // 'plate' | 'comp-<i>' | 'garnish' | 'sauce' | 'talk'
+  const [talking, setTalking] = useState(false);
+  const runRef = useRef(0);
+
+  const stopTalk = () => {
+    runRef.current += 1;
+    try { voiceRef.current.stopSpeaking(); } catch (e) { /* ignore */ }
+    setTalking(false);
+    setPart(null);
+  };
+
+  const talkThrough = async () => {
+    const run = ++runRef.current;
+    const v = chefVoiceFor(locale);
+    const pick = (base, n) => t(`${base}_${1 + Math.floor(Math.random() * n)}`);
+    const segs = [{ key: 'talk', text: `${pick('chef_plate', 3)} ${t('plating_say_intro')}` }];
+    if (plateChoice) segs.push({ key: 'plate', text: t('plating_say_plate', { text: plateChoice }) });
+    composition.forEach((c, i) => segs.push({ key: `comp-${i}`, text: `${t('cook_voice_step', { n: i + 1 })} ${c}` }));
+    if (sauceApplication) segs.push({ key: 'sauce', text: t('plating_say_sauce', { text: sauceApplication }) });
+    if (garnishes.length) segs.push({ key: 'garnish', text: t('plating_say_garnish', { list: garnishes.join(', ') }) });
+    segs.push({ key: 'talk', text: pick('chef_done', 3) });
+    setTalking(true);
+    // Fetch every line at once, play them one after another.
+    const uris = segs.map((sg) => voiceRef.current.prepareSpeech(sg.text, v ? { voice: v } : {}).catch(() => null));
+    for (let i = 0; i < segs.length; i += 1) {
+      const uri = await uris[i];
+      if (run !== runRef.current) return;
+      if (!uri) continue;
+      setPart(segs[i].key);
+      await new Promise((resolve) => {
+        let done = false;
+        const end = () => { if (!done) { done = true; resolve(); } };
+        if (!voiceRef.current.playPrepared(uri, end)) end();
+        setTimeout(end, 45000);
+      });
+      if (run !== runRef.current) return;
+    }
+    setTalking(false);
+    setPart(null);
+  };
+
+  // Start talking as soon as the plating advice has loaded; stop when the sheet closes.
+  const ready = Boolean(visible && !isLoading && !error && (plateChoice || composition.length));
+  useEffect(() => {
+    if (!ready) return undefined;
+    const timer = setTimeout(() => { talkThrough(); }, 400);
+    return () => { clearTimeout(timer); stopTalk(); };
+  }, [ready]); // eslint-disable-line
 
   useEffect(() => {
     if (!visible || !recipe) return;
@@ -57,6 +111,7 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
   }, [visible, recipe?.id]);
 
   if (!visible || !recipe) return null;
+  const lit = (key) => (part === key ? styles.cardLit : null);
 
   return (
     <View style={[styles.overlayRoot, { width: screenWidth, height: screenHeight }]}>
@@ -69,6 +124,11 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
               <Text style={styles.title}>{t('recipe_plating_coach_title')}</Text>
               <Text style={styles.subtitle}>{t('recipe_plating_coach_subtitle')}</Text>
             </View>
+            {ready ? (
+              <TouchableOpacity style={styles.talkBtn} activeOpacity={0.85} onPress={() => (talking ? stopTalk() : talkThrough())} accessibilityLabel={t(talking ? 'plating_talk_stop' : 'plating_talk_play')}>
+                <Text style={styles.talkText}>{talking ? '⏹' : '🔊'}</Text>
+              </TouchableOpacity>
+            ) : null}
             <TouchableOpacity style={styles.closeBtn} activeOpacity={0.85} onPress={onClose}>
               <Text style={styles.closeText}>×</Text>
             </TouchableOpacity>
@@ -98,7 +158,7 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
                 ) : null}
 
                 {plateChoice ? (
-                  <View style={styles.card}>
+                  <View style={[styles.card, lit('plate')]}>
                     <Text style={styles.cardLabel}>{t('plating_plate_label')}</Text>
                     <Text style={styles.cardText}>{plateChoice}</Text>
                   </View>
@@ -108,7 +168,7 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
                   <View style={styles.card}>
                     <Text style={styles.cardLabel}>{t('plating_composition_label')}</Text>
                     {composition.map((step, index) => (
-                      <View key={`plating-step-${index}`} style={styles.stepRow}>
+                      <View key={`plating-step-${index}`} style={[styles.stepRow, part === `comp-${index}` && styles.stepLit]}>
                         <Text style={styles.stepNum}>{index + 1}.</Text>
                         <Text style={styles.stepText}>{step}</Text>
                       </View>
@@ -117,7 +177,7 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
                 ) : null}
 
                 {garnishes.length ? (
-                  <View style={styles.card}>
+                  <View style={[styles.card, lit('garnish')]}>
                     <Text style={styles.cardLabel}>{t('plating_garnishes_label')}</Text>
                     <View style={styles.chipRow}>
                       {garnishes.map((garnish, index) => (
@@ -130,7 +190,7 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
                 ) : null}
 
                 {sauceApplication ? (
-                  <View style={styles.card}>
+                  <View style={[styles.card, lit('sauce')]}>
                     <Text style={styles.cardLabel}>{t('plating_sauce_label')}</Text>
                     <Text style={styles.cardText}>{sauceApplication}</Text>
                   </View>
@@ -198,6 +258,10 @@ const styles = StyleSheet.create({
     fontFamily: 'Jost-Regular',
     fontSize: 12,
   },
+  talkBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#4E7A54', alignItems: 'center', justifyContent: 'center', marginRight: 8 },
+  talkText: { fontSize: 18, color: '#fff' },
+  cardLit: { borderColor: '#4E7A54', borderWidth: 2, backgroundColor: '#ECF2E6' },
+  stepLit: { backgroundColor: '#ECF2E6', borderRadius: 8 },
   closeBtn: {
     width: 34,
     height: 34,
