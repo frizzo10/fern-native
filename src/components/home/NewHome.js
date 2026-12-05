@@ -411,12 +411,6 @@ export default function NewHome({
         ) : null}
       </TouchableOpacity>
 
-      {todayOthers.length ? (
-        <View style={[styles.dayPanel, { marginTop: 8 }]}>
-          {todayOthers.map((m, mi) => renderMealRow(todayEntry.key, m, mi))}
-        </View>
-      ) : null}
-
       <View ref={tourTargetRef('week')} collapsable={false} style={styles.weekRow}>
         {weekDays.map((d) => (
           <TouchableOpacity
@@ -454,7 +448,29 @@ export default function NewHome({
           </TouchableOpacity>
         ))}
       </View>
-      ) : null}
+      ) : (todayOthers.length ? (
+        <View style={styles.thinPanel}>
+          {todayOthers.map((m, mi) => (
+            <TouchableOpacity
+              key={`thin-${m.slot}-${mi}`}
+              style={[styles.thinRow, mi > 0 ? styles.thinRowLine : null, mealOpening ? { opacity: 0.6 } : null]}
+              activeOpacity={0.8}
+              onPress={() => onOpenMeal?.({ title: m.title, slot: m.slot.charAt(0).toUpperCase() + m.slot.slice(1), emoji: m.emoji })}
+            >
+              <View style={styles.thinThumb}>
+                <MealPlannerImage title={m.title} variant="thumb" fallback={<Text style={{ fontSize: 16 }}>{m.emoji || '🍽️'}</Text>} />
+              </View>
+              <Text style={styles.thinText} numberOfLines={1}>
+                <Text style={styles.thinSlot}>{t('meal_planner_slot_' + m.slot)}  </Text>
+                {m.title}
+              </Text>
+              <TouchableOpacity onPress={() => onMealMenu?.(todayEntry.key, m)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' }} accessibilityRole="button" accessibilityLabel={t('family_meal_change_btn')}>
+                <Text style={{ fontSize: 20, color: FOREST, fontWeight: '700' }}>⋯</Text>
+              </TouchableOpacity>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : null)}
 
       <View style={styles.addRow}>
         <TouchableOpacity style={styles.addBtn} activeOpacity={0.85} onPress={() => onAddForDay(selectedDay.key, 'meal')} accessibilityRole="button">
@@ -567,6 +583,12 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: '#FDFAF6', borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, paddingBottom: 34 },
   sheetTitle: { fontFamily: 'Playfair-Bold', fontSize: 22, color: FOREST, marginBottom: 10 },
   sheetEmpty: { fontFamily: 'Jost-Regular', fontSize: 14, color: BROWN, marginBottom: 6 },
+  thinPanel: { marginTop: 10, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: BORDER, paddingHorizontal: 10, paddingVertical: 2 },
+  thinRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
+  thinRowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#EFE6DA' },
+  thinThumb: { width: 30, height: 30, borderRadius: 8, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  thinText: { flex: 1, fontFamily: 'Jost-SemiBold', fontSize: 14, color: colors.ink },
+  thinSlot: { fontFamily: 'Jost-Bold', fontSize: 11, letterSpacing: 0.4, color: BERRY },
   sheetRow: { flexDirection: 'row', gap: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EFE6DA' },
   sheetSlot: { width: 96, fontFamily: 'Jost-Bold', fontSize: 12, letterSpacing: 0.4, color: BERRY },
   sheetItem: { flex: 1, fontFamily: 'Jost-SemiBold', fontSize: 15, color: colors.ink },

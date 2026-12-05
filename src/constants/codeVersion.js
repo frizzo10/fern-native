@@ -1,1 +1,1 @@
-export const CODE_VERSION = '12-05 o: all of today\'s meals on Home';
+export const CODE_VERSION = '12-05 p: thin today list below the week';
