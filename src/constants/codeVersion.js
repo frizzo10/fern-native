@@ -1,1 +1,1 @@
-export const CODE_VERSION = "12-05 s: swapping two meals works";
+export const CODE_VERSION = "12-05 t: Fern swaps two meals in one step";

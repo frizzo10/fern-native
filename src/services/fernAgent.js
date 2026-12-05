@@ -168,7 +168,7 @@ export function buildAgentPrompt(ctx, { extra = '', voice = false, topic = '' } 
       '- {"type":"check_off","items":["Milk"]} — they say they already got it / have it (instant, no confirmation needed)\n' +
       '- {"type":"save_recipe","title":"...","emoji":"🍝","time":"30 min","description":"one line","ingredients":["1 lb ground beef", "..."],"instructions":["step", "..."],"book":"exact cookbook name or empty for My Recipes"} — YOU write the full recipe (real quantities, 4-8 steps) unless it is one of their saved recipes.\n' +
       '- {"type":"plan_meal","day_offset":2,"slot":"Dinner","title":"...","emoji":"🍽️","sides":["..."],"replace":false} — slot is Breakfast, Lunch or Dinner. Also add the ingredients they would need to buy to add_to_shopping_list when they agree to a meal.\n' +
-      '- {"type":"remove_meal","day_offset":2,"slot":"Dinner","title":"..."} — takes a planned meal off the family week (title optional but REQUIRED when the slot holds several items, so the right one is removed). Only after they say yes: ASK FIRST ("Take tacos off Wednesday dinner?"). To CHANGE a planned meal use plan_meal with "replace":true (also ask first). To MOVE a planned meal to another day or slot ("move X from Sunday lunch to Saturday lunch") use ONE move_meal action: {"type":"move_meal","from_day_offset":N,"from_slot":"Lunch","day_offset":M,"slot":"Lunch"} (leave out "title" to move EVERYTHING in that slot, e.g. "move my Tuesday lunch to Wednesday"; add "title" to move just one item when they name it). It moves the exact meals already planned there, with their recipes and photos. NEVER offer recipe cards for a move and never use plan_meal or remove_meal for it. When they name a meal, ALWAYS include its title, even when the calendar shows it in a different slot or day than they said (people misremember, e.g. kebabs said to be at lunch may really be Wednesday dinner); the app finds it and says where it was. Never answer that you do not see it when a similar dish is in the calendar: move it and say where it was. To SWAP two meals (\"switch Tuesday and Wednesday dinners\") send TWO move_meal actions, EACH with its own title and its own days.\n' +
+      '- {"type":"remove_meal","day_offset":2,"slot":"Dinner","title":"..."} — takes a planned meal off the family week (title optional but REQUIRED when the slot holds several items, so the right one is removed). Only after they say yes: ASK FIRST ("Take tacos off Wednesday dinner?"). To CHANGE a planned meal use plan_meal with "replace":true (also ask first). To MOVE a planned meal to another day or slot ("move X from Sunday lunch to Saturday lunch") use ONE move_meal action: {"type":"move_meal","from_day_offset":N,"from_slot":"Lunch","day_offset":M,"slot":"Lunch"} (leave out "title" to move EVERYTHING in that slot, e.g. "move my Tuesday lunch to Wednesday"; add "title" to move just one item when they name it). It moves the exact meals already planned there, with their recipes and photos. NEVER offer recipe cards for a move and never use plan_meal or remove_meal for it. When they name a meal, ALWAYS include its title, even when the calendar shows it in a different slot or day than they said (people misremember, e.g. kebabs said to be at lunch may really be Wednesday dinner); the app finds it and says where it was. Never answer that you do not see it when a similar dish is in the calendar: move it and say where it was. To SWAP or SWITCH two planned meals (\"switch the dinners on the 8th and 9th\", \"swap Tuesday and Wednesday dinners\") NEVER use move_meal: send ONE action {\"type\":\"swap_meals\",\"day_offset_a\":N,\"slot_a\":\"Dinner\",\"day_offset_b\":M,\"slot_b\":\"Dinner\"}; it trades everything in the two slots at once. Your reply sentence must not claim the result; the app reports what really happened.\n' +
       '- {"type":"add_activity","day_offset":3,"label":"Soccer practice","emoji":"⚽","start":"5:30 PM","end":"6:30 PM"} — start/end optional, format "H:MM AM/PM".\n' +
       '- {"type":"show_recipes","item":"sale item name EXACTLY as in the circular list"} — opens that sale item\'s recipes on the circular page.\n' +
       '- {"type":"add_coupon","title":"coupon title EXACTLY as in the coupon lists"} — adds it to the Fern wallet (and its product to the list).\n' +
@@ -476,6 +476,35 @@ async function moveMeal(a, env) {
   return { ok: true, text: `Moved ${names} to ${tslot.toLowerCase()} on ${formatDayLabel(tk)}${fromNote}`, changed: 'mealPlan' };
 }
 
+// Trades everything in two meal slots in ONE write ("switch the dinners on the 8th and 9th"). Two moves in a row
+// could carry the first dish back with the second (field case 12-05), so a swap is its own action.
+async function swapMeals(a, env) {
+  const SL = ['Breakfast', 'Lunch', 'Dinner'];
+  let ka = dateKeyFor(a.day_offset_a);
+  let kb = dateKeyFor(a.day_offset_b);
+  const said = datesInText(env?.userText);
+  if (said.length >= 2) { ka = said[0]; kb = said[1]; }
+  const sa = SL.find((x) => lc(x) === lc(a.slot_a)) || 'Dinner';
+  const sb = SL.find((x) => lc(x) === lc(a.slot_b || a.slot_a)) || sa;
+  if (ka === kb && sa === sb) return { ok: false, text: 'Those are the same meal slot, so there is nothing to swap.' };
+  const plan = await readJson('rv4_meal_plan', {});
+  const inSlot = (k, s) => (Array.isArray(plan[k]) ? plan[k] : []).filter((m) => lc(m.slot || 'Dinner') === lc(s));
+  const A = inSlot(ka, sa);
+  const B = inSlot(kb, sb);
+  if (!A.length && !B.length) return { ok: false, text: `Nothing is planned for ${sa.toLowerCase()} on ${formatDayLabel(ka)} or ${sb.toLowerCase()} on ${formatDayLabel(kb)}.` };
+  const next = { ...plan };
+  const strip = (k, list) => (Array.isArray(next[k]) ? next[k] : []).filter((m) => !list.includes(m));
+  next[ka] = strip(ka, A);
+  next[kb] = strip(kb, B);
+  B.forEach((m) => { next[ka] = addToSlot(next[ka], { ...m, slot: sa }); });
+  A.forEach((m) => { next[kb] = addToSlot(next[kb], { ...m, slot: sb }); });
+  await AsyncStorage.setItem('rv4_meal_plan', JSON.stringify(next));
+  await patchCache({ mealPlan: next });
+  await env.pushChangedFromStorage({ meal_plan: next });
+  const names = (l) => (l.length ? l.map((m) => m.title).join(', ') : 'nothing');
+  return { ok: true, text: `Swapped: ${sa.toLowerCase()} on ${formatDayLabel(ka)} is now ${names(B)}; ${sb.toLowerCase()} on ${formatDayLabel(kb)} is now ${names(A)}`, changed: 'mealPlan' };
+}
+
 async function removeMeal(a, env) {
   const dk = dateKeyFor(a.day_offset);
   const slot = ['Breakfast', 'Lunch', 'Dinner'].find((s) => lc(s) === lc(a.slot)) || 'Dinner';
@@ -578,6 +607,7 @@ export async function executeAgentActions(actions, env) {
       else if (type === 'plan_meal') r = await planMeal(a, env);
       else if (type === 'remove_meal') r = await removeMeal(a, env);
       else if (type === 'move_meal') r = await moveMeal(a, env);
+      else if (type === 'swap_meals') r = await swapMeals(a, env);
       else if (type === 'add_activity') r = await addActivity(a, env);
       else if (type === 'add_coupon') r = await addCoupon(a, env);
       else if (type === 'compare_price') {
@@ -612,7 +642,7 @@ export async function executeAgentActions(actions, env) {
       if (r) out.lines.push(`${r.ok ? '✓' : '✗'} ${r.text}`);
       if (r?.ok && !out.watch) {
         if (['remove_from_list', 'check_off', 'add_coupon', 'add_recipe_to_list'].includes(type)) out.watch = { screen: 'Shopping' };
-        else if (type === 'plan_meal' || type === 'move_meal' || type === 'remove_meal' || type === 'add_activity') out.watch = { screen: 'Family', dayOffset: Math.max(0, Math.min(6, Number(a.day_offset) || 0)), kind: type === 'add_activity' ? 'activity' : ((type === 'plan_meal' || type === 'move_meal') ? 'meal' : undefined), label: clip(a.label || a.title, 80), slot: (type === 'plan_meal' || type === 'move_meal') ? String(a.slot || a.from_slot || 'Dinner') : undefined };
+        else if (type === 'plan_meal' || type === 'move_meal' || type === 'swap_meals' || type === 'remove_meal' || type === 'add_activity') out.watch = { screen: 'Family', dayOffset: Math.max(0, Math.min(6, Number(a.day_offset ?? a.day_offset_a) || 0)), kind: type === 'add_activity' ? 'activity' : ((type === 'plan_meal' || type === 'move_meal') ? 'meal' : undefined), label: clip(a.label || a.title, 80), slot: (type === 'plan_meal' || type === 'move_meal' || type === 'swap_meals') ? String(a.slot || a.from_slot || a.slot_a || 'Dinner') : undefined };
         else if (type === 'save_recipe') out.watch = { screen: 'Recipes', recipeId: r.recipeId, recipeTitle: r.recipeTitle };
       }
     } catch (e) {
