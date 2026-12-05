@@ -1,8 +1,9 @@
-// Home "Fern score" card: money saved this year (the score), the weekly streak, this week's three challenges,
+// Home "Fern score" card (a slim strip; tap it for the details sheet): money saved this year (the score), the weekly streak, this week's three challenges,
 // how many shoppers the person's circular scans helped, who in the household checked items off, and a
 // monthly recap that can be shared. Everything but the "helped" count is computed on the phone (utils/fernGame).
-import React, { useCallback, useRef, useState } from 'react';
-import { Modal, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Modal, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import useLanguage from '../../hooks/useLanguage';
@@ -31,6 +32,36 @@ export default function GameCard({ user }) {
   const [toast, setToast] = useState('');
   const [recap, setRecap] = useState(null);
   const toastTimer = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(0); // the amount counts up when it changes
+  const count = useRef(new Animated.Value(0)).current;
+  const flame = useRef(new Animated.Value(1)).current;
+  const pop = useRef(new Animated.Value(1)).current;
+
+  // Count the amount up to the new total, pulse the flame while a streak is on, pop the strip on a win.
+  const savedNow = sum ? sum.savedYear : 0;
+  useEffect(() => {
+    const id = count.addListener(({ value }) => setShown(value));
+    Animated.timing(count, { toValue: savedNow, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+    return () => count.removeListener(id);
+  }, [savedNow, count]);
+  const streakOn = Boolean(sum && sum.streak.count > 0);
+  useEffect(() => {
+    if (!streakOn) return undefined;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(flame, { toValue: 1.08, duration: 700, useNativeDriver: true }),
+      Animated.timing(flame, { toValue: 1, duration: 700, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [streakOn, flame]);
+  useEffect(() => {
+    if (!toast) return;
+    Animated.sequence([
+      Animated.spring(pop, { toValue: 1.04, useNativeDriver: true, speed: 30 }),
+      Animated.spring(pop, { toValue: 1, useNativeDriver: true, speed: 20 }),
+    ]).start();
+  }, [toast, pop]);
 
   const monthName = (year, monthIndex) => new Date(year, monthIndex, 1).toLocaleDateString(locale === 'es' ? 'es' : 'en-US', { month: 'long' });
 
@@ -71,7 +102,12 @@ export default function GameCard({ user }) {
 
   const openRecap = async () => {
     const m = recapMonth();
-    try { setRecap(await loadMonthRecap(m.year, m.monthIndex)); } catch (e) { /* nothing to show */ }
+    let r = null;
+    try { r = await loadMonthRecap(m.year, m.monthIndex); } catch (e) { /* nothing to show */ }
+    if (!r) return;
+    // Close the details sheet first: iOS drops a Modal opened while another is still closing.
+    setOpen(false);
+    setTimeout(() => setRecap(r), 450);
   };
 
   const shareRecap = () => {
@@ -88,68 +124,94 @@ export default function GameCard({ user }) {
   const { savedYear, savedWeek, streak, challenges } = sum;
   const allDone = challenges.length > 0 && challenges.every((c) => c.done);
   const m = recapMonth();
+  const year = new Date().getFullYear();
 
   let streakLine;
   if (streak.count > 0) streakLine = streak.thisWeekDone ? t('game_streak_done') : t('game_streak_keep');
   else streakLine = t('game_streak_start');
+  const streakShort = streak.count > 0
+    ? (streak.count === 1 ? t('game_streak_one') : t('game_streak').replace('{n}', String(streak.count)))
+    : t('game_streak_short_start');
 
   return (
-    <View style={s.card}>
-      <View style={s.topRow}>
-        <View style={{ flex: 1 }}>
-          {savedYear > 0 ? (
-            <>
-              <Text style={s.big}>{t('game_saved_year').replace('{amount}', money(savedYear))}</Text>
-              <Text style={s.sub}>{t('game_saved_week').replace('{amount}', money(savedWeek))}</Text>
-            </>
-          ) : (
-            <>
-              <Text style={s.title}>{t('game_score_title')}</Text>
-              <Text style={s.sub}>{t('game_score_empty')}</Text>
-            </>
-          )}
-        </View>
-        {streak.count > 0 ? (
-          <View style={s.streakPill}>
-            <Text style={s.streakText}>{streak.count === 1 ? t('game_streak_one') : t('game_streak').replace('{n}', String(streak.count))}</Text>
-          </View>
-        ) : null}
-      </View>
-      <Text style={s.streakLine}>{streakLine}</Text>
-
-      {toast ? <View style={s.toast}><Text style={s.toastText}>{toast}</Text></View> : null}
-
-      <Text style={s.section}>{t('game_challenges')}</Text>
-      {challenges.map((c) => {
-        const pct = Math.max(0, Math.min(1, c.value / c.goal));
-        const count = c.money ? `${money(Math.min(c.value, c.goal))} / ${money(c.goal)}` : `${Math.min(c.value, c.goal)}/${c.goal}`;
-        return (
-          <View key={c.id} style={s.ch}>
-            <Text style={s.chEmoji}>{c.done ? '✅' : c.emoji}</Text>
-            <View style={{ flex: 1 }}>
-              <View style={s.chRow}>
-                <Text style={[s.chText, c.done && s.chDone]} numberOfLines={2}>{t(c.key)}</Text>
-                <Text style={s.chCount}>{count}</Text>
-              </View>
-              <View style={s.bar}><View style={[s.barFill, { width: `${Math.round(pct * 100)}%` }]} /></View>
+    <View style={s.wrap}>
+      {/* Slim, bright strip: the score, the streak and three challenge badges. Tap for the details. */}
+      <TouchableOpacity activeOpacity={0.9} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={t('game_score_title')}>
+        <Animated.View style={{ transform: [{ scale: pop }] }}>
+          <LinearGradient colors={['#23382A', '#3F6845', '#4E7A54']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.strip}>
+            <View style={s.left}>
+              <Text style={s.label}>{t('game_saved_label').replace('{year}', String(year))}</Text>
+              <Text style={s.amount} numberOfLines={1} adjustsFontSizeToFit>{money(shown)}</Text>
+              <Animated.Text style={[s.flame, streak.count > 0 && { transform: [{ scale: flame }] }]} numberOfLines={1}>
+                {toast ? `🎉 ${toast}` : streakShort}
+              </Animated.Text>
             </View>
-          </View>
-        );
-      })}
-      {allDone ? <Text style={s.won}>{t('game_week_won')}</Text> : null}
-
-      {helped.week > 0 ? (
-        <Text style={s.line}>{helped.week === 1 ? t('game_helped_week_one') : t('game_helped_week').replace('{n}', String(helped.week))}</Text>
-      ) : helped.total > 0 ? (
-        <Text style={s.line}>{t('game_helped_total').replace('{n}', String(helped.total))}</Text>
-      ) : null}
-      {family.length > 0 ? (
-        <Text style={s.line}>{t('game_family').replace('{list}', family.map(([name, n]) => `${name} ${n}`).join(' · '))}</Text>
-      ) : null}
-
-      <TouchableOpacity style={s.recapBtn} activeOpacity={0.85} onPress={openRecap} accessibilityRole="button">
-        <Text style={s.recapBtnText}>{t('game_recap_btn').replace('{month}', monthName(m.year, m.monthIndex))}</Text>
+            <View style={s.badges}>
+              {challenges.map((c) => {
+                const pct = Math.max(0, Math.min(1, c.value / c.goal));
+                return (
+                  <View key={c.id} style={s.badgeCol}>
+                    <View style={[s.badge, c.done && s.badgeDone]}>
+                      <Text style={s.badgeEmoji}>{c.done ? '✓' : c.emoji}</Text>
+                    </View>
+                    <View style={s.miniBar}><View style={[s.miniFill, { width: `${Math.round(pct * 100)}%` }, c.done && s.miniDone]} /></View>
+                  </View>
+                );
+              })}
+              <Text style={s.chev}>›</Text>
+            </View>
+          </LinearGradient>
+        </Animated.View>
       </TouchableOpacity>
+
+      {/* Details: what each challenge is, the streak, helped shoppers, household, recap. */}
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <View style={s.backdrop}>
+          <View style={s.sheet}>
+            <ScrollView contentContainerStyle={{ paddingBottom: 6 }}>
+              <Text style={s.detailTitle}>{t('game_score_title')}</Text>
+              <Text style={s.detailBig}>{money(savedYear)}</Text>
+              <Text style={s.sub}>{savedYear > 0 ? t('game_saved_week').replace('{amount}', money(savedWeek)) : t('game_score_empty')}</Text>
+              <Text style={s.streakLine}>{streak.count > 0 ? `${streakShort} · ` : ''}{streakLine}</Text>
+
+              <Text style={s.section}>{t('game_challenges')}</Text>
+              {challenges.map((c) => {
+                const pct = Math.max(0, Math.min(1, c.value / c.goal));
+                const count = c.money ? `${money(Math.min(c.value, c.goal))} / ${money(c.goal)}` : `${Math.min(c.value, c.goal)}/${c.goal}`;
+                return (
+                  <View key={c.id} style={s.ch}>
+                    <Text style={s.chEmoji}>{c.done ? '✅' : c.emoji}</Text>
+                    <View style={{ flex: 1 }}>
+                      <View style={s.chRow}>
+                        <Text style={[s.chText, c.done && s.chDone]} numberOfLines={2}>{t(c.key)}</Text>
+                        <Text style={s.chCount}>{count}</Text>
+                      </View>
+                      <View style={s.bar}><View style={[s.barFill, { width: `${Math.round(pct * 100)}%` }]} /></View>
+                    </View>
+                  </View>
+                );
+              })}
+              {allDone ? <Text style={s.won}>{t('game_week_won')}</Text> : null}
+
+              {helped.week > 0 ? (
+                <Text style={s.line}>{helped.week === 1 ? t('game_helped_week_one') : t('game_helped_week').replace('{n}', String(helped.week))}</Text>
+              ) : helped.total > 0 ? (
+                <Text style={s.line}>{t('game_helped_total').replace('{n}', String(helped.total))}</Text>
+              ) : null}
+              {family.length > 0 ? (
+                <Text style={s.line}>{t('game_family').replace('{list}', family.map(([name, n]) => `${name} ${n}`).join(' · '))}</Text>
+              ) : null}
+
+              <TouchableOpacity style={s.recapBtn} activeOpacity={0.85} onPress={openRecap} accessibilityRole="button">
+                <Text style={s.recapBtnText}>{t('game_recap_btn').replace('{month}', monthName(m.year, m.monthIndex))}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={s.closeBtn} onPress={() => setOpen(false)} accessibilityRole="button">
+                <Text style={s.closeText}>{t('game_recap_close')}</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={Boolean(recap)} transparent animationType="fade" onRequestClose={() => setRecap(null)}>
         <View style={s.backdrop}>
@@ -198,16 +260,25 @@ export default function GameCard({ user }) {
 
 const INK = '#3F5645';
 const s = StyleSheet.create({
-  card: { backgroundColor: '#ECF2E6', borderRadius: 16, borderWidth: 1, borderColor: '#C8D6BE', padding: 14, marginBottom: 12 },
-  topRow: { flexDirection: 'row', alignItems: 'flex-start' },
-  big: { fontSize: 22, fontFamily: 'Jost-Bold', color: '#2F4535' },
-  title: { fontSize: 17, fontFamily: 'Jost-Bold', color: '#2F4535' },
-  sub: { fontSize: 13, fontFamily: 'Jost-Regular', color: '#5C7262', marginTop: 2, lineHeight: 18 },
-  streakPill: { backgroundColor: '#FFF4E0', borderRadius: 999, borderWidth: 1, borderColor: '#F2C98A', paddingVertical: 5, paddingHorizontal: 10, marginLeft: 8 },
-  streakText: { fontSize: 13, fontFamily: 'Jost-Bold', color: '#8A5A12' },
-  streakLine: { fontSize: 13, fontFamily: 'Jost-Medium', color: INK, marginTop: 8 },
-  toast: { backgroundColor: '#4E7A54', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, marginTop: 10 },
-  toastText: { color: '#fff', fontSize: 14, fontFamily: 'Jost-Bold' },
+  wrap: { marginBottom: 12 },
+  strip: { borderRadius: 18, paddingVertical: 12, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', shadowColor: '#1E3224', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
+  left: { flex: 1, paddingRight: 8 },
+  label: { fontSize: 11, fontFamily: 'Jost-Bold', color: '#CFE3C4', letterSpacing: 1.2, textTransform: 'uppercase' },
+  amount: { fontSize: 30, fontFamily: 'Jost-Bold', color: '#FFFFFF', lineHeight: 36 },
+  flame: { fontSize: 13, fontFamily: 'Jost-SemiBold', color: '#FFD27A', alignSelf: 'flex-start' },
+  badges: { flexDirection: 'row', alignItems: 'center' },
+  badgeCol: { alignItems: 'center', marginLeft: 6 },
+  badge: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.35)', alignItems: 'center', justifyContent: 'center' },
+  badgeDone: { backgroundColor: '#FFC94D', borderColor: '#FFE29A' },
+  badgeEmoji: { fontSize: 17, color: '#2F4535', fontFamily: 'Jost-Bold' },
+  miniBar: { width: 30, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)', marginTop: 4, overflow: 'hidden' },
+  miniFill: { height: 4, borderRadius: 2, backgroundColor: '#9FD39A' },
+  miniDone: { backgroundColor: '#FFC94D' },
+  chev: { fontSize: 26, color: 'rgba(255,255,255,0.7)', marginLeft: 6, marginTop: -4 },
+  detailTitle: { fontSize: 13, fontFamily: 'Jost-Bold', color: '#6B7F66', letterSpacing: 1, textTransform: 'uppercase', textAlign: 'center' },
+  detailBig: { fontSize: 40, fontFamily: 'Jost-Bold', color: '#3F6845', textAlign: 'center', marginTop: 4 },
+  sub: { fontSize: 13, fontFamily: 'Jost-Regular', color: '#5C7262', marginTop: 2, lineHeight: 18, textAlign: 'center' },
+  streakLine: { fontSize: 13, fontFamily: 'Jost-Medium', color: INK, marginTop: 8, textAlign: 'center' },
   section: { fontSize: 11, fontFamily: 'Jost-Bold', color: '#6B7F66', letterSpacing: 1, marginTop: 12, marginBottom: 6 },
   ch: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
   chEmoji: { fontSize: 20, width: 32 },
