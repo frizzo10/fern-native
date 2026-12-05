@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  Animated,
   AppState,
   ImageBackground,
   Modal,
@@ -130,6 +131,10 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
   const prepCacheRef = useRef({});
   const volRef = useRef(MUSIC_VOL);
   const [replay, setReplay] = useState(0);
+  // The chef badge: true while the chef's voice is the one playing; showChefText = voice off, tapped to read.
+  const [chefTalking, setChefTalking] = useState(false);
+  const [showChefText, setShowChefText] = useState(false);
+  const chefPulse = useRef(new Animated.Value(1)).current;
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false);
   pausedRef.current = paused;
@@ -611,7 +616,8 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       const cache = prepCacheRef.current;
       if (!cache[i]) {
         cache[i] = Promise.all(segmentsFor(i).map((sg) =>
-          voiceRef.current.prepareSpeech(sg.text, sg.voice ? { voice: sg.voice } : {}).catch(() => null))).then((u) => u.filter(Boolean));
+          voiceRef.current.prepareSpeech(sg.text, sg.voice ? { voice: sg.voice } : {})
+            .then((uri) => (uri ? { uri, chef: !!sg.voice } : null)).catch(() => null))).then((u) => u.filter(Boolean));
       }
       return cache[i];
     };
@@ -625,16 +631,18 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       setHfState((s) => (handsRef.current ? 'talk' : s));
       stepTalkingRef.current = true;
       const playFrom = (k) => {
-        if (cancelled) { stepTalkingRef.current = false; return; }
-        if (k >= uris.length) { rampMusic(fullVolRef.current); after(); return; }
-        const started = voiceRef.current.playPrepared(uris[k], () => playFrom(k + 1));
-        if (!started) { rampMusic(fullVolRef.current); after(); }
+        if (cancelled) { stepTalkingRef.current = false; setChefTalking(false); return; }
+        if (k >= uris.length) { setChefTalking(false); rampMusic(fullVolRef.current); after(); return; }
+        setChefTalking(!!uris[k].chef);
+        const started = voiceRef.current.playPrepared(uris[k].uri, () => playFrom(k + 1));
+        if (!started) { setChefTalking(false); rampMusic(fullVolRef.current); after(); }
       };
       playFrom(0);
     })();
     return () => {
       cancelled = true;
       stepTalkingRef.current = false;
+      setChefTalking(false);
       try { voiceRef.current.stopSpeaking(); } catch (e) {}
       rampMusic(fullVolRef.current);
       stopListeningRef.current();
@@ -718,6 +726,18 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
     }
   }, [visible, recipe?.id]);
 
+  // Badge pulses while the chef talks; the written tip only shows when Fern's voice is off and it is tapped.
+  useEffect(() => { setShowChefText(false); }, [stepIndex, visible]);
+  useEffect(() => {
+    if (!chefTalking) { chefPulse.stopAnimation(); chefPulse.setValue(1); return undefined; }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(chefPulse, { toValue: 1.06, duration: 450, useNativeDriver: true }),
+      Animated.timing(chefPulse, { toValue: 1, duration: 450, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [chefTalking]);
+  const chefPlayRef = useRef(0);
   if (!visible || !recipe) return null;
 
   const steps = Array.isArray(recipe.methodSteps) ? recipe.methodSteps : [];
@@ -735,6 +755,23 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
     if (isLastStep && chefTips.plate) { lines.push(chefTips.plate); if (chefTips.finish) lines.push(chefTips.finish); }
     return lines.length ? lines : null;
   })();
+
+  const hearChef = async () => {
+    if (!chefNow) return;
+    if (!voiceOn) { setShowChefText((v) => !v); return; }
+    const run = ++chefPlayRef.current;
+    try { voiceRef.current.stopSpeaking(); } catch (e) {}
+    const voice = chefVoiceFor(localeRef.current);
+    const uris = (await Promise.all(chefNow.map((line) => voiceRef.current.prepareSpeech(line, { voice }).catch(() => null)))).filter(Boolean);
+    if (run !== chefPlayRef.current || !uris.length) return;
+    rampMusic(MUSIC_VOL_DUCKED);
+    const playAt = (k) => {
+      if (run !== chefPlayRef.current || k >= uris.length) { setChefTalking(false); rampMusic(fullVolRef.current); return; }
+      setChefTalking(true);
+      if (!voiceRef.current.playPrepared(uris[k], () => playAt(k + 1))) { setChefTalking(false); rampMusic(fullVolRef.current); }
+    };
+    playAt(0);
+  };
 
   const sendAsk = async () => {
     const q = askText.trim();
@@ -868,9 +905,26 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
           )}
 
           {chefNow ? (
-            <View style={styles.chefCard}>
-              <Text style={styles.chefLabel}>👨‍🍳 {t('chef_card_label')}</Text>
-              {chefNow.map((line, i) => <Text key={`chef-${i}`} style={styles.chefText}>{line}</Text>)}
+            <View style={{ alignItems: 'center' }}>
+              <Animated.View style={{ transform: [{ scale: chefPulse }] }}>
+                <TouchableOpacity
+                  style={[styles.chefBadge, chefTalking ? styles.chefBadgeOn : null]}
+                  activeOpacity={0.85}
+                  onPress={hearChef}
+                  accessibilityLabel={t('chef_card_label')}
+                >
+                  <Text style={styles.chefBadgeIcon}>👨‍🍳</Text>
+                  <Text style={styles.chefBadgeText}>
+                    {chefTalking ? t('chef_badge_talking') : voiceOn ? t('chef_badge_hear') : t('chef_badge_read')}
+                  </Text>
+                  {chefTalking ? <View style={styles.chefDot} /> : null}
+                </TouchableOpacity>
+              </Animated.View>
+              {showChefText && !voiceOn ? (
+                <View style={styles.chefCard}>
+                  {chefNow.map((line, i) => <Text key={`chef-${i}`} style={styles.chefText}>{line}</Text>)}
+                </View>
+              ) : null}
             </View>
           ) : null}
 
@@ -1191,6 +1245,11 @@ const styles = StyleSheet.create({
   prepRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 7 },
   prepBullet: { color: '#5FBF63', fontSize: 16, width: 24, lineHeight: 22 },
   prepText: { flex: 1, color: '#ECF2E6', fontFamily: 'Jost-SemiBold', fontSize: 16, lineHeight: 22 },
+  chefBadge: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 999, borderWidth: 1.5, borderColor: 'rgba(255,201,77,0.7)', backgroundColor: 'rgba(255,201,77,0.12)', paddingVertical: 9, paddingHorizontal: 16 },
+  chefBadgeOn: { backgroundColor: 'rgba(255,201,77,0.28)', borderColor: '#FFD27A' },
+  chefBadgeIcon: { fontSize: 20 },
+  chefBadgeText: { color: '#FFD27A', fontSize: 15, fontFamily: 'Jost-Bold' },
+  chefDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#FF6B5B' },
   chefCard: { marginTop: 14, backgroundColor: 'rgba(255,255,255,0.10)', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,201,77,0.55)', padding: 12 },
   chefLabel: { color: '#FFD27A', fontSize: 12, fontFamily: 'Jost-Bold', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 4 },
   chefText: { color: '#F7FAF3', fontSize: 16, fontFamily: 'Jost-Medium', lineHeight: 22, marginTop: 4 },
