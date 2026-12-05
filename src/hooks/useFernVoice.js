@@ -141,7 +141,7 @@ export function useFernVoice({ onError, token, enabled = true, allowFree = false
 
     // Fetch + save a spoken line WITHOUT playing it, so the next line can be ready before the current one ends
     // (the walkthrough prepares every segment up front; otherwise each hand-off waited on a fresh network round trip).
-    const prepareSpeech = useCallback(async (text) => {
+    const prepareSpeech = useCallback(async (text, opts = {}) => {
         const cleanText = text?.trim?.();
         if (!cleanText) return null;
         if (!enabledRef.current) { onError?.('voice not allowed here (plan or screen)'); return null; }
@@ -159,7 +159,9 @@ export function useFernVoice({ onError, token, enabled = true, allowFree = false
                     headers: {
                         'Content-Type': 'application/json',
                     },
-                    body: JSON.stringify({ text: cleanText, locale, token }),
+                    body: JSON.stringify(opts && opts.voice
+                        ? { text: cleanText, locale, token, voice: opts.voice, provider: 'deepinfra' } // another stock voice (chef tips)
+                        : { text: cleanText, locale, token }),
                     ...(controller ? { signal: controller.signal } : {}),
                 });
             } finally {

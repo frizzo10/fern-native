@@ -1,4 +1,5 @@
 import { warmPrep } from '../services/cookPrepService';
+import { warmChefTips } from '../services/cookChefService';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRecipePhoto } from './RecipePhoto';
@@ -154,7 +155,7 @@ export default function RecipeDetailModal({
   // Have Cook Mode's "Get ready" list waiting: fetched (and cached) once the recipe has been open a few seconds.
   useEffect(() => {
     if (!cookRecipe || !(cookRecipe.methodSteps || []).length) return undefined;
-    const timer = setTimeout(() => warmPrep(cookRecipe, locale), 3000);
+    const timer = setTimeout(() => { warmPrep(cookRecipe, locale); warmChefTips(cookRecipe, locale); }, 3000);
     return () => clearTimeout(timer);
   }, [cookRecipe?.id, cookRecipe?.title]); // eslint-disable-line
 

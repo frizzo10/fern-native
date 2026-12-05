@@ -27,6 +27,7 @@ import { fetchIngredientSubstitutions } from '../../services/substitutionService
 import { useContinuousMic } from '../../hooks/useContinuousMic';
 import { playWorkSound } from '../../utils/workSounds';
 import { getPrep, localPrep } from '../../services/cookPrepService';
+import { getChefTips, chefVoiceFor } from '../../services/cookChefService';
 import { logGame } from '../../utils/fernGame';
 import MusicStationPicker from '../MusicStationPicker';
 import { MUSIC_BASE as STATION_BASE, MUSIC_IDS, stationEmoji } from '../../constants/musicStations';
@@ -78,6 +79,14 @@ export default function CookModeModal(props) {
   const { locale } = useLanguage();
   const [prep, setPrep] = useState(null);
   const [prepLoading, setPrepLoading] = useState(false);
+  const [chef, setChef] = useState(null);
+  useEffect(() => {
+    if (!visible || !recipe || !(recipe.methodSteps || []).length) return undefined;
+    let dead = false;
+    setChef(null);
+    getChefTips(recipe, recipe.methodSteps, locale).then((c) => { if (!dead) setChef(c || null); }).catch(() => {});
+    return () => { dead = true; };
+  }, [visible, recipe?.id, recipe?.title, locale]); // eslint-disable-line
   useEffect(() => {
     if (!visible || !recipe || !(recipe.methodSteps || []).length) return undefined;
     let dead = false;
@@ -92,8 +101,8 @@ export default function CookModeModal(props) {
   const withPrep = useMemo(() => {
     const steps = Array.isArray(recipe?.methodSteps) ? recipe.methodSteps : [];
     if (!recipe || !steps.length) return recipe;
-    return { ...recipe, methodSteps: [(prep || []).join('\n') || '…', ...steps], hasPrep: true, prepLoading: prepLoading || !prep, prepLines: prep || [] };
-  }, [recipe, prep, prepLoading]);
+    return { ...recipe, methodSteps: [(prep || []).join('\n') || '…', ...steps], hasPrep: true, prepLoading: prepLoading || !prep, prepLines: prep || [], chef };
+  }, [recipe, prep, prepLoading, chef]);
   return <CookModeInner {...props} recipe={withPrep} />;
 }
 
@@ -164,6 +173,10 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
   stepRef.current = stepIndex;
   const recipeRef = useRef(recipe);
   recipeRef.current = recipe;
+  const chefRef = useRef(null);
+  chefRef.current = recipe?.chef || null;
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const tRef = useRef(t);
   tRef.current = t;
   const resolveWait = (r) => { const w = waitRef.current; waitRef.current = null; if (w) w(r); };
@@ -559,33 +572,56 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
       after();
       return () => { cancelled = true; stopListeningRef.current(); };
     }
-    const lineFor = (i) => {
+    // The chef (a second voice, English only) cuts in before the key step and closes the last step:
+    // plating, an optional finishing touch, then a sign-off. Openers are picked at random per step.
+    const chef = chefRef.current;
+    const chefVoice = chefVoiceFor(localeRef.current);
+    const pick = (base, n) => t(`${base}_${1 + Math.floor(Math.random() * n)}`);
+    const segmentsFor = (i) => {
       const body = String(stepList[i] || '').trim();
-      if (!body) return '';
+      if (!body) return [];
+      const real = i - off;
+      const isLast = i === stepList.length - 1;
+      const segs = [];
+      if (chef && chef.trick && chef.keyStep === real) segs.push({ text: `${pick('chef_trick', 4)} ${chef.trick}`, voice: chefVoice });
       const parts = [];
       if (i === 0) parts.push(t('cook_voice_start', { title: recipeTitle || '' }));
       if (off && i === 0) { parts.push(t('cook_prep_say')); parts.push(body.split('\n').join('. ')); }
       else { parts.push(t('cook_voice_step', { n: i + 1 - off })); parts.push(body); }
-      if (i === stepList.length - 1) parts.push(t('cook_voice_done'));
-      return parts.join(' ');
+      if (isLast && !(chef && chef.plate)) parts.push(t('cook_voice_done'));
+      segs.push({ text: parts.join(' '), voice: null });
+      if (isLast && chef && chef.plate) {
+        segs.push({ text: `${pick('chef_plate', 3)} ${chef.plate}`, voice: chefVoice });
+        if (chef.finish) segs.push({ text: `${pick('chef_finish', 2)} ${chef.finish}`, voice: chefVoice });
+        segs.push({ text: pick('chef_done', 3), voice: chefVoice });
+      }
+      return segs;
     };
-    const getUri = (i) => {
-      if (i < 0 || i >= stepList.length) return Promise.resolve(null);
+    const getUris = (i) => {
+      if (i < 0 || i >= stepList.length) return Promise.resolve([]);
       const cache = prepCacheRef.current;
-      if (!cache[i]) cache[i] = voiceRef.current.prepareSpeech(lineFor(i)).catch(() => null);
+      if (!cache[i]) {
+        cache[i] = Promise.all(segmentsFor(i).map((sg) =>
+          voiceRef.current.prepareSpeech(sg.text, sg.voice ? { voice: sg.voice } : {}).catch(() => null))).then((u) => u.filter(Boolean));
+      }
       return cache[i];
     };
     (async () => {
       await stopListeningRef.current();
-      const uri = await getUri(stepIndex);
-      getUri(stepIndex + 1); // have the next one ready
+      const uris = await getUris(stepIndex);
+      getUris(stepIndex + 1); // have the next one ready
       if (cancelled) return;
-      if (!uri) { after(); return; }
+      if (!uris.length) { after(); return; }
       rampMusic(MUSIC_VOL_DUCKED);
       setHfState((s) => (handsRef.current ? 'talk' : s));
       stepTalkingRef.current = true;
-      const started = voiceRef.current.playPrepared(uri, () => { if (!cancelled) { rampMusic(MUSIC_VOL); after(); } else stepTalkingRef.current = false; });
-      if (!started) { rampMusic(MUSIC_VOL); after(); }
+      const playFrom = (k) => {
+        if (cancelled) { stepTalkingRef.current = false; return; }
+        if (k >= uris.length) { rampMusic(MUSIC_VOL); after(); return; }
+        const started = voiceRef.current.playPrepared(uris[k], () => playFrom(k + 1));
+        if (!started) { rampMusic(MUSIC_VOL); after(); }
+      };
+      playFrom(0);
     })();
     return () => {
       cancelled = true;
@@ -681,6 +717,15 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
   const isLastStep = stepIndex >= total - 1;
   const progressPct = total ? ((stepIndex + 1) / total) * 100 : 0;
   const stepTimers = findTimers(currentStep);
+  // The chef's words for this step, shown under it too (the trick on the key step; plating + finish on the last).
+  const chefTips = recipe.chef;
+  const chefNow = (() => {
+    if (!chefTips) return null;
+    const lines = [];
+    if (chefTips.trick && chefTips.keyStep === stepIndex - off) lines.push(chefTips.trick);
+    if (isLastStep && chefTips.plate) { lines.push(chefTips.plate); if (chefTips.finish) lines.push(chefTips.finish); }
+    return lines.length ? lines : null;
+  })();
 
   const sendAsk = async () => {
     const q = askText.trim();
@@ -813,6 +858,13 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
           ) : (
             <Text style={styles.stepText}>{currentStep}</Text>
           )}
+
+          {chefNow ? (
+            <View style={styles.chefCard}>
+              <Text style={styles.chefLabel}>👨‍🍳 {t('chef_card_label')}</Text>
+              {chefNow.map((line, i) => <Text key={`chef-${i}`} style={styles.chefText}>{line}</Text>)}
+            </View>
+          ) : null}
 
           <View style={styles.timerRow}>
             {stepTimers.map((x) => (
@@ -1128,6 +1180,9 @@ const styles = StyleSheet.create({
   prepRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 7 },
   prepBullet: { color: '#5FBF63', fontSize: 16, width: 24, lineHeight: 22 },
   prepText: { flex: 1, color: '#ECF2E6', fontFamily: 'Jost-SemiBold', fontSize: 16, lineHeight: 22 },
+  chefCard: { marginTop: 14, backgroundColor: 'rgba(255,255,255,0.10)', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,201,77,0.55)', padding: 12 },
+  chefLabel: { color: '#FFD27A', fontSize: 12, fontFamily: 'Jost-Bold', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 4 },
+  chefText: { color: '#F7FAF3', fontSize: 16, fontFamily: 'Jost-Medium', lineHeight: 22, marginTop: 4 },
   stepText: {
     marginTop: 10,
     textAlign: 'center',
