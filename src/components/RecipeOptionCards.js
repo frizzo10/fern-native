@@ -12,6 +12,8 @@ import { stripStepNumber } from '../utils/recipeNormalize';
 function dayLabel(offset) {
   const d = new Date();
   d.setDate(d.getDate() + offset);
+  // Past the first week a weekday alone is ambiguous, so add the date ("Saturday 12").
+  if (offset > 6) return d.toLocaleDateString(undefined, { weekday: 'long' }) + ' ' + d.getDate();
   return d.toLocaleDateString(undefined, { weekday: 'long' });
 }
 

@@ -21,6 +21,17 @@ export function dateToKey(date) {
 // in mealPlan" (that could include stale/past dates or drift past 7 days).
 // Recompute fresh each render so the window itself rolls forward at
 // midnight without any extra state.
+// Today and the next n-1 days, as local date keys (Fern's planning window is wider than the 7-day strip).
+export function buildDateKeys(n = 7) {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    return Array.from({ length: n }, (_, i) => {
+        const d = new Date(start);
+        d.setDate(start.getDate() + i);
+        return dateToKey(d);
+    });
+}
+
 export function buildRollingWeekDateKeys() {
     const start = new Date();
     start.setHours(0, 0, 0, 0);

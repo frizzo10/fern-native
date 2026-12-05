@@ -8,7 +8,11 @@
 // She never writes anything herself: the model returns `actions`, this file performs them against the same storage
 // keys the screens use, so what she says she did is what was done.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { buildRollingWeekDateKeys, parseDateKey, formatDayLabel } from '../utils/familyDates';
+import { buildDateKeys, parseDateKey, formatDayLabel } from '../utils/familyDates';
+
+// How far ahead Fern can plan (days, today included). Family Hub's strip still shows 7; days past it open
+// Family Hub's single-date view.
+export const AGENT_DAYS = 21;
 import { loadWeekDeals, saveWeekDeals, couponItemName } from '../utils/savings';
 import { fetchAllCoupons } from './couponsService';
 import { trackEvent, couponMeta } from './track';
@@ -61,7 +65,7 @@ async function loadCatalog() {
 }
 
 export async function buildAgentContext() {
-  const keys = buildRollingWeekDateKeys();
+  const keys = buildDateKeys(AGENT_DAYS);
   const [list, saved, books, plan, acts, deals, wallet, catalog, notes, publishCtx] = await Promise.all([
     readJson('rv4_master_shop', []),
     readJson('rv4_saved', []),
@@ -99,7 +103,7 @@ const APP_GUIDE = [
   'HOME: a greeting, a small "Automate" switch (tap it to choose "Fern helps me" = I draft the week and they approve, or "Fern does everything" = I plan it and they can undo; it runs about once a day while the app is open; nothing is bought or sent), a Shopping list row (items left, Open), My recipes, then "Your stores": every saved store is a card showing whether its circular is ready. Tap a card to open that store\'s trip (its flyer if one is scanned; if nobody has scanned it yet the Shopping page asks for a photo of the flyer, filed under that store; there is no separate "Scan a flyer" button, always pick the store first). The ⋯ on a store card has Coupons & sign-up, Use my location, Remove store. "Add a store" takes a store name and ZIP. Under the stores: pages scanned and a streak, and "Top scanners this week". Also on Home: "Family this week" with tonight\'s dinner and a 7-day strip (tap a day to see it), and Add a meal / Add an activity buttons. Top bar: the plan label, ? (opens Account at Tours), the grid button (YOUR TOOLS), the profile button (Account) and the language button (English / Spanish). Tapping an activity lets them edit it.',
   'YOUR TOOLS menu (grid button on Home): Recipes, Cookbooks, Bloggers, Coupons (coupon wallet), Suggested Meals, Loyalty Card (link store loyalty cards), Alexa Skill, Charcuterie (plan a board), Dinner Party (full party menu planner), Wine Pairing (type a dish, get wines), Personal Shopper (opens the shopping trip), Weekly Nutrition (set goals, get a weekly analysis), Leftover Magic (leftovers to new meals), 20-Min Dinner (fast recipes), Budget Planner (weekly budget to 7 dinners and a list), AI Meal Planner (a planned week with a shopping list), Semi-Homemade (store-bought shortcuts made into real dinners), Family Vault (keep family recipes and their stories; type, import a link, or scan a recipe card), Insider Deals (brand offers, may be empty), Store Circulars (browse every shared weekly circular near them by aisle, search, view only). PRICE CHECKS: they can ask Fern in chat "where is chicken cheapest?" and she compares scanned sale prices (needs shoppers nearby to have scanned circulars). I can open any of these for them (open_tool).',
   'FIND tab: one box to search for any recipe with AI (the search box clears after Search; the question stays shown), and pasting a recipe or video link (TikTok, YouTube, Instagram, a recipe site) into the same box imports that recipe. Under the box, "Add a recipe from": Recipe card (photo of a written recipe), Dish photo (photo of a plate of food, Fern writes the recipe); on the Meta glasses test build both Recipe card and Dish photo also have "Use my glasses": look at the recipe or plate, a 3-2-1 countdown, the glasses take the photo and Fern reads it), My fridge (up to 3 photos of the fridge or a typed list, Fern suggests 3 recipes from what she sees; Pro, open_tool fridge_challenge), Paste text, and Surprise me (a dinner idea). Then Featured Food Bloggers: follow them, see their new posts ("New posts"), "Visit site" opens their website, and "Add a blogger" takes a site address and follows it if it has a readable feed. Tapping a blogger post imports it into Fern.',
-  'FAMILY tab (Family Hub): the next 7 days of meals (today through six days out; past days roll off). A meal slot can hold several items (for example four appetizers at one lunch): planning another meal into a filled slot ADDS it. Tap a meal to see its full recipe. Tap + on an empty slot to add one of their saved recipes (it previews first and shows that day\'s activities). The three dots on a planned meal change it to another saved recipe or remove it (it asks first). I can also change or remove a planned meal. "Add Activity" picks an activity, day and start/end time; tap an activity to edit it. "AI Fill Week" fills the empty dinner nights after asking first. "Share my week" makes a link to the 7 days of meals (names only, no activities) that anyone can open without an account.',
+  'FAMILY tab (Family Hub): the next 7 days of meals (today through six days out; past days roll off); the 📅 month button opens any later date. You can plan up to three weeks ahead yourself. A meal slot can hold several items (for example four appetizers at one lunch): planning another meal into a filled slot ADDS it. Tap a meal to see its full recipe. Tap + on an empty slot to add one of their saved recipes (it previews first and shows that day\'s activities). The three dots on a planned meal change it to another saved recipe or remove it (it asks first). I can also change or remove a planned meal. "Add Activity" picks an activity, day and start/end time; tap an activity to edit it. "AI Fill Week" fills the empty dinner nights after asking first. "Share my week" makes a link to the 7 days of meals (names only, no activities) that anyone can open without an account.',
   'RECIPES tab: two sides, Recipes (everything saved) and Cookbooks. Recipes: a count, then quick sort chips, one level at a time: meal (Dinner, Dessert…), then cuisine, then dish (pasta, chicken…); the crumbs above the chips step back, and the search box works on top. Cookbooks: New Cookbook, tap one to open it (Fern organizes big books into chapters by herself), Share sends a link, and "+ Add a shared cookbook" takes a pasted link (or open a cookbook link on the phone and it imports). A shared recipe link asks where to keep it, then opens it. Saving any recipe asks which cookbook, cuisine and meal type; the small arrow beside Save changes that later. Inside a recipe: A buttons make the text bigger, List opens "pick the ingredients" to add to the shopping list, Share sends a link (English or Spanish), a recipe can hold several photos (camera tile to add, tap a photo to view big or "Collage", the ⋯ on a photo makes it the main photo or removes it), and a Cook Mode button walks the steps one at a time with optional background music (Jazz, Acoustic, Lo-fi) and Fern reading each step aloud (two small switches at the top).',
   'SHOPPING screen. Plain list view (from Home\'s Shopping list row): the add row and the list only. Store trip view (from a store card), top to bottom: the store name (tap to open that store\'s coupon sign-up), a pill "Design your shopping list" (10 paper styles; the choice also dresses shopping mode), the trip bag (tags that jump to sales, dinners, coupons and the list, plus "Let Fern find your best dinners" where a mood such as 20-minute meals steers the dinners), then "This week\'s sales" (the scanned circular: opens when you arrive, folds into a "See the whole circular" bar later; "Scan more pages" adds another page and "Clear sale items" wipes that store\'s; Recipes on a sale item shows 3 dinners with Cook it on (pick meal and day), Add ingredients to my list, and Save this recipe), "Dinners from the sales" (three weeknight dinners from the three best deals), coupon cards ("Coupons for your list", "Too good to pass up", tap Preview, then Add to wallet; "Browse all coupons & my wallet" opens the full coupon wallet), then the add row, the Everyday box (usual items, ones probably due again, the day you usually shop) and the list. Share list makes a link to the list on its paper that a friend can tick off. "Start shopping" asks whether to shop on their own or with Fern (spoken, aisle by aisle). "I\'m done shopping" brings up "Before you check out" and a "Your savings" card with what they saved. Send the list to Instacart, Kroger or Safeway. Walmart has no weekly circular, so there is nothing to scan there.',
   'MORE tab: two buttons only, Coupon Wallet (browse and My Wallet) and Help. Importing a recipe (link, video, photo, text) is on the Find tab. The Profile button on Home opens Account: a "What Fern knows" list of her notes about your tastes and routines (you can add and delete them; she also saves them when you tell her in chat), the Fern voice on/off switch, Tours (a card per feature, plus "Tour the whole app" and "Ask Fern a question"), the About you card (name, people they cook for, diet or foods to avoid; Fern uses it for dinner ideas), "Add Fern to my calendar" (a private link that puts their activities and planned meals into Apple or Google Calendar, one way, Apple refreshes about hourly and Google can take hours), Manage Subscription and Restore Purchases.',
@@ -154,7 +158,7 @@ export function buildAgentPrompt(ctx, { extra = '', voice = false, topic = '' } 
     unchecked.length ? `ON THE SHOPPING LIST NOW: ${unchecked.join(', ')}.` : 'The shopping list is empty.',
     have.length ? `SAVED RECIPES: ${have.join('; ')}.` : 'No saved recipes yet.',
     books.length ? `COOKBOOKS: ${books.join('; ')}.` : 'No cookbooks yet.',
-    `WEEK CALENDAR (day_offset = number):\n${calendar.join('\n')}\nDAY NAMES: each weekday name appears once in this 7-day calendar, so a weekday name ("Monday", "Monday the second") means the ONE matching line above; never ask them which day they mean or list two days. If a date and weekday both appear, trust the date line. Only ask if the day truly is not in the calendar (then say it is outside this week).\nDATES: every calendar line above shows its month and date. A date in any form (\"December 8\", \"Dec 8\", \"8 December\", \"12/8\", \"the 8th\", \"the eighth\") means the line with that date; use its day_offset in EVERY action (move_meal, plan_meal, remove_meal, add_activity, cards). Never say you are not sure which day a date means when that date is in the calendar. \"From A through B\", \"from A to B\", \"from A over to B\" in a move request means move FROM day A TO day B (not a range); if only one meal (\"for breakfast\") is named, use it for both from_slot and slot.\nCHANGING A PLANNED MEAL: when they ask to change, swap, replace or "change out" a day's meal, FIRST say what is planned there now, read from the calendar above ("Thursday dinner is Smoked Pork Belly Burnt Ends."), then offer the replacement options as cards (the cards carry that day_offset and slot, so Plan for that day adds it; when they want it to REPLACE the current one, use plan_meal with replace:true after they say yes). If nothing is planned in that slot, say so. Never ask "what would you like to replace it with" without naming the current meal.`,
+    `CALENDAR, today and the next ${AGENT_DAYS - 1} days (day_offset = number):\n${calendar.join('\n')}\nDAY NAMES: a weekday name on its own ("Monday", "Friday night") means the FIRST matching line above (the nearest one); "next week Monday" or "Monday after next" means the later one; never ask them which day they mean or list two days. If a date and weekday both appear, trust the date line. You can plan, move and add on ANY line above, not only the first week. Only ask if the day truly is not in the calendar (then say you can plan up to ${AGENT_DAYS - 1} days ahead and they can add later dates from the calendar button on Family Hub).\nDATES: every calendar line above shows its month and date. A date in any form (\"December 8\", \"Dec 8\", \"8 December\", \"12/8\", \"the 8th\", \"the eighth\") means the line with that date; use its day_offset in EVERY action (move_meal, plan_meal, remove_meal, add_activity, cards). Never say you are not sure which day a date means when that date is in the calendar. \"From A through B\", \"from A to B\", \"from A over to B\" in a move request means move FROM day A TO day B (not a range); if only one meal (\"for breakfast\") is named, use it for both from_slot and slot.\nCHANGING A PLANNED MEAL: when they ask to change, swap, replace or "change out" a day's meal, FIRST say what is planned there now, read from the calendar above ("Thursday dinner is Smoked Pork Belly Burnt Ends."), then offer the replacement options as cards (the cards carry that day_offset and slot, so Plan for that day adds it; when they want it to REPLACE the current one, use plan_meal with replace:true after they say yes). If nothing is planned in that slot, say so. Never ask "what would you like to replace it with" without naming the current meal.`,
     walletTitles.length ? `COUPON WALLET: ${walletTitles.join('; ')}.` : 'The coupon wallet is empty.',
     wantsCoupons && ctx.catalog.length ? `COUPON CATALOG (a sample of ${Math.min(ctx.catalog.length, 25)} of ${ctx.catalog.length}):\n${ctx.catalog.slice(0, 25).map(couponLine).join('\n')}` : '',
     !wantsCoupons ? '' : 'HOW COUPONS WORK: a [digital] coupon has no barcode; the shopper must first load it to their loyalty account in that store\'s app or website, then it comes off at checkout when they give their phone number or card. Adding it to the Fern wallet does NOT load it to the store. [code] coupons are entered at checkout online; [link] coupons are opened from a link. Walmart does not accept digital coupons.',
@@ -189,7 +193,7 @@ export function buildAgentPrompt(ctx, { extra = '', voice = false, topic = '' } 
 // ── actions ─────────────────────────────────────────────────────────────────
 
 const dateKeyFor = (offset) => {
-  const keys = buildRollingWeekDateKeys();
+  const keys = buildDateKeys(AGENT_DAYS);
   const i = Math.max(0, Math.min(keys.length - 1, Number(offset) || 0));
   return keys[i];
 };
@@ -344,7 +348,7 @@ function sameDish(title, want) {
 }
 
 // Dates the person typed ("December 8", "Dec 9", "the 8th", "12/9", "8 de diciembre", "Tuesday"), in the order
-// they wrote them, mapped onto the rolling 7-day week. Used so a move follows what they said even when the model
+// they wrote them, mapped onto Fern's planning window (AGENT_DAYS). Used so a move follows what they said even when the model
 // sends the wrong day_offset (field case 12-05: "from December 8 to December 9" -> "It is already there").
 const MONTH_RX = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const MONTH_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -358,7 +362,7 @@ function monthIndex(word) {
 function datesInText(text) {
   const t = lc(text);
   if (!t) return [];
-  const keys = buildRollingWeekDateKeys();
+  const keys = buildDateKeys(AGENT_DAYS);
   const days = keys.map((k) => parseDateKey(k));
   const found = [];
   const add = (pos, day, month) => {
@@ -413,7 +417,7 @@ async function moveMeal(a, env) {
     if (sameDay.length === 1) { one = sameDay[0]; foundElsewhere = `${lc(one.slot || 'Dinner')} on ${formatDayLabel(fk)}`; }
     else {
       const hits = [];
-      for (let i = 0; i < 7; i += 1) {
+      for (let i = 0; i < AGENT_DAYS; i += 1) {
         const k = dateKeyFor(i);
         (Array.isArray(plan[k]) ? plan[k] : []).forEach((m) => { if (sameDish(m.title, want)) hits.push({ k, m }); });
       }
@@ -426,7 +430,7 @@ async function moveMeal(a, env) {
   if (!want && !at.length && env?.userText) {
     const said = new Set(dishWords(env.userText));
     const scored = [];
-    for (let i = 0; i < 7; i += 1) {
+    for (let i = 0; i < AGENT_DAYS; i += 1) {
       const k = dateKeyFor(i);
       (Array.isArray(plan[k]) ? plan[k] : []).forEach((m) => {
         const n = dishWords(m.title).filter((w) => said.has(w)).length;

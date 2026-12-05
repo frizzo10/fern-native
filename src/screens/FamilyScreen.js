@@ -151,10 +151,19 @@ export default function FamilyScreen({ user }) {
     useEffect(() => {
         const off = route?.params?.showDayOffset;
         if (off == null) return;
-        const idx = Math.max(0, Math.min(Number(off) || 0, dateKeys.length - 1));
-        setFarKey(null);
-        goToDay(idx);
-        setTimeout(() => dayScrollRef.current?.scrollTo({ x: idx * SCREEN_WIDTH, animated: false }), 350);
+        const n = Math.max(0, Number(off) || 0);
+        if (n > dateKeys.length - 1) {
+            // Fern can plan up to three weeks ahead; a day past the 7-day strip opens the single-date view.
+            const d = new Date();
+            d.setHours(0, 0, 0, 0);
+            d.setDate(d.getDate() + n);
+            setFarKey(dateToKey(d));
+        } else {
+            const idx = n;
+            setFarKey(null);
+            goToDay(idx);
+            setTimeout(() => dayScrollRef.current?.scrollTo({ x: idx * SCREEN_WIDTH, animated: false }), 350);
+        }
         const kind = route?.params?.showKind;
         if (kind) {
             setFlash({ kind, label: String(route?.params?.showLabel || ''), slot: String(route?.params?.showSlot || '').toLowerCase() });
