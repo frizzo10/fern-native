@@ -29,6 +29,7 @@ import { useContinuousMic } from '../../hooks/useContinuousMic';
 import { playWorkSound } from '../../utils/workSounds';
 import { getPrep, localPrep } from '../../services/cookPrepService';
 import { getChefTips, chefVoiceFor } from '../../services/cookChefService';
+import { chefJoke, jokeTime } from '../../utils/chefJokes';
 import { logGame } from '../../utils/fernGame';
 import MusicStationPicker from '../MusicStationPicker';
 import { MUSIC_BASE as STATION_BASE, MUSIC_IDS, stationEmoji } from '../../constants/musicStations';
@@ -129,6 +130,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
   voiceRef.current = voice;
   const rampRef = useRef(null);
   const prepCacheRef = useRef({});
+  const jokeToldRef = useRef(false); // the chef tells at most one joke per cook
   const volRef = useRef(MUSIC_VOL);
   const [replay, setReplay] = useState(0);
   // The chef badge: true while the chef's voice is the one playing; showChefText = voice off, tapped to read.
@@ -598,6 +600,11 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       const isLast = i === stepList.length - 1;
       const segs = [];
       if (chef && chef.trick && chef.keyStep === real) segs.push({ text: `${pick('chef_trick', 4)} ${chef.trick}`, voice: chefVoice });
+      // Every once in a while the chef adds a clean one-liner after his tip (at most one per cook).
+      if (chef && chef.trick && chef.keyStep === real && !jokeToldRef.current && jokeTime(0.5)) {
+        jokeToldRef.current = true;
+        segs.push({ text: chefJoke(t), voice: chefVoice });
+      }
       const parts = [];
       if (i === 0) parts.push(t('cook_voice_start', { title: recipeTitle || '' }));
       if (off && i === 0) { parts.push(t('cook_prep_say')); parts.push(body.split('\n').join('. ')); }
@@ -607,6 +614,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       if (isLast && chef && chef.plate) {
         segs.push({ text: `${pick('chef_plate', 3)} ${chef.plate}`, voice: chefVoice });
         if (chef.finish) segs.push({ text: `${pick('chef_finish', 2)} ${chef.finish}`, voice: chefVoice });
+        if (!jokeToldRef.current && jokeTime(0.5)) { jokeToldRef.current = true; segs.push({ text: chefJoke(t), voice: chefVoice }); }
         segs.push({ text: pick('chef_done', 3), voice: chefVoice });
       }
       return segs;
@@ -652,6 +660,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
   // Fresh cache per recipe / each time Cook Mode opens; make sure the ramp timer never outlives the modal.
   useEffect(() => {
     prepCacheRef.current = {};
+    jokeToldRef.current = false;
     return () => {
       if (rampRef.current) { clearInterval(rampRef.current); rampRef.current = null; }
       volRef.current = MUSIC_VOL;
