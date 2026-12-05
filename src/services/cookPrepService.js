@@ -8,7 +8,7 @@ const CACHE_KEY = 'fern_cook_prep';
 const MAX_CACHE = 60;
 const inflight = {};
 
-const keyOf = (r, locale) => `${locale || 'en'}|${String(r?.id || r?.title || '').slice(0, 100)}|${(r?.methodSteps || []).length}`;
+const keyOf = (r, locale) => `v2|${locale || 'en'}|${String(r?.id || r?.title || '').slice(0, 100)}|${(r?.methodSteps || []).length}`;
 
 const PREP_WORDS = /\b(chopped|diced|minced|sliced|grated|shredded|peeled|cubed|julienned|zested|juiced|crushed|beaten|softened|melted|room temperature|drained|rinsed|thawed|toasted|trimmed|halved|quartered|picad[oa]s?|cortad[oa]s?|rallad[oa]s?|derretid[oa]s?)\b/i;
 
@@ -26,6 +26,9 @@ export function localPrep(recipe, locale = 'en') {
   return lines.slice(0, 10);
 }
 
+// Safety net: drop lines the AI should not write (things the recipe does not need, hygiene filler).
+const SKIP_LINE = /\b(if needed|if necessary|if desired|if using|not needed|not required|none for this|wash your hands|clean (the|your)|si es necesario|si lo deseas|no se necesita|lávate las manos)\b|\(none\b|\(ninguno/i;
+
 async function readCache() {
   try { return JSON.parse((await AsyncStorage.getItem(CACHE_KEY)) || '{}') || {}; } catch (e) { return {}; }
 }
@@ -33,9 +36,14 @@ async function readCache() {
 async function askAi(recipe, locale) {
   const system =
     'You are Fern, a home-cooking helper. Write the "get ready" list a cook does BEFORE step 1 of this recipe (mise en place). ' +
-    'Reply with ONLY JSON: {"prep":["..."]}. 4 to 9 short lines, in the order to do them: preheat oven or grill (with temperature) if used, ' +
-    'the pans/tools to get out, everything to wash, chop, slice, mince, grate, measure or mix ahead (say the amount, e.g. "Mince 3 garlic cloves"), ' +
-    'anything to thaw, soften or bring to room temperature, and liquids to separate or set aside. Only what THIS recipe needs; never repeat a cooking step. ' +
+    'Reply with ONLY JSON: {"prep":["..."]}. 3 to 8 short lines, in the order to do them. ' +
+    'Include ONLY what this recipe really needs: preheating the oven or grill (with the temperature) ONLY if a step uses the oven or grill; ' +
+    'the pans and tools to get out; each ingredient to cut, grate, measure or mix ahead, with the amount. ' +
+    'Use the right word for each food: chop/dice/slice/mince only for things you cut (onion, garlic, herbs, meat); ' +
+    'eggs are cracked into a bowl and beaten or whisked (never minced or chopped); cheese is grated; liquids are measured. ' +
+    'Anything to thaw, soften or bring to room temperature if the recipe needs it. ' +
+    'NEVER write a line about something the recipe does not need, never write "if needed", "if desired" or "(none for this recipe)": just leave it out. ' +
+    'No generic lines like "wash your hands" or "clean the pans". Never repeat a cooking step. ' +
     `Write in ${String(locale || 'en').startsWith('es') ? 'Spanish' : 'English'}. No markdown.`;
   const content =
     `Recipe: ${recipe?.title || ''}\nIngredients:\n${(recipe?.ingredients || []).slice(0, 40).join('\n')}\n\n` +
@@ -57,6 +65,7 @@ async function askAi(recipe, locale) {
     const lines = (Array.isArray(parsed?.prep) ? parsed.prep : [])
       .map((x) => String(x || '').replace(/^[\s•\-\d.)]+/, '').trim())
       .filter(Boolean)
+      .filter((x) => !SKIP_LINE.test(x))
       .slice(0, 10);
     return lines.length >= 2 ? lines : null;
   } finally {
