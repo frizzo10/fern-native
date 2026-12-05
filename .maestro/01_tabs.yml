@@ -1,0 +1,23 @@
+# Every main screen opens without crashing.
+appId: com.clickpickandcook.app
+name: Tabs open
+---
+- runFlow: _login.yml
+- assertVisible:
+    id: "home-open-list"
+- tapOn:
+    id: "tab-find"
+- assertVisible: "Add a recipe from"
+- tapOn:
+    id: "tab-family"
+- scrollUntilVisible:
+    element:
+      id: "family-add-activity"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "tab-recipes"
+- assertVisible: "Cookbooks"
+- tapOn:
+    id: "tab-more"
+- assertVisible: "Coupon Wallet"

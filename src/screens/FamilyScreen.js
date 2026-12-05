@@ -737,6 +737,7 @@ export default function FamilyScreen({ user }) {
                                     <View key={`${selectedDateKey}-activity-${idx}`} style={styles.mealCard}>
                                         {ring(Boolean(flash && flash.kind === 'activity' && String(activity.label || '').toLowerCase() === flash.label.toLowerCase()))}
                                         <TouchableOpacity
+                                            testID={`activity-row-${String(activity.label || '').toLowerCase()}`}
                                             style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}
                                             activeOpacity={0.7}
                                             onPress={() => { setEditingActivity(activity); setIsAddActivityOpen(true); }}
@@ -752,6 +753,7 @@ export default function FamilyScreen({ user }) {
                                             </View>
                                         </TouchableOpacity>
                                         <TouchableOpacity
+                                            testID={`activity-remove-${String(activity.label || '').toLowerCase()}`}
                                             style={styles.mealActionBtn}
                                             activeOpacity={0.7}
                                             onPress={() => handleRemoveActivity(activity)}
@@ -764,6 +766,7 @@ export default function FamilyScreen({ user }) {
                         ) : null}
 
                         <TouchableOpacity
+                            testID="family-add-activity"
                             style={styles.addActivityBtn}
                             activeOpacity={0.85}
                             onPress={() => setIsAddActivityOpen(true)}

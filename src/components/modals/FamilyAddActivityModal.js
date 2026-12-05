@@ -291,6 +291,7 @@ export default function FamilyAddActivityModal({ visible, dayOptions, initialDat
                             {QUICK_PICK_ACTIVITIES.map((item) => (
                                 <TouchableOpacity
                                     key={item.key}
+                                    testID={`activity-quick-${item.key.replace('family_activity_', '')}`}
                                     style={[styles.quickChip, name === t(item.key) ? styles.quickChipActive : null]}
                                     activeOpacity={0.85}
                                     onPress={() => handleQuickPick(item)}
@@ -375,7 +376,7 @@ export default function FamilyAddActivityModal({ visible, dayOptions, initialDat
                             <TouchableOpacity style={styles.cancelBtn} activeOpacity={0.85} onPress={onClose}>
                                 <Text style={styles.cancelBtnText}>{t('cancel_btn')}</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity style={styles.addBtn} activeOpacity={0.85} onPress={handleAdd}>
+                            <TouchableOpacity testID="activity-add-btn" style={styles.addBtn} activeOpacity={0.85} onPress={handleAdd}>
                                 <Text style={styles.addBtnText}>{editing ? t('family_activity_save_btn') : (multi && spanDays ? t('activity_span_add_btn', { n: spanDays }) : t('family_activity_add_btn'))}</Text>
                             </TouchableOpacity>
                         </View>

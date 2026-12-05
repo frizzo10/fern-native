@@ -66,13 +66,13 @@ export default function LocationSetupModal({ visible, onDone }) {
 
         <View style={s.footer}>
           {complete ? (
-            <TouchableOpacity style={s.primary} onPress={() => onDone(status)}>
+            <TouchableOpacity testID="locsetup-continue" style={s.primary} onPress={() => onDone(status)}>
               <Text style={s.primaryText}>{t('loc_setup_done')}</Text>
             </TouchableOpacity>
           ) : needsSettings && status.foreground ? (
             // Location works already (only "Always" is missing): going on is the main choice, Settings the extra one.
             <>
-              <TouchableOpacity style={s.primary} onPress={() => onDone(status)}>
+              <TouchableOpacity testID="locsetup-continue" style={s.primary} onPress={() => onDone(status)}>
                 <Text style={s.primaryText}>{t('loc_setup_continue')}</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={() => Linking.openSettings()} style={s.later}>
@@ -90,7 +90,7 @@ export default function LocationSetupModal({ visible, onDone }) {
           )}
           {needsSettings && <Text style={s.settingsNote}>{t('loc_setup_settings_note')}</Text>}
           {!complete && !(needsSettings && status.foreground) && (
-            <TouchableOpacity onPress={() => onDone(status)} style={s.later}>
+            <TouchableOpacity testID="locsetup-later" onPress={() => onDone(status)} style={s.later}>
               <Text style={s.laterText}>{t('loc_setup_later')}</Text>
             </TouchableOpacity>
           )}

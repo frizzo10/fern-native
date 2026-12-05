@@ -277,7 +277,7 @@ export default function NewHome({
           </View>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.listRow} activeOpacity={0.85} onPress={onOpenList} accessibilityRole="button">
+        <TouchableOpacity testID="home-open-list" style={styles.listRow} activeOpacity={0.85} onPress={onOpenList} accessibilityRole="button">
           <Ionicons name="cart-outline" size={26} color={FOREST} />
           <View style={{ flex: 1 }}>
             <Text style={styles.listTitle}>{t('home_shopping_list')}</Text>
@@ -286,7 +286,7 @@ export default function NewHome({
           <Text style={styles.listOpen}>{t('home_open')}</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={[styles.listRow, { marginTop: 10 }]} activeOpacity={0.85} onPress={onOpenRecipes} accessibilityRole="button">
+        <TouchableOpacity testID="home-open-recipes" style={[styles.listRow, { marginTop: 10 }]} activeOpacity={0.85} onPress={onOpenRecipes} accessibilityRole="button">
           {featuredRecipe?.title ? (
             <View style={styles.pickPhoto}>
               {(() => {

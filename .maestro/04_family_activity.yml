@@ -1,0 +1,32 @@
+# Add an activity on Family Hub, see it, remove it.
+appId: com.clickpickandcook.app
+name: Family Hub activity add and remove
+---
+- runFlow: _login.yml
+- tapOn:
+    id: "tab-family"
+- scrollUntilVisible:
+    element:
+      id: "family-add-activity"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "family-add-activity"
+- tapOn:
+    id: "activity-quick-yoga"
+- scrollUntilVisible:
+    element:
+      id: "activity-add-btn"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "activity-add-btn"
+- scrollUntilVisible:
+    element:
+      id: "activity-row-yoga class"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "activity-remove-yoga class"
+- assertNotVisible:
+    id: "activity-row-yoga class"

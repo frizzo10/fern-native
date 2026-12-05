@@ -1,0 +1,35 @@
+# Ask Fern adds plain items to the list (the on-phone fast path, no AI call), then the
+# app shows the list with them on it.
+appId: com.clickpickandcook.app
+name: Ask Fern adds to the list
+---
+- runFlow: _login.yml
+- tapOn:
+    id: "leaf-button"
+- tapOn:
+    id: "chat-input"
+- inputText: "add maestro pears to my list"
+- tapOn:
+    id: "chat-send"
+- extendedWaitUntil:
+    visible: "Maestro pears"
+    timeout: 30000
+# Close the chat so the list is reachable.
+- tapOn:
+    id: "leaf-button"
+- scrollUntilVisible:
+    element:
+      id: "shop-check-maestro pears"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "shop-check-maestro pears"
+- scrollUntilVisible:
+    element:
+      id: "shop-remove-checked"
+    direction: UP
+    timeout: 15000
+- tapOn:
+    id: "shop-remove-checked"
+- assertNotVisible:
+    id: "shop-check-maestro pears"

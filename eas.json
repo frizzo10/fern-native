@@ -30,6 +30,16 @@
       "env": {
         "FERN_GLASSES": "1"
       }
+    },
+    "e2e-test": {
+      "withoutCredentials": true,
+      "environment": "production",
+      "ios": {
+        "simulator": true
+      },
+      "android": {
+        "buildType": "apk"
+      }
     }
   },
   "submit": {

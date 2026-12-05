@@ -712,6 +712,7 @@ export default function ChatSheetModal({
           </TouchableOpacity>
           )}
           <TextInput
+            testID="chat-input"
             style={styles.textInput}
             value={inputText}
             onChangeText={setInputText}
@@ -721,7 +722,7 @@ export default function ChatSheetModal({
             maxLength={500}
             returnKeyType="send"
           />
-          <TouchableOpacity style={styles.sendBtn} onPress={() => askFern(inputText)} disabled={thinking}>
+          <TouchableOpacity testID="chat-send" style={styles.sendBtn} onPress={() => askFern(inputText)} disabled={thinking}>
             <Text style={styles.sendBtnText}>➤</Text>
           </TouchableOpacity>
         </View>

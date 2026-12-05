@@ -1,0 +1,59 @@
+# Opens Fern fresh and signs in with the test account (never Frank's real account:
+# the tests add and remove list items and activities).
+# MAESTRO_TEST_EMAIL / MAESTRO_TEST_PASSWORD come from the EAS environment (production, secret).
+appId: com.clickpickandcook.app
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: deny
+- extendedWaitUntil:
+    visible:
+      id: "login-email|tab-home"
+    timeout: 60000
+- runFlow:
+    when:
+      visible:
+        id: "login-email"
+    commands:
+      - tapOn:
+          id: "login-tab-signin"
+          optional: true
+      - tapOn:
+          id: "login-email"
+      - inputText: ${MAESTRO_TEST_EMAIL}
+      - tapOn:
+          id: "login-password"
+      - inputText: ${MAESTRO_TEST_PASSWORD}
+      - hideKeyboard:
+          optional: true
+      - tapOn:
+          id: "login-submit"
+- extendedWaitUntil:
+    visible:
+      id: "tab-home"
+    timeout: 90000
+# iOS may offer to save the password.
+- tapOn:
+    text: "Not Now"
+    optional: true
+# First-run screens: location/notifications setup, then the Home tour.
+- extendedWaitUntil:
+    visible:
+      id: "locsetup-later|locsetup-continue"
+    timeout: 8000
+    optional: true
+- tapOn:
+    id: "locsetup-later"
+    optional: true
+- tapOn:
+    id: "locsetup-continue"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "tour-skip"
+    timeout: 8000
+    optional: true
+- tapOn:
+    id: "tour-skip"
+    optional: true

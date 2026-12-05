@@ -181,6 +181,7 @@ export default function LoginScreen({ onAuthSuccess, signInWithSupabase, signUpW
             {(mode === 'signin' || mode === 'signup') && (
               <View style={s.tabs}>
                 <TouchableOpacity
+                  testID="login-tab-signin"
                   style={[s.tab, mode === 'signin' && s.tabActive]}
                   onPress={() => setMode('signin')}
                 >
@@ -209,6 +210,7 @@ export default function LoginScreen({ onAuthSuccess, signInWithSupabase, signUpW
                 )}
                 <TextInput
                   style={s.input}
+                  testID="login-email"
                   placeholder={t('email_placeholder')}
                   placeholderTextColor={C.brown}
                   value={email}
@@ -219,6 +221,7 @@ export default function LoginScreen({ onAuthSuccess, signInWithSupabase, signUpW
                 />
                 <TextInput
                   style={s.input}
+                  testID="login-password"
                   placeholder={t('password_placeholder')}
                   placeholderTextColor={C.brown}
                   value={password}
@@ -233,6 +236,7 @@ export default function LoginScreen({ onAuthSuccess, signInWithSupabase, signUpW
                 )}
 
                 <TouchableOpacity
+                  testID="login-submit"
                   style={s.btn}
                   onPress={mode === 'signin' ? handleSignIn : handleSignUp}
                   disabled={loading}

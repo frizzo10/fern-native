@@ -154,7 +154,7 @@ export default function TourModal({ visible, tour, storageKey, onClose, onDone, 
         ) : null}
 
         <View style={styles.skipWrap}>
-          <TouchableOpacity style={styles.skipBtn} activeOpacity={0.8} onPress={finish}>
+          <TouchableOpacity testID="tour-skip" style={styles.skipBtn} activeOpacity={0.8} onPress={finish}>
             <Text style={styles.skipText}>{t('tour_skip')}</Text>
           </TouchableOpacity>
         </View>

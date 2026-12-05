@@ -691,6 +691,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
       {isChatOpen && <Animated.View pointerEvents="none" style={[styles.chatFabRing, { opacity: leafRing, transform: [{ scale: leafPulse }] }]} />}
       <Animated.View style={[styles.chatFabWrap, { transform: [{ scale: isChatOpen ? leafPulse : 1 }] }]}>
         <TouchableOpacity
+          testID="leaf-button"
           style={styles.chatFab}
           activeOpacity={0.85}
           onPress={() => {
@@ -754,6 +755,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
           name="Home"
           options={{
             tabBarLabel: t('nav_home'),
+            tabBarButtonTestID: 'tab-home',
             tabBarIcon: ({ focused }) => <TabIcon emoji="🏠" focused={focused} />
           }}
         >
@@ -763,6 +765,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
           name="Find"
           options={{
             tabBarLabel: t('nav_find'),
+            tabBarButtonTestID: 'tab-find',
             tabBarIcon: ({ focused }) => <TabIcon emoji="🔍" focused={focused} />
           }}
         >
@@ -772,6 +775,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
           name="Family"
           options={{
             tabBarLabel: t('nav_family'),
+            tabBarButtonTestID: 'tab-family',
             tabBarIcon: ({ focused }) => <TabIcon emoji="📆" focused={focused} />,
           }}
         >
@@ -782,6 +786,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
           name="Recipes"
           options={{
             tabBarLabel: t('nav_recipes'),
+            tabBarButtonTestID: 'tab-recipes',
             tabBarIcon: ({ focused }) => <TabIcon emoji="📖" focused={focused} />
           }}
         >
@@ -808,6 +813,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
           }}
           options={{
             tabBarLabel: t('nav_more'),
+            tabBarButtonTestID: 'tab-more',
             tabBarIcon: ({ focused }) => (
               <Ionicons
                 name="ellipsis-horizontal"

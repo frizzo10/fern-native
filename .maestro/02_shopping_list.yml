@@ -1,0 +1,30 @@
+# Add an item to the shopping list, tick it, remove it.
+appId: com.clickpickandcook.app
+name: Shopping list add, tick, remove
+---
+- runFlow: _login.yml
+- tapOn:
+    id: "home-open-list"
+- tapOn:
+    id: "shop-add-input"
+- inputText: "Maestro apples"
+- tapOn:
+    id: "shop-add-btn"
+- hideKeyboard:
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "shop-check-maestro apples"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "shop-check-maestro apples"
+- scrollUntilVisible:
+    element:
+      id: "shop-remove-checked"
+    direction: UP
+    timeout: 15000
+- tapOn:
+    id: "shop-remove-checked"
+- assertNotVisible:
+    id: "shop-check-maestro apples"

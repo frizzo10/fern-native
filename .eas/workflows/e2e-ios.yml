@@ -1,0 +1,24 @@
+# Robot tests: builds Fern for the iPhone simulator on Expo's servers, then Maestro taps
+# through the flows in .maestro/. Run by hand:  eas workflow:run .eas/workflows/e2e-ios.yml
+# Needs EAS environment variables (production) MAESTRO_TEST_EMAIL and MAESTRO_TEST_PASSWORD
+# for a test account that is not in a household.
+name: e2e-ios
+
+jobs:
+  build_ios_for_e2e:
+    type: build
+    params:
+      platform: ios
+      profile: e2e-test
+
+  maestro_test:
+    needs: [build_ios_for_e2e]
+    type: maestro
+    environment: production
+    params:
+      build_id: ${{ needs.build_ios_for_e2e.outputs.build_id }}
+      flow_path:
+        - .maestro/01_tabs.yml
+        - .maestro/02_shopping_list.yml
+        - .maestro/03_ask_fern_add.yml
+        - .maestro/04_family_activity.yml

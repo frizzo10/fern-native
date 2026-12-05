@@ -1516,6 +1516,7 @@ export default function ShoppingScreen({ user }) {
         {showBag ? <Text style={styles.stepHead}>{t('step_build_list')}</Text> : null}
         <View style={[styles.addRow, hl('addRow')]} onLayout={(e) => { sectionY.current.addRow = e.nativeEvent.layout.y; }}>
           <TextInput
+            testID="shop-add-input"
             value={draft}
             onChangeText={setDraft}
             placeholder={t('type_item_placeholder')}
@@ -1527,6 +1528,7 @@ export default function ShoppingScreen({ user }) {
             onSubmitEditing={() => addItem(draft)}
           />
           <TouchableOpacity
+            testID="shop-add-btn"
             style={styles.addBtn}
             activeOpacity={0.88}
             onPress={() => addItem(draft)}
@@ -1572,7 +1574,7 @@ export default function ShoppingScreen({ user }) {
             </TouchableOpacity>
             <View style={styles.clearRow}>
               {checkedCount > 0 ? (
-                <TouchableOpacity onPress={clearChecked} activeOpacity={0.8} style={styles.clearListBtn}>
+                <TouchableOpacity testID="shop-remove-checked" onPress={clearChecked} activeOpacity={0.8} style={styles.clearListBtn}>
                   <Text style={styles.clearListText}>{`✓ ${t('clear_checked_btn', { n: checkedCount })}`}</Text>
                 </TouchableOpacity>
               ) : null}
@@ -1592,6 +1594,7 @@ export default function ShoppingScreen({ user }) {
                 {section.items.map((item) => (
                   <View key={item.id} style={[styles.listRow, stat ? { backgroundColor: 'transparent', borderTopColor: 'transparent', borderBottomColor: `${stat.accent}66` } : null]}>
                     <TouchableOpacity
+                      testID={`shop-check-${String(item.text || '').toLowerCase()}`}
                       style={[styles.checkBtn, item.checked ? styles.checkBtnOn : null, stat ? { borderColor: stat.accent, backgroundColor: item.checked ? stat.accent : 'transparent' } : null]}
                       onPress={() => toggleItem(item.id)}
                       activeOpacity={0.88}
