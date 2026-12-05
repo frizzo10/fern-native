@@ -1,1 +1,1 @@
-export const CODE_VERSION = '12-05 g: get ready list only what the recipe needs';
+export const CODE_VERSION = '12-05 h: several-day activities, typing box above keyboard';

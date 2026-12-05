@@ -268,7 +268,7 @@ export default function FamilyScreen({ user }) {
     };
 
     const handleAddActivity = (activity) => {
-        persistActivities([...activitiesLocal, activity]);
+        persistActivities([...activitiesLocal, ...[].concat(activity || [])]);
         setIsAddActivityOpen(false);
     };
 
@@ -280,6 +280,15 @@ export default function FamilyScreen({ user }) {
     };
 
     const handleRemoveActivity = (activity) => {
+        // A day of a several-day activity: remove just this day or every day of it.
+        if (activity?.spanId) {
+            Alert.alert(activity.label || '', t('activity_span_remove_q'), [
+                { text: t('activity_span_remove_day'), onPress: () => persistActivities(activitiesLocal.filter((item) => item !== activity)) },
+                { text: t('activity_span_remove_all', { n: activity.spanDays || '' }), style: 'destructive', onPress: () => persistActivities(activitiesLocal.filter((item) => item?.spanId !== activity.spanId)) },
+                { text: t('cancel_btn'), style: 'cancel' },
+            ]);
+            return;
+        }
         persistActivities(activitiesLocal.filter((item) => item !== activity));
     };
 
@@ -730,7 +739,7 @@ export default function FamilyScreen({ user }) {
                                             </View>
                                             <View style={styles.mealInfo}>
                                                 <Text style={styles.mealTitle}>{activity.label}</Text>
-                                                <Text style={styles.mealAddText}>{activity.time ? `${activity.time}  ✎` : `${t('activity_add_time')}  ✎`}</Text>
+                                                <Text style={styles.mealAddText}>{activity.spanDays ? `${t('activity_span_day', { i: activity.spanDay, n: activity.spanDays })}  ✎` : (activity.time ? `${activity.time}  ✎` : `${t('activity_add_time')}  ✎`)}</Text>
                                             </View>
                                         </TouchableOpacity>
                                         <TouchableOpacity

@@ -368,7 +368,7 @@ export default function NewHome({
           {(todayEntry.activities || []).map((act, i) => (
             <TouchableOpacity key={`${act.label || ''}-${act.time || ''}-${i}`} style={[styles.activityChip, i > 0 ? { marginTop: 4 } : null]} activeOpacity={0.7} onPress={() => onEditActivity?.(act)} accessibilityRole="button" accessibilityLabel={t('activity_edit_a11y')}>
               <Text style={styles.activityChipText} numberOfLines={1}>
-                {`${act.emoji ? act.emoji + ' ' : ''}${act.label || ''}${act.time ? ' · ' + act.time : ''}  ✎`}
+                {`${act.emoji ? act.emoji + ' ' : ''}${act.label || ''}${act.spanDays ? ' · ' + t('activity_span_day', { i: act.spanDay, n: act.spanDays }) : (act.time ? ' · ' + act.time : '')}  ✎`}
               </Text>
             </TouchableOpacity>
           ))}
@@ -430,7 +430,7 @@ export default function NewHome({
         ))}
         {(selectedDay.activities || []).map((a, i) => (
           <TouchableOpacity key={`a-${i}`} style={styles.sheetRow} activeOpacity={0.7} onPress={() => onEditActivity?.(a)} accessibilityRole="button" accessibilityLabel={t('activity_edit_a11y')}>
-            <Text style={styles.sheetSlot}>{a.time || t('activity_add_time')}</Text>
+            <Text style={styles.sheetSlot}>{a.spanDays ? t('activity_span_day', { i: a.spanDay, n: a.spanDays }) : (a.time || t('activity_add_time'))}</Text>
             <Text style={styles.sheetItem} numberOfLines={2}>{`${a.emoji ? a.emoji + ' ' : ''}${a.label || ''}  ✎`}</Text>
           </TouchableOpacity>
         ))}

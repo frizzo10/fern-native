@@ -517,7 +517,7 @@ export default function HomeScreen({ user, route }) {
   };
 
   const handleHomeAddActivity = (activity) => {
-    persistFamilyActivities([...(Array.isArray(actsNow) ? actsNow : []), activity]);
+    persistFamilyActivities([...(Array.isArray(actsNow) ? actsNow : []), ...[].concat(activity || [])]);
     setHomeAddActivityDateKey(null);
   };
 
