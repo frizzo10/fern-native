@@ -588,6 +588,23 @@ export default function ShoppingScreen({ user }) {
     await persistShopping(r.nextShopping);
   };
 
+  // "I'm done shopping" with items still open: show the checkout card right under the list and tell the
+  // household what was bought and what wasn't (once per visit; all-checked already sends its own alert).
+  const doneSentRef = useRef(false);
+  const tapDoneShopping = () => {
+    setDoneShopping(true);
+    if (!doneSentRef.current && checkedCount > 0) {
+      doneSentRef.current = true;
+      notifyListDone({
+        token: user?.token, store: displayStoreName, count: items.length,
+        bought: [...new Set(items.filter((i) => i.checked).map((i) => i.text).filter(Boolean))],
+        missed: [...new Set(items.filter((i) => !i.checked).map((i) => i.text).filter(Boolean))],
+        final: true,
+      });
+    }
+    setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, (sectionY.current.checkout || 0) - 80), animated: true }), 350);
+  };
+
   const goTo = (key) => scrollRef.current?.scrollTo({ y: Math.max(0, (sectionY.current[key] || 0) - 8), animated: true });
 
   const [shopStore, setShopStore] = useState('');
@@ -1494,54 +1511,6 @@ export default function ShoppingScreen({ user }) {
           </TouchableOpacity>
         ) : null}
 
-        {showCheckout && !guideStep ? (
-          <View style={[styles.checkoutCard, shadow.card]}>
-            <View style={styles.checkoutHead}>
-              <Text style={styles.checkoutTitle}>{`🎟 ${t('sav_checkout_title')}`}</Text>
-              <TouchableOpacity onPress={() => setDoneShopping(false)} activeOpacity={0.8}>
-                <Text style={styles.checkoutHide}>{t('sav_hide')}</Text>
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.checkoutSub}>
-              {checkoutCoupons.length ? t('sav_checkout_sub', { n: checkoutCoupons.length }) : t('sav_checkout_none')}
-            </Text>
-            {checkoutCoupons.map((m) => {
-              const used = usedIds.has(`k:${m.coupon.id}`);
-              const c = m.coupon;
-              return (
-                <View key={c.id} style={styles.couponRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.couponTitle} numberOfLines={2}>{c.title || c.discountLabel}</Text>
-                    <Text style={styles.couponMeta}>
-                      {[c.discountLabel, c.store, t('sav_for_item', { item: m.itemText })].filter(Boolean).join(' · ')}
-                    </Text>
-                    {m.level === 'possible' ? <Text style={styles.couponPossible}>{t('sav_possible')}</Text> : null}
-                    {c.redemption === 'code' && c.realCode ? (
-                      <Text style={styles.couponCode}>{t('sav_use_code', { code: c.realCode })}</Text>
-                    ) : null}
-                    {c.redemption === 'link' && c.url ? (
-                      <TouchableOpacity onPress={() => Linking.openURL(c.url)} activeOpacity={0.8}>
-                        <Text style={styles.couponLink}>{t('sav_open_link')}</Text>
-                      </TouchableOpacity>
-                    ) : null}
-                    {c.redemption !== 'code' && c.redemption !== 'link' ? (
-                      <Text style={styles.couponMeta}>{t('sav_digital')}</Text>
-                    ) : null}
-                    {m.value.percent && !m.value.amount ? <Text style={styles.couponMeta}>{t('sav_pct_note')}</Text> : null}
-                  </View>
-                  <TouchableOpacity
-                    style={[styles.usedBtn, used ? styles.usedBtnOn : null]}
-                    onPress={() => toggleCouponUsed(m)}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={[styles.usedBtnText, used ? styles.usedBtnTextOn : null]}>{used ? t('sav_used') : t('sav_mark_used')}</Text>
-                  </TouchableOpacity>
-                </View>
-              );
-            })}
-          </View>
-        ) : null}
-
         {(!guideStep || guideStep === 'list') ? (
         <>
         {showBag ? <Text style={styles.stepHead}>{t('step_build_list')}</Text> : null}
@@ -1671,10 +1640,59 @@ export default function ShoppingScreen({ user }) {
           </View>
         )}
 
-        {/* "I'm done shopping" sits under the list (moved from the top, 2026-10-18). Hidden once
-            the checkout card above is showing, same condition as before. */}
-        {!(showCheckout && !guideStep) && items.length > 0 && checkedCount > 0 ? (
-          <TouchableOpacity style={styles.doneBtn} onPress={() => setDoneShopping(true)} activeOpacity={0.88}>
+        {/* Done shopping lives under the list (2026-12-05): the button stays put, and the checkout card
+            (coupons for what you bought) opens right here, never higher up the page. */}
+        {showCheckout && guideStep !== 'meals' ? (
+          <View style={[styles.checkoutCard, shadow.card]} onLayout={(e) => { sectionY.current.checkout = e.nativeEvent.layout.y; }}>
+              <View style={styles.checkoutHead}>
+                <Text style={styles.checkoutTitle}>{`🎟 ${t('sav_checkout_title')}`}</Text>
+                {checkedCount < items.length ? (
+                  <TouchableOpacity onPress={() => setDoneShopping(false)} activeOpacity={0.8}>
+                    <Text style={styles.checkoutHide}>{t('sav_hide')}</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+              {checkedCount === items.length ? <Text style={styles.checkoutAllDone}>{t('sav_all_checked')}</Text> : null}
+              <Text style={styles.checkoutSub}>
+                {checkoutCoupons.length ? t('sav_checkout_sub', { n: checkoutCoupons.length }) : t('sav_checkout_none')}
+              </Text>
+              {checkoutCoupons.map((m) => {
+                const used = usedIds.has(`k:${m.coupon.id}`);
+                const c = m.coupon;
+                return (
+                  <View key={c.id} style={styles.couponRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.couponTitle} numberOfLines={2}>{c.title || c.discountLabel}</Text>
+                      <Text style={styles.couponMeta}>
+                        {[c.discountLabel, c.store, t('sav_for_item', { item: m.itemText })].filter(Boolean).join(' · ')}
+                      </Text>
+                      {m.level === 'possible' ? <Text style={styles.couponPossible}>{t('sav_possible')}</Text> : null}
+                      {c.redemption === 'code' && c.realCode ? (
+                        <Text style={styles.couponCode}>{t('sav_use_code', { code: c.realCode })}</Text>
+                      ) : null}
+                      {c.redemption === 'link' && c.url ? (
+                        <TouchableOpacity onPress={() => Linking.openURL(c.url)} activeOpacity={0.8}>
+                          <Text style={styles.couponLink}>{t('sav_open_link')}</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                      {c.redemption !== 'code' && c.redemption !== 'link' ? (
+                        <Text style={styles.couponMeta}>{t('sav_digital')}</Text>
+                      ) : null}
+                      {m.value.percent && !m.value.amount ? <Text style={styles.couponMeta}>{t('sav_pct_note')}</Text> : null}
+                    </View>
+                    <TouchableOpacity
+                      style={[styles.usedBtn, used ? styles.usedBtnOn : null]}
+                      onPress={() => toggleCouponUsed(m)}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={[styles.usedBtnText, used ? styles.usedBtnTextOn : null]}>{used ? t('sav_used') : t('sav_mark_used')}</Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+            </View>
+        ) : items.length > 0 && checkedCount > 0 ? (
+          <TouchableOpacity style={styles.doneBtn} onPress={tapDoneShopping} activeOpacity={0.88}>
             <Text style={styles.doneBtnText}>{`🎟 ${t('sav_done_btn')}`}</Text>
           </TouchableOpacity>
         ) : null}
@@ -2204,6 +2222,7 @@ const styles = StyleSheet.create({
   },
   checkoutHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   checkoutTitle: { color: '#2F4535', fontSize: 17, fontFamily: 'Jost-Bold' },
+  checkoutAllDone: { fontSize: 16, fontWeight: '800', color: '#2F4535', marginBottom: 6 },
   checkoutHide: { color: '#5C7262', fontSize: 12, fontFamily: 'Jost-SemiBold' },
   checkoutSub: { color: '#5A4630', fontSize: 13, lineHeight: 18, fontFamily: 'Jost-Regular', marginTop: 6, marginBottom: 6 },
   couponRow: {
