@@ -272,7 +272,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
   useEffect(() => {
     if (talkingRef.current > 0) return;
     rampMusic(handsFree ? MUSIC_VOL_SOFT : MUSIC_VOL);
-  }, [handsFree]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [handsFree]);
 
   // ---- hands-free loop helpers ----
   const spokenDuration = (secs) => {
