@@ -1,1 +1,1 @@
-export const CODE_VERSION = '12-05 n: done shopping stays under the list';
+export const CODE_VERSION = '12-05 o: all of today\'s meals on Home';

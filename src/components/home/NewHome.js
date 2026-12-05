@@ -101,8 +101,39 @@ export default function NewHome({
 
   const todayEntry = weekDays[0] || {};
   const selectedDay = weekDays.find((d) => d.key === selectedKey) || todayEntry;
-  const tonightTitle = todayEntry.meals?.dinner || '';
-  const tonightEmoji = todayEntry.mealEmojis?.dinner || '';
+  // The first dinner planned today is the big Tonight card; any others are listed right under it.
+  const firstDinner = (todayEntry.mealList || []).find((m) => m.slot === 'dinner');
+  const tonightTitle = firstDinner?.title || todayEntry.meals?.dinner || '';
+  const tonightEmoji = firstDinner?.emoji || todayEntry.mealEmojis?.dinner || '';
+  // Every other meal planned today (a second dinner recipe, lunch, breakfast), shown right under the
+  // Tonight card so two-part dinners (e.g. make the pasta, then the ricotta pasta) are both on Home.
+  const todayOthers = (() => {
+    let skipped = false;
+    return ['breakfast', 'lunch', 'dinner'].flatMap((slot) => (todayEntry.mealList || []).filter((m) => m.slot === slot))
+      .filter((m) => {
+        if (!skipped && m.slot === 'dinner' && m.title === tonightTitle) { skipped = true; return false; }
+        return true;
+      });
+  })();
+  const renderMealRow = (dayKey, m, mi) => (
+    <TouchableOpacity
+      key={`${dayKey}-${m.slot}-${mi}`}
+      style={[styles.sheetRow, { alignItems: 'center' }, mealOpening ? { opacity: 0.6 } : null]}
+      activeOpacity={0.8}
+      onPress={() => onOpenMeal?.({ title: m.title, slot: m.slot.charAt(0).toUpperCase() + m.slot.slice(1), emoji: m.emoji })}
+    >
+      <View style={{ width: 44, height: 44 }}>
+        <MealPlannerImage title={m.title} variant="thumb" fallback={<Text style={styles.photoEmoji}>{m.emoji || '🍽️'}</Text>} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.sheetSlot}>{t('meal_planner_slot_' + m.slot)}</Text>
+        <Text style={styles.sheetItem} numberOfLines={2}>{m.title}</Text>
+      </View>
+      <TouchableOpacity onPress={() => onMealMenu?.(dayKey, m)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }} accessibilityRole="button" accessibilityLabel={t('family_meal_change_btn')}>
+        <Text style={{ fontSize: 26, color: FOREST, fontWeight: '700' }}>⋯</Text>
+      </TouchableOpacity>
+    </TouchableOpacity>
+  );
   const openDinners = weekDays.filter((d) => !d.meals?.dinner).length;
 
   // Photo for tonight's dinner, looked up by title like every other recipe photo
@@ -380,6 +411,12 @@ export default function NewHome({
         ) : null}
       </TouchableOpacity>
 
+      {todayOthers.length ? (
+        <View style={[styles.dayPanel, { marginTop: 8 }]}>
+          {todayOthers.map((m, mi) => renderMealRow(todayEntry.key, m, mi))}
+        </View>
+      ) : null}
+
       <View ref={tourTargetRef('week')} collapsable={false} style={styles.weekRow}>
         {weekDays.map((d) => (
           <TouchableOpacity
@@ -409,25 +446,7 @@ export default function NewHome({
         {!(selectedDay.mealList || []).length && !(selectedDay.activities || []).length ? (
           <Text style={styles.sheetEmpty}>{t('home_day_nothing')}</Text>
         ) : null}
-        {['breakfast', 'lunch', 'dinner'].flatMap((slot) => (selectedDay.mealList || []).filter((m) => m.slot === slot)).map((m, mi) => (
-          <TouchableOpacity
-            key={`${m.slot}-${mi}`}
-            style={[styles.sheetRow, { alignItems: 'center' }, mealOpening ? { opacity: 0.6 } : null]}
-            activeOpacity={0.8}
-            onPress={() => onOpenMeal?.({ title: m.title, slot: m.slot.charAt(0).toUpperCase() + m.slot.slice(1), emoji: m.emoji })}
-          >
-            <View style={{ width: 44, height: 44 }}>
-              <MealPlannerImage title={m.title} variant="thumb" fallback={<Text style={styles.photoEmoji}>{m.emoji || '🍽️'}</Text>} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.sheetSlot}>{t('meal_planner_slot_' + m.slot)}</Text>
-              <Text style={styles.sheetItem} numberOfLines={2}>{m.title}</Text>
-            </View>
-            <TouchableOpacity onPress={() => onMealMenu?.(selectedDay.key, m)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }} accessibilityRole="button" accessibilityLabel={t('family_meal_change_btn')}>
-              <Text style={{ fontSize: 26, color: FOREST, fontWeight: '700' }}>⋯</Text>
-            </TouchableOpacity>
-          </TouchableOpacity>
-        ))}
+        {['breakfast', 'lunch', 'dinner'].flatMap((slot) => (selectedDay.mealList || []).filter((m) => m.slot === slot)).map((m, mi) => renderMealRow(selectedDay.key, m, mi))}
         {(selectedDay.activities || []).map((a, i) => (
           <TouchableOpacity key={`a-${i}`} style={styles.sheetRow} activeOpacity={0.7} onPress={() => onEditActivity?.(a)} accessibilityRole="button" accessibilityLabel={t('activity_edit_a11y')}>
             <Text style={styles.sheetSlot}>{a.spanDays ? t('activity_span_day', { i: a.spanDay, n: a.spanDays }) : (a.time || t('activity_add_time'))}</Text>
