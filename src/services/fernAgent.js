@@ -343,10 +343,59 @@ function sameDish(title, want) {
   return ww.length > 0 && ww.every((x) => tw.has(x));
 }
 
+// Dates the person typed ("December 8", "Dec 9", "the 8th", "12/9", "8 de diciembre", "Tuesday"), in the order
+// they wrote them, mapped onto the rolling 7-day week. Used so a move follows what they said even when the model
+// sends the wrong day_offset (field case 12-05: "from December 8 to December 9" -> "It is already there").
+const MONTH_RX = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const WEEKDAY_RX = [['sun', 'dom'], ['mon', 'lun'], ['tue', 'mar'], ['wed', 'mi'], ['thu', 'jue'], ['fri', 'vie'], ['sat', 'sáb', 'sab']];
+function monthIndex(word) {
+  const w = lc(word).slice(0, 3);
+  let i = MONTH_RX.indexOf(w);
+  if (i < 0) i = MONTH_ES.indexOf(w);
+  return i;
+}
+function datesInText(text) {
+  const t = lc(text);
+  if (!t) return [];
+  const keys = buildRollingWeekDateKeys();
+  const days = keys.map((k) => parseDateKey(k));
+  const found = [];
+  const add = (pos, day, month) => {
+    const i = days.findIndex((d) => d.getDate() === day && (month == null || d.getMonth() === month));
+    if (i >= 0) found.push({ pos, key: keys[i] });
+  };
+  const mon = '(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|ene|abr|ago|dic)\\.?';
+  let m;
+  const r1 = new RegExp(`\\b${mon}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, 'g');
+  while ((m = r1.exec(t))) add(m.index, Number(m[2]), monthIndex(m[1]));
+  const r2 = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+|de\\s+)?${mon}\\b`, 'g');
+  while ((m = r2.exec(t))) add(m.index, Number(m[1]), monthIndex(m[2]));
+  const r3 = /\b(\d{1,2})\/(\d{1,2})\b/g;
+  while ((m = r3.exec(t))) add(m.index, Number(m[2]), Number(m[1]) - 1);
+  const r4 = /\bthe\s+(\d{1,2})(?:st|nd|rd|th)\b/g;
+  while ((m = r4.exec(t))) add(m.index, Number(m[1]), null);
+  if (!found.length) {
+    const r5 = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday|domingo|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)\b/g;
+    while ((m = r5.exec(t))) {
+      const wd = WEEKDAY_RX.findIndex((alts) => alts.some((a) => m[1].startsWith(a)));
+      const i = days.findIndex((d) => d.getDay() === wd);
+      if (i >= 0) found.push({ pos: m.index, key: keys[i] });
+    }
+  }
+  found.sort((a, b) => a.pos - b.pos);
+  const out = [];
+  found.forEach((f) => { if (!out.includes(f.key)) out.push(f.key); });
+  return out;
+}
+
 async function moveMeal(a, env) {
   const SL = ['Breakfast', 'Lunch', 'Dinner'];
-  const fk = dateKeyFor(a.from_day_offset);
-  const tk = dateKeyFor(a.day_offset);
+  let fk = dateKeyFor(a.from_day_offset);
+  let tk = dateKeyFor(a.day_offset);
+  // Two dates in what they typed win over the model's day_offsets (first = from, second = to).
+  const said = datesInText(env?.userText);
+  if (said.length >= 2) { fk = said[0]; tk = said[1]; }
   const fslot = SL.find((x) => lc(x) === lc(a.from_slot)) || 'Dinner';
   const tslot = SL.find((x) => lc(x) === lc(a.slot || a.from_slot)) || fslot;
   const plan = await readJson('rv4_meal_plan', {});
