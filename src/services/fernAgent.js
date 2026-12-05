@@ -140,7 +140,7 @@ export function buildAgentPrompt(ctx, { extra = '', voice = false, topic = '' } 
     ];
     const dk = parseDateKey(k);
     const full = `${MONTH_NAMES[dk.getMonth()]} ${dk.getDate()}`;
-    return `${i} = ${name}, ${full} (${formatDayLabel(k)})${parts.length ? ` — ${parts.join('; ')}` : ' — nothing planned'}`;
+    return `day_offset ${i}: ${name}, ${full} (${formatDayLabel(k)})${parts.length ? ` — ${parts.join('; ')}` : ' — nothing planned'}`;
   });
   const unchecked = ctx.list.filter((i) => !i.checked).map((i) => clip(i.text, 40)).slice(0, 80);
   const have = ctx.saved.map((r) => clip(r.title, 40)).slice(0, 40);
@@ -158,7 +158,7 @@ export function buildAgentPrompt(ctx, { extra = '', voice = false, topic = '' } 
     unchecked.length ? `ON THE SHOPPING LIST NOW: ${unchecked.join(', ')}.` : 'The shopping list is empty.',
     have.length ? `SAVED RECIPES: ${have.join('; ')}.` : 'No saved recipes yet.',
     books.length ? `COOKBOOKS: ${books.join('; ')}.` : 'No cookbooks yet.',
-    `CALENDAR, today and the next ${AGENT_DAYS - 1} days (day_offset = number):\n${calendar.join('\n')}\nDAY NAMES: a weekday name on its own ("Monday", "Friday night") means the FIRST matching line above (the nearest one); "next week Monday" or "Monday after next" means the later one; never ask them which day they mean or list two days. If a date and weekday both appear, trust the date line. You can plan, move and add on ANY line above, not only the first week. Only ask if the day truly is not in the calendar (then say you can plan up to ${AGENT_DAYS - 1} days ahead and they can add later dates from the calendar button on Family Hub).\nDATES: every calendar line above shows its month and date. A date in any form (\"December 8\", \"Dec 8\", \"8 December\", \"12/8\", \"the 8th\", \"the eighth\") means the line with that date; use its day_offset in EVERY action (move_meal, plan_meal, remove_meal, add_activity, cards). Never say you are not sure which day a date means when that date is in the calendar. \"From A through B\", \"from A to B\", \"from A over to B\" in a move request means move FROM day A TO day B (not a range); if only one meal (\"for breakfast\") is named, use it for both from_slot and slot.\nCHANGING A PLANNED MEAL: when they ask to change, swap, replace or "change out" a day's meal, FIRST say what is planned there now, read from the calendar above ("Thursday dinner is Smoked Pork Belly Burnt Ends."), then offer the replacement options as cards (the cards carry that day_offset and slot, so Plan for that day adds it; when they want it to REPLACE the current one, use plan_meal with replace:true after they say yes). If nothing is planned in that slot, say so. Never ask "what would you like to replace it with" without naming the current meal.`,
+    `CALENDAR, today and the next ${AGENT_DAYS - 1} days (each line starts with its day_offset):\n${calendar.join('\n')}\nDAY OF THE MONTH IS NOT A day_offset: "the 7th", "the seventh" or "December 7" means the line whose DATE is December 7 (its day_offset is a different number). Never read a date as a day_offset.\nDAY NAMES: a weekday name on its own ("Monday", "Friday night") means the FIRST matching line above (the nearest one); "next week Monday" or "Monday after next" means the later one; never ask them which day they mean or list two days. If a date and weekday both appear, trust the date line. You can plan, move and add on ANY line above, not only the first week. Only ask if the day truly is not in the calendar (then say you can plan up to ${AGENT_DAYS - 1} days ahead and they can add later dates from the calendar button on Family Hub).\nDATES: every calendar line above shows its month and date. A date in any form (\"December 8\", \"Dec 8\", \"8 December\", \"12/8\", \"the 8th\", \"the eighth\") means the line with that date; use its day_offset in EVERY action (move_meal, plan_meal, remove_meal, add_activity, cards). Never say you are not sure which day a date means when that date is in the calendar. \"From A through B\", \"from A to B\", \"from A over to B\" in a move request means move FROM day A TO day B (not a range); if only one meal (\"for breakfast\") is named, use it for both from_slot and slot.\nCHANGING A PLANNED MEAL: when they ask to change, swap, replace or "change out" a day's meal, FIRST say what is planned there now, read from the calendar above ("Thursday dinner is Smoked Pork Belly Burnt Ends."), then offer the replacement options as cards (the cards carry that day_offset and slot, so Plan for that day adds it; when they want it to REPLACE the current one, use plan_meal with replace:true after they say yes). If nothing is planned in that slot, say so. Never ask "what would you like to replace it with" without naming the current meal.`,
     walletTitles.length ? `COUPON WALLET: ${walletTitles.join('; ')}.` : 'The coupon wallet is empty.',
     wantsCoupons && ctx.catalog.length ? `COUPON CATALOG (a sample of ${Math.min(ctx.catalog.length, 25)} of ${ctx.catalog.length}):\n${ctx.catalog.slice(0, 25).map(couponLine).join('\n')}` : '',
     !wantsCoupons ? '' : 'HOW COUPONS WORK: a [digital] coupon has no barcode; the shopper must first load it to their loyalty account in that store\'s app or website, then it comes off at checkout when they give their phone number or card. Adding it to the Fern wallet does NOT load it to the store. [code] coupons are entered at checkout online; [link] coupons are opened from a link. Walmart does not accept digital coupons.',
@@ -359,6 +359,7 @@ function monthIndex(word) {
   if (i < 0) i = MONTH_ES.indexOf(w);
   return i;
 }
+const ORD_WORDS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth'];
 function datesInText(text) {
   const t = lc(text);
   if (!t) return [];
@@ -377,8 +378,15 @@ function datesInText(text) {
   while ((m = r2.exec(t))) add(m.index, Number(m[1]), monthIndex(m[2]));
   const r3 = /\b(\d{1,2})\/(\d{1,2})\b/g;
   while ((m = r3.exec(t))) add(m.index, Number(m[2]), Number(m[1]) - 1);
-  const r4 = /\bthe\s+(\d{1,2})(?:st|nd|rd|th)\b/g;
-  while ((m = r4.exec(t))) add(m.index, Number(m[1]), null);
+  const r4 = /\b(\d{1,2})(?:st|nd|rd|th)\b/g;
+  while ((m = r4.exec(t))) { if (!found.some((f) => f.pos <= m.index && m.index - f.pos < 16)) add(m.index, Number(m[1]), null); }
+  // Spoken ordinals ("the seventh", "the twenty-first", "el siete"): voice and typing both use them (field case 12-05).
+  const r6 = new RegExp(`\\b(?:(twenty|thirty)[-\\s]?)?(${ORD_WORDS.join('|')})\\b`, 'g');
+  while ((m = r6.exec(t))) {
+    const base = ORD_WORDS.indexOf(m[2]) + 1;
+    const n = (m[1] === 'twenty' ? 20 : m[1] === 'thirty' ? 30 : 0) + base;
+    if (n >= 1 && n <= 31) add(m.index, n, null);
+  }
   if (!found.length) {
     const r5 = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday|domingo|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)\b/g;
     while ((m = r5.exec(t))) {
@@ -404,10 +412,21 @@ const NOT_DISH = new Set(['move', 'moving', 'breakfast', 'lunch', 'dinner', 'to'
 export async function guessMoveFromText(text) {
   const t = String(text || '');
   if (!MOVE_WORDS_RX.test(t) || /\b(swap|switch|trade|intercambia|cambia)\b/i.test(t)) return null;
-  const said = new Set(dishWords(t).filter((w) => !NOT_DISH.has(w) && !/^\d/.test(w)));
-  if (!said.size) return null;
+  const said = new Set(dishWords(t).filter((w) => !NOT_DISH.has(w) && !/^\d/.test(w) && !ORD_WORDS.includes(w) && w !== 'twenty' && w !== 'thirty'));
   const plan = await readJson('rv4_meal_plan', {});
   const keys = buildDateKeys(AGENT_DAYS);
+  const slotWord = (t.match(/\b(breakfast|lunch|dinner)\b/i) || [])[1];
+  const cap = (x) => x[0].toUpperCase() + x.slice(1).toLowerCase();
+  // No dish named ("move breakfast on the seventh to breakfast on the ninth"): the meal(s) in that slot on the first date.
+  if (!said.size) {
+    const ds = datesInText(t);
+    if (ds.length < 2 || !slotWord) return null;
+    const fromSlot = cap(slotWord);
+    const at = (Array.isArray(plan[ds[0]]) ? plan[ds[0]] : []).filter((m) => lc(m.slot || 'Dinner') === lc(fromSlot));
+    if (!at.length) return null;
+    const toSlot = (t.match(/\bto\s+(?:the\s+)?(breakfast|lunch|dinner)\b/i) || [])[1];
+    return { type: 'move_meal', ...(at.length === 1 ? { title: at[0].title } : {}), from_day_offset: keys.indexOf(ds[0]), from_slot: fromSlot, day_offset: keys.indexOf(ds[1]), slot: toSlot ? cap(toSlot) : fromSlot };
+  }
   const scored = [];
   keys.forEach((k, i) => (Array.isArray(plan[k]) ? plan[k] : []).forEach((m) => {
     const n = dishWords(m.title).filter((w) => said.has(w)).length;
