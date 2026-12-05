@@ -265,9 +265,9 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
   };
 
   // Say one line (music ducks); waits until she is done. Caption shown even with voice off.
-  const speakLine = async (text) => {
+  const speakLine = async (text, { caption = true } = {}) => {
     if (!text) return;
-    setHfNote(text);
+    if (caption) setHfNote(text);
     if (!voiceOnRef.current) return;
     talkingRef.current += 1;
     setHfState('talk');
@@ -492,8 +492,8 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
     if (!next) { pendingHelloRef.current = false; await stopListening(); setHfState('idle'); return; }
     await stopListening();
     // Turned on while she is reading the step: don't talk over her; the hello and the mic wait until she finishes.
-    if (stepTalkingRef.current) { pendingHelloRef.current = true; setHfNote(t('cook_hf_hello')); return; }
-    await speakLine(t('cook_hf_hello'));
+    if (stepTalkingRef.current) { pendingHelloRef.current = true; return; }
+    await speakLine(t('cook_hf_hello'), { caption: false });
     startListeningRef.current();
   };
 
@@ -550,7 +550,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
       if (cancelled || !handsRef.current) return;
       if (pendingHelloRef.current) {
         pendingHelloRef.current = false;
-        speakLine(tRef.current('cook_hf_hello')).then(() => { if (!cancelled && handsRef.current) startListeningRef.current(); });
+        speakLine(tRef.current('cook_hf_hello'), { caption: false }).then(() => { if (!cancelled && handsRef.current) startListeningRef.current(); });
         return;
       }
       startListeningRef.current();
