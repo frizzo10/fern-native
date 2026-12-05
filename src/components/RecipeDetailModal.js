@@ -1174,6 +1174,7 @@ export default function RecipeDetailModal({
           user={user}
           onSubstitute={(idx, sub) => handleSubstitute(sub, idx, { save: false })}
           onClose={() => setIsCookModeVisible(false)}
+          onFinish={() => { setIsCookModeVisible(false); setTimeout(() => setIsPlatingCoachVisible(true), 450); }}
         />
 
         <SaveToCookbookModal

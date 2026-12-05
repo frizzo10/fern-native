@@ -106,7 +106,7 @@ export default function CookModeModal(props) {
   return <CookModeInner {...props} recipe={withPrep} />;
 }
 
-function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
+function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish }) {
   const { t, locale } = useLanguage();
   const off = recipe?.hasPrep ? 1 : 0; // the Get ready step is not counted as a numbered step
   const insets = useSafeAreaInsets();
@@ -919,7 +919,8 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
                 if (isLastStep) {
                   saveProgress(null);
                   logGame('cook');
-                  handleClose();
+                  // Finishing goes straight on to the plating coach when the screen offers it.
+                  if (onFinish) { setIsHelpVisible(false); onFinish(); } else handleClose();
                 } else {
                   setStepIndex((prev) => Math.min(total - 1, prev + 1));
                 }
