@@ -1,1 +1,1 @@
-export const CODE_VERSION = '12-04 e: Fern score, streak, challenges, recap';
+export const CODE_VERSION = '12-04 f: Cook Mode voice commands start off';

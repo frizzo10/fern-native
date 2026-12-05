@@ -115,7 +115,7 @@ All keys are `AsyncStorage` unless marked SecureStore. "Synced" means the key is
 | `fern_shop_music` | `'jazz'` \| `'acoustic'` \| `'lofi'` \| `'off'` — music Shop with Fern plays after a long quiet stretch (missing = jazz) | `ShoppingModeModal.js` | same | Device-only |
 | `fern_cook_music` | `'jazz'` \| `'acoustic'` \| `'lofi'` \| `'off'` — background loop in phone Cook Mode | `CookModeModal.js` | same | Device-only |
 | `fern_cook_progress` | `{ [recipe id or title]: { step, at } }` — where Cook Mode was left; reopened within 3 days it starts there (cleared on Finish) | `CookModeModal.js` | same | Device-only |
-| `fern_cook_handsfree` | `'on'` \| `'off'` — Cook Mode listens for next / back / timers / questions (missing = off) | `CookModeModal.js` | same | Device-only |
+| `fern_cook_handsfree` | `'on'` \| `'off'` — last voice-commands choice in Cook Mode; written but no longer read (voice commands start off on every open since 2026-12-04) | `CookModeModal.js` | — | Device-only |
 | `fern_cook_voice` | `'on'` \| `'off'` — Fern reads Cook Mode steps aloud (missing = on) | `CookModeModal.js` | same | Device-only |
 | `fern_voice_enabled` | `'on'`/`'off'` string (legacy `'0'/'false'/'off'/'disabled'` also treated as off) | `AccountScreen.js` | `AccountScreen.js`; `useFernVoice.js`; `useContinuousMic.js` | Device-only |
 | `fern_user_locale` | `'en'` or `'es'` | `LanguageContext.js` | `LanguageContext.js` | Device-only |

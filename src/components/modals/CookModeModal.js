@@ -474,11 +474,11 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
   const stopListeningRef = useRef(stopListening);
   stopListeningRef.current = stopListening;
 
+  // Voice commands always start OFF when Cook Mode opens (they used to come back on by themselves, which
+  // silently paused the music and kept switching the mic on and off under Fern's voice).
   useEffect(() => {
-    let alive = true;
-    AsyncStorage.getItem(HANDS_KEY).then((v) => { if (alive && v === 'on') setHandsFree(true); }).catch(() => {});
-    return () => { alive = false; };
-  }, []);
+    if (!visible) { setHandsFree(false); handsRef.current = false; }
+  }, [visible]);
 
   const toggleHandsFree = async () => {
     const next = !handsFree;
