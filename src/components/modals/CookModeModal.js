@@ -793,17 +793,9 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
             >
               <Text style={styles.hfChipText}>🎙 {handsFree ? t('cook_hf_chip_on') : t('cook_hf_chip_off')}</Text>
             </TouchableOpacity>
-            <Text style={styles.hfStatus} numberOfLines={2}>
-              {hfErr
-                ? t('cook_hf_mic_problem', { msg: hfErr })
-                : !handsFree
-                  ? ''
-                  : hfState === 'think'
-                    ? t('cook_hf_think')
-                    : hfState === 'talk'
-                      ? t('cook_hf_talk')
-                      : t('cook_hf_listen')}
-            </Text>
+            {hfErr ? (
+              <Text style={styles.hfStatus} numberOfLines={2}>{t('cook_hf_mic_problem', { msg: hfErr })}</Text>
+            ) : null}
           </View>
           {handsFree && (hfHeard || hfNote) ? (
             <Text style={styles.hfCaption} numberOfLines={4}>
