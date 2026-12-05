@@ -803,6 +803,13 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
             </Text>
           ) : null}
 
+          <ScrollView
+            style={styles.bodyScroll}
+            contentContainerStyle={styles.bodyScrollContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator
+            indicatorStyle="white"
+          >
           <TouchableOpacity
             style={styles.ingredientsBar}
             activeOpacity={0.85}
@@ -892,6 +899,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
               ))}
             </View>
           ) : null}
+          </ScrollView>
 
           <View style={[styles.controlsRow, { paddingBottom: insets.bottom + 14 }]}>
             <TouchableOpacity
@@ -1097,6 +1105,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#000000',
   },
   darkPanel: {
+    maxHeight: '100%',
     backgroundColor: 'rgba(10,16,10,0.86)',
     paddingHorizontal: 18,
     paddingBottom: 16,
@@ -1193,8 +1202,10 @@ const styles = StyleSheet.create({
     fontSize: 20,
     lineHeight: 28,
   },
+  bodyScroll: { flexGrow: 0, flexShrink: 1 },
+  bodyScrollContent: { paddingBottom: 6 },
   controlsRow: {
-    marginTop: 22,
+    marginTop: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

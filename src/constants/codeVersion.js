@@ -1,1 +1,1 @@
-export const CODE_VERSION = '12-05 b: no tiny listening text';
+export const CODE_VERSION = '12-05 c: cook mode scrolls';
