@@ -12,7 +12,7 @@ const inflight = {};
 export const CHEF_VOICE = 'am_echo';
 export const chefVoiceFor = (locale) => (String(locale || 'en').startsWith('es') ? null : CHEF_VOICE);
 
-const keyOf = (r, locale) => `${locale || 'en'}|${String(r?.id || r?.title || '').slice(0, 100)}|${(r?.methodSteps || []).length}`;
+const keyOf = (r, locale) => `v2|${locale || 'en'}|${String(r?.id || r?.title || '').slice(0, 100)}|${(r?.methodSteps || []).length}`;
 
 async function readCache() {
   try { return JSON.parse((await AsyncStorage.getItem(CACHE_KEY)) || '{}') || {}; } catch (e) { return {}; }
@@ -28,7 +28,10 @@ async function askAi(steps, recipe, locale) {
     'key_step = the number of the ONE step where technique matters most (searing, not overcrowding, resting meat, emulsifying a sauce...). ' +
     'trick = one or two short spoken sentences with the real technique for that step (temperatures, times, what to look for). ' +
     'plate = one or two short sentences on how to plate THIS dish like a restaurant. ' +
-    'finish = one short sentence with a finishing touch (acid, herb, salt, butter, texture), or "" if nothing would help. ' +
+    'finish = one short sentence with ONE finishing touch that is specific to THIS dish, or "". ' +
+    'Pick it from what this dish really needs: a herb or cheese already in the recipe, flaky salt, a knob of butter, toasted nuts or crumbs for crunch, a drizzle of good olive oil, a spoon of the sauce, letting it rest. ' +
+    'Do NOT suggest lime or lemon juice or zest unless lime or lemon is already in the ingredients or is truly classic for this dish (tacos, fish, pho...). Never a generic squeeze of citrus. ' +
+    'Never use an ingredient that clashes with the dish (no citrus on desserts, creamy pasta, chocolate or breakfast). If nothing specific would help, return "" (empty is better than a generic tip). ' +
     'Talk like a friendly chef out loud: no lists, no emoji, no markdown, do not start with "Here\'s the trick" (that is added). ' +
     `Write in ${es ? 'Spanish' : 'English'}.`;
   const content =
