@@ -145,6 +145,8 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
   }, [visible, timers.length, hasRunning]);
 
   // ---- hands-free voice ----
+  const stepTalkingRef = useRef(false); // Fern is reading the step right now
+  const pendingHelloRef = useRef(false); // say the voice-commands hello after she finishes the step
   const [handsFree, setHandsFree] = useState(false);
   const [hfState, setHfState] = useState('idle'); // idle | listen | think | talk
   const [hfHeard, setHfHeard] = useState('');
@@ -486,9 +488,11 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
     setHfErr('');
     AsyncStorage.setItem(HANDS_KEY, next ? 'on' : 'off').catch(() => {});
     handsRef.current = next && visible;
-    if (!next) { await stopListening(); setHfState('idle'); return; }
+    if (!next) { pendingHelloRef.current = false; await stopListening(); setHfState('idle'); return; }
     await stopListening();
-    await speakLine(t('cook_hf_hello')); // ends the step being read (talkingRef keeps its end from opening the mic)
+    // Turned on while she is reading the step: don't talk over her; the hello and the mic wait until she finishes.
+    if (stepTalkingRef.current) { pendingHelloRef.current = true; setHfNote(t('cook_hf_hello')); return; }
+    await speakLine(t('cook_hf_hello'));
     startListeningRef.current();
   };
 
@@ -540,7 +544,16 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
     const stepList = Array.isArray(recipe?.methodSteps) ? recipe.methodSteps : [];
     if (!visible || !voiceLoaded || !stepList.length || paused || !progressLoaded || recipe?.prepLoading) return undefined;
     let cancelled = false;
-    const after = () => { if (!cancelled && handsRef.current) startListeningRef.current(); };
+    const after = () => {
+      stepTalkingRef.current = false;
+      if (cancelled || !handsRef.current) return;
+      if (pendingHelloRef.current) {
+        pendingHelloRef.current = false;
+        speakLine(tRef.current('cook_hf_hello')).then(() => { if (!cancelled && handsRef.current) startListeningRef.current(); });
+        return;
+      }
+      startListeningRef.current();
+    };
     if (!voiceOn) {
       after();
       return () => { cancelled = true; stopListeningRef.current(); };
@@ -569,11 +582,13 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
       if (!uri) { after(); return; }
       rampMusic(MUSIC_VOL_DUCKED);
       setHfState((s) => (handsRef.current ? 'talk' : s));
-      const started = voiceRef.current.playPrepared(uri, () => { if (!cancelled) { rampMusic(MUSIC_VOL); after(); } });
+      stepTalkingRef.current = true;
+      const started = voiceRef.current.playPrepared(uri, () => { if (!cancelled) { rampMusic(MUSIC_VOL); after(); } else stepTalkingRef.current = false; });
       if (!started) { rampMusic(MUSIC_VOL); after(); }
     })();
     return () => {
       cancelled = true;
+      stepTalkingRef.current = false;
       try { voiceRef.current.stopSpeaking(); } catch (e) {}
       rampMusic(MUSIC_VOL);
       stopListeningRef.current();
