@@ -124,7 +124,8 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
   const pausedRef = useRef(false);
   pausedRef.current = paused;
   const [progressLoaded, setProgressLoaded] = useState(false);
-  const [resumedAt, setResumedAt] = useState(0); // step we picked up at (0 = fresh start)
+  const [resumedAt, setResumedAt] = useState(0); // step number last time (0 = none)
+  const [resumeIdx, setResumeIdx] = useState(0); // its index in the step list
   // ---- swap an ingredient while cooking ----
   const [subFor, setSubFor] = useState(null); // { idx, line }
   const [subRows, setSubRows] = useState([]);
@@ -618,6 +619,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
     setStepIndex(0);
     setPaused(false);
     setResumedAt(0);
+    setResumeIdx(0);
     setSubFor(null);
     setSubRows([]);
     setSubDone('');
@@ -629,8 +631,9 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
         if (!alive) return;
         const all = raw ? JSON.parse(raw) : {};
         const p = all && key ? all[key] : null;
+        // Always open on Get ready; a saved place is only offered as a jump link, never skipped to.
         if (p && p.step > 0 && p.step < total && Date.now() - (p.at || 0) < PROGRESS_MS) {
-          setStepIndex(p.step);
+          setResumeIdx(p.step);
           setResumedAt(Math.max(1, p.step + 1 - (recipe?.hasPrep ? 1 : 0)));
         }
       })
@@ -653,10 +656,11 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
     }).catch(() => {});
   };
   useEffect(() => {
-    if (visible && progressLoaded) saveProgress(stepIndex);
+    // Opening on Get ready must not wipe a saved place the person has not jumped back to yet.
+    if (visible && progressLoaded && !(stepIndex === 0 && resumeIdx > 0)) saveProgress(stepIndex);
   }, [visible, progressLoaded, stepIndex]); // eslint-disable-line
 
-  const startOver = () => { setResumedAt(0); setStepIndex(0); setReplay((n) => n + 1); };
+  const jumpToSaved = () => { const i = resumeIdx; setResumedAt(0); setResumeIdx(0); if (i > 0) setStepIndex(i); };
   const resume = () => { setPaused(false); };
 
   useEffect(() => {
@@ -773,11 +777,11 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
             </ScrollView>
           ) : null}
 
-          {resumedAt > 1 ? (
+          {resumedAt > 1 && resumeIdx > 0 && stepIndex === 0 ? (
             <View style={styles.resumeRow}>
-              <Text style={styles.resumeText}>↩ {t('cook_resumed', { n: resumedAt })}</Text>
-              <TouchableOpacity onPress={startOver} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <Text style={styles.resumeLink}>{t('cook_start_over')}</Text>
+              <Text style={styles.resumeText}>↩ {t('cook_was_on', { n: resumedAt })}</Text>
+              <TouchableOpacity onPress={jumpToSaved} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Text style={styles.resumeLink}>{t('cook_jump_to', { n: resumedAt })}</Text>
               </TouchableOpacity>
             </View>
           ) : null}
