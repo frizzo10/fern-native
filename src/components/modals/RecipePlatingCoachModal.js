@@ -69,12 +69,13 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
     setPart(null);
   };
 
-  // Start talking as soon as the plating advice has loaded; stop when the sheet closes.
+  // Nothing plays by itself: once the advice has loaded the person chooses (big "Talk me through it" button). Stop when the sheet closes.
   const ready = Boolean(visible && !isLoading && !error && (plateChoice || composition.length));
+  const [asked, setAsked] = useState(true); // the choice card is showing
   useEffect(() => {
+    setAsked(true);
     if (!ready) return undefined;
-    const timer = setTimeout(() => { talkThrough(); }, 400);
-    return () => { clearTimeout(timer); stopTalk(); };
+    return () => { stopTalk(); };
   }, [ready]); // eslint-disable-line
 
   useEffect(() => {
@@ -149,6 +150,19 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
               </View>
             ) : (
               <>
+                {asked && !talking ? (
+                  <View style={styles.askCard}>
+                    <Text style={styles.askTitle}>{t('plating_ask_title')}</Text>
+                    <View style={styles.askRow}>
+                      <TouchableOpacity style={styles.askYes} activeOpacity={0.85} onPress={() => { setAsked(false); talkThrough(); }}>
+                        <Text style={styles.askYesText}>🔊 {t('plating_ask_yes')}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.askNo} activeOpacity={0.85} onPress={() => setAsked(false)}>
+                        <Text style={styles.askNoText}>{t('plating_ask_no')}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ) : null}
                 {vibe ? (
                   <View style={styles.vibeBadgeWrap}>
                     <View style={styles.vibeBadge}>
@@ -258,6 +272,13 @@ const styles = StyleSheet.create({
     fontFamily: 'Jost-Regular',
     fontSize: 12,
   },
+  askCard: { backgroundColor: '#ECF2E6', borderRadius: 16, borderWidth: 1, borderColor: '#C8D6BE', padding: 14, marginBottom: 14 },
+  askTitle: { fontSize: 16, fontFamily: 'Jost-SemiBold', color: '#2F4535', marginBottom: 10 },
+  askRow: { flexDirection: 'row', gap: 10 },
+  askYes: { flex: 1, minHeight: 48, borderRadius: 24, backgroundColor: '#4E7A54', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+  askYesText: { color: '#fff', fontSize: 15, fontFamily: 'Jost-Bold' },
+  askNo: { minHeight: 48, borderRadius: 24, borderWidth: 1.5, borderColor: '#4E7A54', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  askNoText: { color: '#3F6845', fontSize: 15, fontFamily: 'Jost-Bold' },
   talkBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#4E7A54', alignItems: 'center', justifyContent: 'center', marginRight: 8 },
   talkText: { fontSize: 18, color: '#fff' },
   cardLit: { borderColor: '#4E7A54', borderWidth: 2, backgroundColor: '#ECF2E6' },
