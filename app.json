@@ -33,10 +33,7 @@
       "usesAppleSignIn": true,
       "associatedDomains": [
         "applinks:app.clickpickandcook.com"
-      ],
-      "entitlements": {
-        "com.apple.developer.declared-age-range": true
-      }
+      ]
     },
     "android": {
       "adaptiveIcon": {
