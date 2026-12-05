@@ -31,6 +31,7 @@ import { dealsForStore } from '../utils/flyerStore';
 import { zipsByStoreName } from '../utils/storeZip';
 const clip = (s, n = 60) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const lc = (s) => String(s || '').trim().toLowerCase();
 
 async function readJson(key, fallback) {
@@ -133,7 +134,9 @@ export function buildAgentPrompt(ctx, { extra = '', voice = false, topic = '' } 
       ...meals.map((m) => `${m.slot || 'Dinner'}: ${clip(m.title, 40)}`),
       ...acts.map((a) => `activity: ${clip(a.label, 30)}${a.time ? ` ${a.time}` : ''}`),
     ];
-    return `${i} = ${name} ${formatDayLabel(k)}${parts.length ? ` — ${parts.join('; ')}` : ' — nothing planned'}`;
+    const dk = parseDateKey(k);
+    const full = `${MONTH_NAMES[dk.getMonth()]} ${dk.getDate()}`;
+    return `${i} = ${name}, ${full} (${formatDayLabel(k)})${parts.length ? ` — ${parts.join('; ')}` : ' — nothing planned'}`;
   });
   const unchecked = ctx.list.filter((i) => !i.checked).map((i) => clip(i.text, 40)).slice(0, 80);
   const have = ctx.saved.map((r) => clip(r.title, 40)).slice(0, 40);
@@ -151,7 +154,7 @@ export function buildAgentPrompt(ctx, { extra = '', voice = false, topic = '' } 
     unchecked.length ? `ON THE SHOPPING LIST NOW: ${unchecked.join(', ')}.` : 'The shopping list is empty.',
     have.length ? `SAVED RECIPES: ${have.join('; ')}.` : 'No saved recipes yet.',
     books.length ? `COOKBOOKS: ${books.join('; ')}.` : 'No cookbooks yet.',
-    `WEEK CALENDAR (day_offset = number):\n${calendar.join('\n')}\nDAY NAMES: each weekday name appears once in this 7-day calendar, so a weekday name ("Monday", "Monday the second") means the ONE matching line above; never ask them which day they mean or list two days. If a date and weekday both appear, trust the date line. Only ask if the day truly is not in the calendar (then say it is outside this week).\nCHANGING A PLANNED MEAL: when they ask to change, swap, replace or "change out" a day's meal, FIRST say what is planned there now, read from the calendar above ("Thursday dinner is Smoked Pork Belly Burnt Ends."), then offer the replacement options as cards (the cards carry that day_offset and slot, so Plan for that day adds it; when they want it to REPLACE the current one, use plan_meal with replace:true after they say yes). If nothing is planned in that slot, say so. Never ask "what would you like to replace it with" without naming the current meal.`,
+    `WEEK CALENDAR (day_offset = number):\n${calendar.join('\n')}\nDAY NAMES: each weekday name appears once in this 7-day calendar, so a weekday name ("Monday", "Monday the second") means the ONE matching line above; never ask them which day they mean or list two days. If a date and weekday both appear, trust the date line. Only ask if the day truly is not in the calendar (then say it is outside this week).\nDATES: every calendar line above shows its month and date. A date in any form (\"December 8\", \"Dec 8\", \"8 December\", \"12/8\", \"the 8th\", \"the eighth\") means the line with that date; use its day_offset in EVERY action (move_meal, plan_meal, remove_meal, add_activity, cards). Never say you are not sure which day a date means when that date is in the calendar. \"From A through B\", \"from A to B\", \"from A over to B\" in a move request means move FROM day A TO day B (not a range); if only one meal (\"for breakfast\") is named, use it for both from_slot and slot.\nCHANGING A PLANNED MEAL: when they ask to change, swap, replace or "change out" a day's meal, FIRST say what is planned there now, read from the calendar above ("Thursday dinner is Smoked Pork Belly Burnt Ends."), then offer the replacement options as cards (the cards carry that day_offset and slot, so Plan for that day adds it; when they want it to REPLACE the current one, use plan_meal with replace:true after they say yes). If nothing is planned in that slot, say so. Never ask "what would you like to replace it with" without naming the current meal.`,
     walletTitles.length ? `COUPON WALLET: ${walletTitles.join('; ')}.` : 'The coupon wallet is empty.',
     wantsCoupons && ctx.catalog.length ? `COUPON CATALOG (a sample of ${Math.min(ctx.catalog.length, 25)} of ${ctx.catalog.length}):\n${ctx.catalog.slice(0, 25).map(couponLine).join('\n')}` : '',
     !wantsCoupons ? '' : 'HOW COUPONS WORK: a [digital] coupon has no barcode; the shopper must first load it to their loyalty account in that store\'s app or website, then it comes off at checkout when they give their phone number or card. Adding it to the Fern wallet does NOT load it to the store. [code] coupons are entered at checkout online; [link] coupons are opened from a link. Walmart does not accept digital coupons.',
