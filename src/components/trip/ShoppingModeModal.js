@@ -766,6 +766,8 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       if (pl0) {
         const want = quietNow ? MUSIC_FULL : MUSIC_DUCKED;
         try { if (Math.abs((pl0.volume || 0) - want) > 0.01) pl0.volume = want; } catch (e) { /* ignore */ }
+        // iOS pauses the music whenever the mic switches the phone's audio on or off; start it again.
+        try { if (pl0.isLoaded && pl0.playing === false) pl0.play(); } catch (e) { /* ignore */ }
         return;
       }
       if (Date.now() < startAt) return;

@@ -479,6 +479,7 @@ export function useContinuousMic({ onTranscript, onError, onEmpty, noSpeechMs = 
       if (AudioModule.setAudioModeAsync) {
         await AudioModule.setAudioModeAsync({
           allowsRecording: false,
+          playsInSilentMode: true,
         });
       }
     } catch (error) {
