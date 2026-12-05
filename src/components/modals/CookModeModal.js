@@ -782,7 +782,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
               onPress={toggleHandsFree}
               accessibilityLabel={t('cook_hf_chip')}
             >
-              <Text style={styles.hfChipText}>🎙 {t('cook_hf_chip')} {handsFree ? t('cook_hf_on') : t('cook_hf_off')}</Text>
+              <Text style={styles.hfChipText}>🎙 {handsFree ? t('cook_hf_chip_on') : t('cook_hf_chip_off')}</Text>
             </TouchableOpacity>
             <Text style={styles.hfStatus} numberOfLines={2}>
               {hfErr
