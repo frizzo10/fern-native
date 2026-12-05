@@ -1,1 +1,1 @@
-export const CODE_VERSION = '12-05 l: "what is the next item" by voice';
+export const CODE_VERSION = '12-05 m: "completed my shopping trip" finishes';

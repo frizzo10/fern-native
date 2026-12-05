@@ -57,7 +57,7 @@ const NEXT_RE = /\b(next section|move on|skip (this|the) section|siguiente secci
 const LEFT_RE = /\b(what('?s| is) (left|next|my next item|the next item)|(the |my )?next item|what do i (get|need) next|what should i get( next)?|what now|qu[eé] sigue|qu[eé] m[aá]s|what('?s| is) left|what (do|else do) i (still )?need|read (me )?(my|the) list|qu[eé] (me )?falta)\b/i;
 // "Move the deli first", "put beer and wine at the end", "move produce after bakery", "pon la panadería primero".
 const MOVE_RE = /^(?:please |por favor )?(?:move|put|switch|pon(?:er)?|mueve|mover)\s+(?:the |el |la |los |las )?(.+?)\s+((?:first|to the (?:front|start|beginning|top)|at the (?:front|start|beginning|top)|last|to the (?:end|back|bottom)|at the (?:end|back|bottom)|primero|al principio|al (?:inicio|comienzo)|al final|de [uú]ltim[oa])|(?:after|before|despu[eé]s de|antes de)\s+(?:the |el |la |los |las )?(.+))\.?$/i;
-const FINISH_RE = /^(?:ok(?:ay)?[,\s]*)?(?:i'?m |i am |we'?re |we are )?(?:all )?(?:finish(?:ed)?|done)(?: shopping| here| with the list)?$|\b(?:finish(?:ed)? (?:shopping|up|the trip|the list)|i'?m (?:all )?(?:done|finished)|that'?s (?:it|everything|all)|done shopping|end (?:the )?(?:trip|shopping)|ya termin[eé]|termin[eé]|eso es todo|acab[eé])\b/i;
+const FINISH_RE = /^(?:ok(?:ay)?[,\s]*)?(?:i'?m |i am |we'?re |we are )?(?:all )?(?:finish(?:ed)?|done)(?: shopping| here| with the list)?$|\b(?:finish(?:ed)? (?:shopping|up|the trip|the list)|i'?m (?:all )?(?:done|finished)|that'?s (?:it|everything|all)|done shopping|end (?:the )?(?:trip|shopping)|(?:i'?m |i am |we'?re |we are |i'?ve |i have |we'?ve |we have )?(?:all )?(?:complete[ds]?|finished|done)(?: with)?(?: (?:my|the|our))? (?:shopping|trip|shopping trip|list|groceries)|(?:my|the|our) (?:shopping|trip|shopping trip|list) is (?:done|over|finished|complete)|(?:i'?m |i am )?(?:complete|completed)$|ya termin[eé]|termin[eé]|eso es todo|acab[eé])\b/i;
 // "Am I done?" -> show and read everything still to get.
 const AMIDONE_RE = /\b(am i done|are we done|i'?m i done|did i (get|miss) (everything|anything)|did we get everything|anything left|is that everything|have i got everything|me falta algo|nos falta algo|falta algo|estoy list[oa])\b/i;
 // "Deli", "start with produce", "take me to the deli", "let's do frozen", "empecemos con la panadería".
@@ -712,6 +712,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       token: user?.token, store: storeName, count: flat.length,
       bought: flat.filter((i) => i.checked).map((i) => i.text),
       missed: open.map((i) => i.text),
+      final: true,
     });
   };
 
