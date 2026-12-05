@@ -8,6 +8,7 @@ import { captureFlyerPhoto, glassesAvailable } from '../../services/glasses';
 import { zipsByStoreName } from '../../utils/storeZip';
 import { dealsForStore } from '../../utils/flyerStore';
 import { loadWeekDeals, replaceWeekDeals, saveWeekDeals } from '../../utils/savings';
+import { logGame } from '../../utils/fernGame';
 
 // Step 2 of the shopping trip: get this week's flyer into the app. Either reuse the ad other
 // Fern shoppers already scanned for the user's saved stores, or scan a photo of the paper/online flyer.
@@ -54,6 +55,7 @@ export default function FlyerSection({ user, stores, t, weekDeals, onDealsChange
       store: k.store,
     })));
     await saveWeekDeals(deals);
+    logGame('circular');
     setShared([]);
     await onDealsChanged?.();
     onScanned?.();

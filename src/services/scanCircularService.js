@@ -3,6 +3,7 @@ import { logApiResponse } from '../utils/apiLogger';
 import { archiveCircularScan } from '../utils/circularHistory';
 import { recordScan, streakWeeks, pagesThisWeek } from '../utils/scanStats';
 import { reportScan } from './scanBoardService';
+import { logGame } from '../utils/fernGame';
 import { saveWeekDeals } from '../utils/savings';
 import { uploadPhoto } from './uploadPhotoService';
 
@@ -362,6 +363,7 @@ export async function scanCircular({ userId, base64, mimeType, token, zipCode, s
         if (stats) {
             game = { streak: streakWeeks(stats), pages: pagesThisWeek(stats, storeName), total: stats.total };
             reportScan({ token, stats, addItems: items.length });
+            logGame('scan');
         }
     } catch (e) { game = null; }
 

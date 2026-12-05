@@ -4,6 +4,8 @@ import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { setTourStaticRect } from '../services/tourTargets';
 import { trackEvent, couponMeta } from '../services/track';
 import { loadWeekDeals, saveWeekDeals, isStoreCleared, couponItemName } from '../utils/savings';
+import { logGame } from '../utils/fernGame';
+import GameCard from '../components/home/GameCard';
 import { claimArrival, storeKey, notifyArrival } from '../services/storeGeofencing';
 import { dealsForStore, splitCombinedStores, storeAtPosition, chainKey } from '../utils/flyerStore';
 import { fetchStoreDeals, sharedStoresToDeals } from '../services/storeDealsService';
@@ -1708,7 +1710,7 @@ export default function HomeScreen({ user, route }) {
     }
     const goToCircular = () => { setFlyerScan(null); navigation.navigate('Shopping', { guide: Date.now(), guideStore: shortName }); };
     const deals = await loadWeekDeals();
-    if (dealsForStore(deals, store?.name).length) { goToCircular(); return; }
+    if (dealsForStore(deals, store?.name).length) { logGame('circular'); goToCircular(); return; }
     // The shopper cleared this store's items on purpose: don't quietly bring another shopper's scan back, ask for a photo.
     if (await isStoreCleared(store?.name)) { goToCircular(); return; }
     // Only show the "looking" overlay if the check is slow; a quick "nobody scanned it" answer used to flash it
@@ -1724,6 +1726,7 @@ export default function HomeScreen({ user, route }) {
     const sharedDeals = sharedStoresToDeals(shared);
     if (sharedDeals.length) {
       await saveWeekDeals(sharedDeals);
+      logGame('circular');
       goToCircular();
       return;
     }
@@ -2856,7 +2859,7 @@ export default function HomeScreen({ user, route }) {
                 onEditActivity={setHomeEditActivity}
                 tools={newHomeTools}
                 libraryItems={newHomeLibrary}
-                notice={<><HouseholdHomeCard user={user} pull={pull} onOpenAccount={openAccount} /><AutopilotCard user={user} ready={!loading} pushChangedFromStorage={pushChangedFromStorage} pull={pull} /><AlwaysLocationReminder /><AlexaCard shopCount={(storedShop || data.shopping || []).filter((it) => !it.checked).length} onSetup={() => setIsAlexaModalOpen(true)} /></>}
+                notice={<><GameCard user={user} /><HouseholdHomeCard user={user} pull={pull} onOpenAccount={openAccount} /><AutopilotCard user={user} ready={!loading} pushChangedFromStorage={pushChangedFromStorage} pull={pull} /><AlwaysLocationReminder /><AlexaCard shopCount={(storedShop || data.shopping || []).filter((it) => !it.checked).length} onSetup={() => setIsAlexaModalOpen(true)} /></>}
               />
             ) : (
               <>

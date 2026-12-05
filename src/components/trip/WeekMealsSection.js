@@ -17,6 +17,7 @@ import useEntitlement from '../../hooks/useEntitlement';
 import { TIERS } from '../../constants/tiers';
 import UpgradeGateModal from '../UpgradeGateModal';
 import { addToSlot } from '../../utils/onePerSlot';
+import { logGame } from '../../utils/fernGame';
 
 // Free plan: one week of dinners built from the sales per calendar month (device-only counter).
 // Counted when the dinners are actually added to the week, not when they are only previewed.
@@ -250,6 +251,7 @@ export default function WeekMealsSection({ t, locale, token, weekDeals, onAddToL
       // The week is saved on the phone: show "done" now and send it to the server in the background
       // (on a slow connection the spinner used to stay up for as long as the upload took).
       if (!hasAccess(TIERS.PRO)) await markFreePlanUsed();
+      logGame('saleDinners', picks.length);
       setSummary({ n: picks.length, lines });
       setPending(null);
       setPhase('done');

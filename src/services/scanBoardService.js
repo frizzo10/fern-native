@@ -35,3 +35,10 @@ export async function saveBoardName(token, name) {
     if (!j?.ok) throw new Error('name failed');
     return j.name || '';
 }
+
+// "Your scans helped N shoppers": different shoppers who opened a circular this person scanned. -> { week, total }
+export async function fetchHelped(token) {
+    if (!token) return { week: 0, total: 0 };
+    const j = await post({ token, action: 'helped', weekKey: weekKeyFor() });
+    return { week: Number(j?.week) || 0, total: Number(j?.total) || 0 };
+}

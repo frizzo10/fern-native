@@ -27,6 +27,7 @@ import { fetchIngredientSubstitutions } from '../../services/substitutionService
 import { useContinuousMic } from '../../hooks/useContinuousMic';
 import { playWorkSound } from '../../utils/workSounds';
 import { getPrep, localPrep } from '../../services/cookPrepService';
+import { logGame } from '../../utils/fernGame';
 import MusicStationPicker from '../MusicStationPicker';
 import { MUSIC_BASE as STATION_BASE, MUSIC_IDS, stationEmoji } from '../../constants/musicStations';
 import { addTimer, clockText, dropNotifSoon, findTimers, getTimers, markDone, removeTimer, subscribeTimers } from '../../utils/cookTimers';
@@ -846,6 +847,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
               onPress={() => {
                 if (isLastStep) {
                   saveProgress(null);
+                  logGame('cook');
                   handleClose();
                 } else {
                   setStepIndex((prev) => Math.min(total - 1, prev + 1));

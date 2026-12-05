@@ -82,6 +82,7 @@ import {
   weekKeyFor,
   weekLabel,
 } from '../utils/savings';
+import { logGame } from '../utils/fernGame';
 import { resetStorePages } from '../utils/scanStats';
 import { addToSlot } from '../utils/onePerSlot';
 import AlexaHint from '../components/AlexaHint';
@@ -109,6 +110,7 @@ function toUiItems(list) {
         text,
         recipe: String(item?.recipe || item?.recipe_name || item?.sourceRecipe || 'Manual Add').trim(),
         checked: item?.checked === true,
+        ...(item?.checked === true && item?.by ? { by: String(item.by).slice(0, 30), byAt: Number(item.byAt) || 0 } : {}),
       };
     })
     .filter(Boolean);
@@ -120,6 +122,8 @@ function toSyncPayload(list) {
     text: String(item.text || '').trim(),
     recipe: String(item.recipe || 'Manual Add').trim(),
     checked: Boolean(item.checked),
+    // who ticked it off and when (household "who shopped" line on Home); dropped when unticked
+    ...(item.checked && item.by ? { by: String(item.by).slice(0, 30), byAt: Number(item.byAt) || 0 } : {}),
   }));
 }
 
@@ -845,6 +849,7 @@ export default function ShoppingScreen({ user }) {
       await AsyncStorage.setItem('fern_sync_cache', JSON.stringify({ ...cache, mealPlan: next }));
     } catch (e) {}
     await pushChangedFromStorage({ meal_plan: next });
+    logGame('saleDinners');
   };
 
   // Save a recipe Fern suggested into the saved recipes (rv4_saved), optionally into a cookbook.
@@ -903,6 +908,19 @@ export default function ShoppingScreen({ user }) {
   useEffect(() => () => { if (addedTimer.current) clearTimeout(addedTimer.current); }, []);
 
   const persistShopping = async (nextItems) => {
+    // Game + household: stamp who ticked each item off, and count it for this week.
+    {
+      const before = latestItemsRef.current || items || [];
+      const wasChecked = new Set(before.filter((it) => it.checked).map((it) => it.id));
+      const me = String(data?.userProfile?.userName || '').trim().split(/\s+/)[0] || '';
+      let newly = 0;
+      nextItems = (nextItems || []).map((it) => {
+        if (!it || !it.checked || wasChecked.has(it.id)) return it;
+        newly += 1;
+        return me ? { ...it, by: me, byAt: Date.now() } : it;
+      });
+      if (newly > 0) logGame('checked', newly);
+    }
     const canonical = toSyncPayload(nextItems);
     {
       const had = new Set((items || []).map((it) => it.id));
@@ -913,6 +931,7 @@ export default function ShoppingScreen({ user }) {
       const before = latestItemsRef.current || items || [];
       const wasOpen = before.some((it) => !it.checked);
       const nowDone = canonical.length > 0 && canonical.every((it) => it.checked);
+      if (wasOpen && nowDone) logGame('listDone');
       if (wasOpen && nowDone) notifyListDone({ token: user?.token, store: displayStoreName, count: canonical.length, bought: [...new Set(canonical.map((it) => it.text).filter(Boolean))], missed: [] });
     }
     setItems(canonical);
