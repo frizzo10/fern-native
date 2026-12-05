@@ -2,7 +2,7 @@
   "expo": {
     "name": "Fern",
     "slug": "fern-native",
-    "version": "1.1.12",
+    "version": "1.1.13",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -33,7 +33,10 @@
       "usesAppleSignIn": true,
       "associatedDomains": [
         "applinks:app.clickpickandcook.com"
-      ]
+      ],
+      "entitlements": {
+        "com.apple.developer.declared-age-range": true
+      }
     },
     "android": {
       "adaptiveIcon": {

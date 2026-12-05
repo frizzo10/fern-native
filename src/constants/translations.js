@@ -1297,6 +1297,9 @@ export const translations = {
     agent_move_doing: "Moving it now. Here is what happened:",
     agent_claim_no_action: "I didn't actually change anything. Tell me the dish and the day again, like \"move the chimichurri steak breakfast to Wednesday\".",
     agent_claim_failed: "That didn't work. Nothing was changed; the reason is below.",
+    age_block_title: "Fern is for ages 13 and up",
+    age_block_body: "Your Apple or Google account says you are under 13, so Fern can't be used on this account. A parent or guardian can use Fern on their own account.",
+    age_block_signout: "Sign out",
     generic_error_message: "Sorry, something went wrong. Please try again.",
 
     // Recipe Detail Modal — extra actions
@@ -4384,6 +4387,9 @@ export const translations = {
     agent_move_doing: "Lo muevo ahora. Esto es lo que pasó:",
     agent_claim_no_action: "En realidad no cambié nada. Dime otra vez el plato y el día, por ejemplo \"mueve el desayuno de bistec con chimichurri al miércoles\".",
     agent_claim_failed: "Eso no funcionó. No se cambió nada; el motivo está abajo.",
+    age_block_title: "Fern es para mayores de 13 años",
+    age_block_body: "Tu cuenta de Apple o Google indica que tienes menos de 13 años, así que no se puede usar Fern con esta cuenta. Un padre, madre o tutor puede usar Fern con su propia cuenta.",
+    age_block_signout: "Cerrar sesión",
     generic_error_message: "Lo siento, algo salió mal. Por favor, inténtalo de nuevo.",
 
     // Recipe Detail Modal — acciones extra

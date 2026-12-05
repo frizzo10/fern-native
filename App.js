@@ -26,6 +26,7 @@ import FindScreen from './src/screens/FindScreen';
 import { useAuth } from './src/hooks/useAuth';
 import { useGeofence } from './src/hooks/useGeofence';
 import LocationSetupModal from './src/components/modals/LocationSetupModal';
+import { checkAge } from './src/services/ageCheck';
 import PaperPickModal from './src/components/modals/PaperPickModal';
 import { STATIONERY_KEY } from './src/constants/stationery';
 import { shouldShowLocationSetup, markLocationSetupShown } from './src/services/locationSetup';
@@ -425,6 +426,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
   // Ask for location / "Always" / notifications on a short explanation screen: right
   // after signup or first login, and again (at most once a day) while something is missing.
   const [showLocationSetup, setShowLocationSetup] = useState(false);
+  const [ageBlocked, setAgeBlocked] = useState(false);
   // Fern's spoken greeting on store arrival (app open). The old unprompted first-run welcome (`leaf_welcome_say`) was removed
   // 2026-10-16: it repeated the Home tour and talked over whatever the person tapped next. The tour explains the leaf.
   const { speakText: speakWelcome } = useFernVoice({ token: user?.token, allowFree: true, enabled: true });
@@ -447,8 +449,13 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
     if (!user?.id) return;
     let alive = true;
     setAutoStartHold(true);
-    shouldShowLocationSetup(dateToKey(new Date())).then((show) => {
-      if (!alive) return;
+    // Age check first (the phone's own age signal; the system sheet shows once). Under 13 = blocked, per the Terms.
+    checkAge().then((age) => {
+      if (!alive) return null;
+      if (age.under13) { setAgeBlocked(true); return null; }
+      return shouldShowLocationSetup(dateToKey(new Date()));
+    }).then((show) => {
+      if (!alive || show == null) return;
       // One overlay at a time on first run: the setup screen first, then the Home tour. The paper picker is no longer
       // part of first run (it is on the Shopping page as "Design your shopping list").
       if (show) setShowLocationSetup(true);
@@ -670,6 +677,16 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
       />
 
       <LocationSetupModal visible={showLocationSetup} onDone={finishLocationSetup} />
+      {ageBlocked ? (
+        <View style={styles.ageBlock}>
+          <Text style={styles.ageBlockEmoji}>🌿</Text>
+          <Text style={styles.ageBlockTitle}>{t('age_block_title')}</Text>
+          <Text style={styles.ageBlockBody}>{t('age_block_body')}</Text>
+          <TouchableOpacity style={styles.ageBlockBtn} onPress={() => { setAgeBlocked(false); signOut?.(); }} accessibilityRole="button">
+            <Text style={styles.ageBlockBtnText}>{t('age_block_signout')}</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
       <PaperPickModal visible={showPaperPick} onDone={finishPaperPick} />
 
       <TourModal
@@ -997,6 +1014,12 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  ageBlock: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 9999, elevation: 30, backgroundColor: '#F7FAF3', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
+  ageBlockEmoji: { fontSize: 52, marginBottom: 16 },
+  ageBlockTitle: { fontSize: 24, fontWeight: '800', color: '#2F4535', textAlign: 'center', marginBottom: 12 },
+  ageBlockBody: { fontSize: 17, lineHeight: 24, color: '#3F5645', textAlign: 'center', marginBottom: 28 },
+  ageBlockBtn: { backgroundColor: '#4E7A54', borderRadius: 14, paddingVertical: 14, paddingHorizontal: 28, minHeight: 48, justifyContent: 'center' },
+  ageBlockBtnText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
   appHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
