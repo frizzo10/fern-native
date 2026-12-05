@@ -40,6 +40,7 @@ const MUSIC_KEY = 'fern_cook_music';
 const VOICE_KEY = 'fern_cook_voice'; // 'on' | 'off' (device-only): Fern reads each step aloud
 const MUSIC_VOL = 0.3;
 const MUSIC_VOL_DUCKED = 0.07;
+const MUSIC_VOL_SOFT = 0.12; // with voice commands on: soft, so the mic still hears you
 const HANDS_KEY = 'fern_cook_handsfree'; // 'on' | 'off' (device-only): Fern listens for next / back / timers / questions
 
 // Hands-free voice commands (English + Spanish). Checked in this order.
@@ -164,6 +165,8 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
   const [hfErr, setHfErr] = useState('');
   const handsRef = useRef(false);
   handsRef.current = handsFree && visible && !paused;
+  const fullVolRef = useRef(MUSIC_VOL);
+  fullVolRef.current = handsFree ? MUSIC_VOL_SOFT : MUSIC_VOL;
   const voiceOnRef = useRef(true);
   voiceOnRef.current = voiceOn;
   const loopRef = useRef(0);
@@ -243,7 +246,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
         try { pl.remove(); } catch (e) {}
       }
     };
-    if (!visible || !musicLoaded || music === 'off' || handsFree || paused) {
+    if (!visible || !musicLoaded || music === 'off' || paused) {
       stopPlayer();
       return undefined;
     }
@@ -263,7 +266,13 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       }
     })();
     return () => { cancelled = true; stopPlayer(); };
-  }, [visible, music, musicLoaded, handsFree, paused]);
+  }, [visible, music, musicLoaded, paused]);
+
+  // Voice commands on = music drops to a soft level; off = back to normal.
+  useEffect(() => {
+    if (talkingRef.current > 0) return;
+    rampMusic(handsFree ? MUSIC_VOL_SOFT : MUSIC_VOL);
+  }, [handsFree]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- hands-free loop helpers ----
   const spokenDuration = (secs) => {
@@ -295,7 +304,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
         if (!ok) end();
         setTimeout(end, 30000);
       });
-      rampMusic(MUSIC_VOL);
+      rampMusic(fullVolRef.current);
     } finally {
       talkingRef.current = Math.max(0, talkingRef.current - 1);
     }
@@ -617,9 +626,9 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       stepTalkingRef.current = true;
       const playFrom = (k) => {
         if (cancelled) { stepTalkingRef.current = false; return; }
-        if (k >= uris.length) { rampMusic(MUSIC_VOL); after(); return; }
+        if (k >= uris.length) { rampMusic(fullVolRef.current); after(); return; }
         const started = voiceRef.current.playPrepared(uris[k], () => playFrom(k + 1));
-        if (!started) { rampMusic(MUSIC_VOL); after(); }
+        if (!started) { rampMusic(fullVolRef.current); after(); }
       };
       playFrom(0);
     })();
@@ -627,7 +636,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       cancelled = true;
       stepTalkingRef.current = false;
       try { voiceRef.current.stopSpeaking(); } catch (e) {}
-      rampMusic(MUSIC_VOL);
+      rampMusic(fullVolRef.current);
       stopListeningRef.current();
     };
   }, [visible, voiceLoaded, voiceOn, stepIndex, recipeId, recipeTitle, stepsKey, replay, paused, progressLoaded, recipe?.prepLoading]);
@@ -765,7 +774,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
               <Text style={styles.musicBtnText}>{voiceOn ? '🗣' : '🔇'} {t(voiceOn ? 'cook_voice_on' : 'cook_voice_off')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.musicBtn} activeOpacity={0.85} onPress={() => setMusicPick((v) => !v)}>
-              <Text style={styles.musicBtnText}>{music === 'off' ? '🔇' : stationEmoji(music)} {handsFree && music !== 'off' ? t('cook_music_paused') : t('cook_music_' + music)}</Text>
+              <Text style={styles.musicBtnText}>{music === 'off' ? '🔇' : stationEmoji(music)} {t('cook_music_' + music)}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.closeBtn} activeOpacity={0.85} onPress={handleClose}>
               <Text style={styles.closeText}>×</Text>
