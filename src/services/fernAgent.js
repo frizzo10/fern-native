@@ -393,6 +393,39 @@ function datesInText(text) {
   return out;
 }
 
+// Field case 12-05: "Move the breakfast of chimichurri steak to Wednesday" got a sentence saying it was moving it,
+// but no action at all. When the person clearly asked to move a meal and the model sent no move, the app works
+// the move out itself: the dish = the planned meal sharing the most words with what they typed, the day = the
+// date or weekday they named (two dates = from, to), the meal = "to lunch/dinner/breakfast", else the same meal.
+const MOVE_WORDS_RX = /\b(move|moving|mueve|mover|muevelo|pasa|pasar|reschedule|push)\b/i;
+const NOT_DISH = new Set(['move', 'moving', 'breakfast', 'lunch', 'dinner', 'to', 'from', 'for', 'my', 'it', 'please', 'can', 'you', 'this', 'next', 'week', 'day', 'night', 'morning', 'today', 'tomorrow',
+  'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december',
+  'desayuno', 'almuerzo', 'cena', 'para', 'el', 'la', 'de', 'del', 'al', 'mueve', 'mover', 'pasa']);
+export async function guessMoveFromText(text) {
+  const t = String(text || '');
+  if (!MOVE_WORDS_RX.test(t) || /\b(swap|switch|trade|intercambia|cambia)\b/i.test(t)) return null;
+  const said = new Set(dishWords(t).filter((w) => !NOT_DISH.has(w) && !/^\d/.test(w)));
+  if (!said.size) return null;
+  const plan = await readJson('rv4_meal_plan', {});
+  const keys = buildDateKeys(AGENT_DAYS);
+  const scored = [];
+  keys.forEach((k, i) => (Array.isArray(plan[k]) ? plan[k] : []).forEach((m) => {
+    const n = dishWords(m.title).filter((w) => said.has(w)).length;
+    if (n > 0) scored.push({ i, k, m, n });
+  }));
+  scored.sort((x, y) => y.n - x.n);
+  const best = scored[0];
+  if (!best || (scored[1] && scored[1].n === best.n && lc(scored[1].m.title) !== lc(best.m.title))) return null;
+  const dates = datesInText(t);
+  let fromI = best.i;
+  let toKey = dates[dates.length - 1];
+  if (dates.length >= 2) { fromI = Math.max(0, keys.indexOf(dates[0])); toKey = dates[1]; }
+  if (!toKey) return null;
+  const toSlot = (t.match(/\bto\s+(?:the\s+)?(breakfast|lunch|dinner)\b/i) || t.match(/\b(breakfast|lunch|dinner)\s+on\b/i) || [])[1];
+  const fromSlot = best.m.slot || 'Dinner';
+  return { type: 'move_meal', title: best.m.title, from_day_offset: fromI, from_slot: fromSlot, day_offset: keys.indexOf(toKey), slot: toSlot ? toSlot[0].toUpperCase() + toSlot.slice(1).toLowerCase() : fromSlot };
+}
+
 async function moveMeal(a, env) {
   const SL = ['Breakfast', 'Lunch', 'Dinner'];
   let fk = dateKeyFor(a.from_day_offset);
@@ -640,6 +673,7 @@ export async function executeAgentActions(actions, env) {
       else if (type === 'open_tool') out.openTool = ['charcuterie','wine_pairing','fridge_challenge','leftover_magic','quick_dinner','budget_planner','meal_planner','semi_homemade','nutrition','dinner_party','family_vault','circulars'].includes(a.tool) ? a.tool : '';
       else if (type === 'close_chat') out.close = true;
       if (r) out.lines.push(`${r.ok ? '✓' : '✗'} ${r.text}`);
+      if (r && ['plan_meal', 'move_meal', 'swap_meals', 'remove_meal'].includes(type)) { if (r.ok) out.mealOk = (out.mealOk || 0) + 1; else out.mealFail = (out.mealFail || 0) + 1; }
       if (r?.ok && !out.watch) {
         if (['remove_from_list', 'check_off', 'add_coupon', 'add_recipe_to_list'].includes(type)) out.watch = { screen: 'Shopping' };
         else if (type === 'plan_meal' || type === 'move_meal' || type === 'swap_meals' || type === 'remove_meal' || type === 'add_activity') out.watch = { screen: 'Family', dayOffset: Math.max(0, Math.min(6, Number(a.day_offset ?? a.day_offset_a) || 0)), kind: type === 'add_activity' ? 'activity' : ((type === 'plan_meal' || type === 'move_meal') ? 'meal' : undefined), label: clip(a.label || a.title, 80), slot: (type === 'plan_meal' || type === 'move_meal' || type === 'swap_meals') ? String(a.slot || a.from_slot || a.slot_a || 'Dinner') : undefined };

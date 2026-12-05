@@ -1294,6 +1294,9 @@ export const translations = {
     msg_source_typed: "⌨️ Typed",
     msg_source_spoken: "🎙 Spoken",
     ai_reply_fallback: "Sorry, I had trouble with that. Try again?",
+    agent_move_doing: "Moving it now. Here is what happened:",
+    agent_claim_no_action: "I didn't actually change anything. Tell me the dish and the day again, like \"move the chimichurri steak breakfast to Wednesday\".",
+    agent_claim_failed: "That didn't work. Nothing was changed; the reason is below.",
     generic_error_message: "Sorry, something went wrong. Please try again.",
 
     // Recipe Detail Modal — extra actions
@@ -4378,6 +4381,9 @@ export const translations = {
     msg_source_typed: "⌨️ Escrito",
     msg_source_spoken: "🎙 Hablado",
     ai_reply_fallback: "Lo siento, tuve un problema con eso. ¿Intentamos de nuevo?",
+    agent_move_doing: "Lo muevo ahora. Esto es lo que pasó:",
+    agent_claim_no_action: "En realidad no cambié nada. Dime otra vez el plato y el día, por ejemplo \"mueve el desayuno de bistec con chimichurri al miércoles\".",
+    agent_claim_failed: "Eso no funcionó. No se cambió nada; el motivo está abajo.",
     generic_error_message: "Lo siento, algo salió mal. Por favor, inténtalo de nuevo.",
 
     // Recipe Detail Modal — acciones extra

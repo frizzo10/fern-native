@@ -29,7 +29,7 @@ import useLanguage from '../../hooks/useLanguage';
 import { addRecipeIngredientsToShoppingList } from '../../utils/shoppingListSync';
 import { LAUNCH_ALL_FREE } from '../../constants/launch';
 import { spokenSummary } from '../../utils/spokenSummary';
-import { buildAgentContext, buildAgentPrompt, executeAgentActions, emitAgentChange } from '../../services/fernAgent';
+import { buildAgentContext, buildAgentPrompt, executeAgentActions, emitAgentChange, guessMoveFromText } from '../../services/fernAgent';
 import RecipeOptionCards from '../RecipeOptionCards';
 
 // Free plan: a small number of Ask Fern questions per local day (device-only counter). Pro and up
@@ -412,7 +412,21 @@ export default function ChatSheetModal({
           }
         } catch { /* no cards this time; her sentence still shows */ }
       }
-      setMessages(prev => [...prev, { role: 'fern', text: reply, options }]);
+      // Honesty: her sentence is written before anything runs, so it can say "moving it" when no move was sent
+      // (field case 12-05, chimichurri breakfast). A move asked for with no meal action: the app works it out itself.
+      // Still nothing to back a claimed change: say so instead of claiming it.
+      const MEAL_ACTS = ['plan_meal', 'move_meal', 'swap_meals', 'remove_meal'];
+      const claimsMealChange = /\b(mov(e|ed|ing)|swapp?(ed|ing)|switch(ed|ing)|planned|planning|removed|removing|i'?ve (put|added))\b/i.test(String(reply || '')) && !/\?/.test(String(reply || '')); // a question ("which one should I move?") claims nothing
+      if (agentOn) {
+        const acts0 = Array.isArray(parsed?.actions) ? parsed.actions : [];
+        if (!acts0.some((a) => MEAL_ACTS.includes(a?.type))) {
+          const guess = await guessMoveFromText(text).catch(() => null);
+          if (guess) { parsed.actions = [...acts0, guess]; reply = t('agent_move_doing'); }
+          else if (claimsMealChange && !options.length) reply = t('agent_claim_no_action');
+        }
+      }
+      const replyMid = `r${Date.now()}`;
+      setMessages(prev => [...prev, { role: 'fern', text: reply, options, mid: replyMid }]);
       if (mode === 'voice') {
         // The audio takes a moment to arrive; until it has played, the mic stays closed (opening it early made the
         // recording go silent when playback switched the phone out of recording mode).
@@ -442,6 +456,10 @@ export default function ChatSheetModal({
 
       if (agentOn && Array.isArray(parsed?.actions) && parsed.actions.length) {
         const done = await executeAgentActions(parsed.actions, { pushChangedFromStorage, token: user?.token, canSaveUnlimited: !isFreeRef.current, userText: text });
+        // Every meal change failed but her sentence said it was done: replace that sentence so it does not stand as true.
+        if (done.mealFail && !done.mealOk && claimsMealChange) {
+          setMessages(prev => prev.map((m) => (m.mid === replyMid ? { ...m, text: t('agent_claim_failed') } : m)));
+        }
         if (done.lines.length) {
           setMessages(prev => [...prev, { role: 'fern', text: done.lines.join('\n') }]);
           await pull();
