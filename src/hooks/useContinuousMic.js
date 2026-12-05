@@ -20,6 +20,18 @@ function isFernVoiceEnabledValue(raw) {
 
 // onEmpty: called when a recording came back with no words. noSpeechMs (0 = off): stop a recording that has heard no speech
 // after this long, so a hands-free listener doesn't sit open for the full 30 s when nobody talks.
+export function isJunkTranscript(text) {
+  const t = String(text || '').toLowerCase().replace(/[^a-z0-9áéíóúñü\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t) return true;
+  if (/^(speaker|hablante|orador)( \d+)*$/.test(t)) return true;
+  if (/^[\d\s]+$/.test(t)) return true;
+  const words = t.split(' ');
+  if (words.length >= 3 && new Set(words).size === 1) return true;
+  if (/^(thanks|thank you)( so much)? for watching|^subtitles? by|^(gracias por ver|subt[ií]tulos)/.test(t)) return true;
+  if (/^(you|bye|music|applause|silence|m+|h+m+|uh+|um+)$/.test(t)) return true;
+  return false;
+}
+
 export function useContinuousMic({ onTranscript, onError, onEmpty, noSpeechMs = 0, silenceMs = 1500, autoSpeakReply = true, skipIfSilent = false, locale = 'en', token } = {}) {
   // Spoken replies are a Pro feature (they cost per character); Free still gets the transcript.
   const { hasAccess } = useEntitlement();
@@ -236,7 +248,9 @@ export function useContinuousMic({ onTranscript, onError, onEmpty, noSpeechMs = 
         return;
       }
 
-      const transcript = (data?.transcript || '').trim();
+      const rawTranscript = (data?.transcript || '').trim();
+      // Whisper turns music or background noise into junk like "Speaker 1 1 1 1" or "Thanks for watching". Treat it as silence.
+      const transcript = isJunkTranscript(rawTranscript) ? '' : rawTranscript;
       if (transcript) {
         onTranscript?.(transcript);
 

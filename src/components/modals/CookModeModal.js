@@ -739,7 +739,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute }) {
               {hfErr
                 ? t('cook_hf_mic_problem', { msg: hfErr })
                 : !handsFree
-                  ? t('cook_hf_off_hint')
+                  ? ''
                   : hfState === 'think'
                     ? t('cook_hf_think')
                     : hfState === 'talk'
