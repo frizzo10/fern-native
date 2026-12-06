@@ -160,6 +160,15 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
   const fabBottom = controlsTop != null ? Math.max(insets.bottom + 8, winH - controlsTop + 8) : insets.bottom + 90;
   const chefBottom = fabBottom + 56 + 6;
   const [stepIndex, setStepIndex] = useState(0);
+  const cookPhotos = useMemo(() => {
+    const list = (Array.isArray(recipe?.photos) ? recipe.photos : []).filter((u) => /^https?:/i.test(String(u || '')));
+    if (!list.length && recipe?.image) list.push(recipe.image);
+    return Array.from(new Set(list));
+  }, [recipe?.photos, recipe?.image]); // eslint-disable-line
+  useEffect(() => {
+    if (!visible) return;
+    cookPhotos.forEach((uri) => { try { Image.prefetch(uri); } catch (e) {} });
+  }, [visible, cookPhotos.join('|')]); // eslint-disable-line
   // Measure again once the sheet has finished sliding in, and after each step change.
   useEffect(() => {
     if (!visible) return undefined;
@@ -796,6 +805,8 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
   const steps = Array.isArray(recipe.methodSteps) ? recipe.methodSteps : [];
   const total = steps.length;
   const currentStep = steps[stepIndex] || '';
+  // Each step shows the next of the recipe's photos, starting over after the last one.
+  const stepPhoto = cookPhotos.length ? cookPhotos[stepIndex % cookPhotos.length] : null;
   const isLastStep = stepIndex >= total - 1;
   const progressPct = total ? ((stepIndex + 1) / total) * 100 : 0;
   const stepTimers = findTimers(currentStep);
@@ -872,7 +883,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={handleClose}>
       <ImageBackground
-        source={recipe.image ? { uri: recipe.image } : require('../../../assets/icon.png')}
+        source={stepPhoto ? { uri: stepPhoto } : require('../../../assets/icon.png')}
         style={styles.background}
       >
         <View style={[styles.darkPanel, { paddingTop: insets.top + 12 }]}>
