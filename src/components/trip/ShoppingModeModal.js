@@ -46,7 +46,7 @@ const AUTO_LOOK_NEW_SECTION_MS = 12000;
 const AUTO_LOOK_MAX = 50;
 // Hands-free commands (glasses on, Shop with Fern). English and Spanish.
 const LOOK_RE = /\b(take (a |the )?(picture|photo|pic|look)|look( at (this|that|it))?|what('?s| is) (this|that)|where('?s| is| are| do)|help me find|find (the |my |some )?|toma (una )?foto|mira|qu[eé] es esto|d[oó]nde)\b/i;
-const GOT_RE = /^(?:ok(?:ay)?[,\s]+)?(?:i\s+)?(?:got|get|have|grabbed|found|bought|check(?:ed)?(?: off)?|cross(?:ed)? off|tick(?:ed)? off|mark(?:ed)?(?: off)?|done with|tengo|ya tengo|agarr[eé]|compr[eé]|marca|tacha)\s+(.+)$/i;
+const GOT_RE = /^(?:ok(?:ay)?[,\s]+)?(?:i\s+)?(?:got|gotta|get|have|grabbed|found|bought|picked(?: up)?|pick(?:ed)? up|took|put in (?:the |my )?cart|check(?:ed)?(?: off)?|cross(?:ed)? off|tick(?:ed)? off|mark(?:ed)?(?: off)?|done with|tengo|ya tengo|agarr[eé]|compr[eé]|recog[ií]|cog[ií]|marca|tacha)\s+(.+)$/i;
 const GOT_TAIL_RE = /^(.+?)\s+(?:is |are )?(?:done|checked|check|got it|in the cart|listo|lista)$/i;
 const UNCHECK_RE = /^(?:un-?check|put back|undo|i don'?t have|desmarca|devuelve)\s+(.+)$/i;
 // "Can't find X" / "what can I use instead of X": Fern suggests a substitute (from a glasses photo of the shelf when she can).
@@ -480,9 +480,8 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
       if (!glassesAliveRef.current) return;
       glassesTriesRef.current += 1;
       setGlasses({ phase: 'failed', note: why });
-      if (glassesTriesRef.current < 20) {
-        glassesRetryRef.current = setTimeout(() => startGlassesRef.current(false), 6000);
-      }
+      // No automatic retries: each attempt to reach the glasses disturbed Fern's voice and the mic (field report 12-06).
+      // A failed start just shows the bar's "Try again" button.
     };
     try {
       const st = await getGlassesStatus();
@@ -491,7 +490,6 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
         // Not registered yet (or the status read wrong for a moment): show what it said and check a few more times.
         glassesTriesRef.current += 1;
         setGlasses({ phase: 'setup', needCamera: false, note: `${st.registration || '?'}` });
-        if (glassesTriesRef.current < 5) glassesRetryRef.current = setTimeout(() => startGlassesRef.current(false), 6000);
         return;
       }
       // The camera check answers "denied" whenever the check itself fails (glasses asleep for a moment), even when the
@@ -831,6 +829,15 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     hfMicRef.current.stop().catch(() => {}).finally(() => { micStateRef.current = 'idle'; });
   };
 
+  // "passion fruit" vs "Passionfruit", "olive oil" vs "oliveoil": compare with spaces and plural s removed.
+  const squash = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9áéíóúñü]/g, '');
+  const squashItem = (x) => squash(String(x || '').replace(/\s*\(.*?\)\s*/g, ' ')).replace(/(es|s)$/, '');
+  const joinedHits = (phrase, pool) => {
+    const said = squash(phrase);
+    if (said.length < 4) return [];
+    return pool.filter((it) => { const k = squashItem(it.text); return k.length >= 4 && said.includes(k); });
+  };
+
   // One or more list items from what was said ("milk", "milk and eggs"); best word match, current section first.
   const findItems = (phrase, pool) => {
     const parts = String(phrase || '').split(/\s*(?:,|\band\b|\by\b|&)\s*/i).map((x) => x.trim()).filter(Boolean);
@@ -848,7 +855,9 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
         const score = shared * 10 + (full ? 5 : 0) + (current && it.sectionKey === current.sectionKey ? 1 : 0);
         if (!best || score > best.score) best = { it, score, full };
       });
-      if (best && best.full) out.push(best.it); else out.push({ missing: part });
+      if (best && best.full) { out.push(best.it); return; }
+      const j = joinedHits(part, pool).find((it) => !out.includes(it));
+      if (j) out.push(j); else out.push({ missing: part });
     });
     return out;
   };
@@ -960,6 +969,9 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     // A bare item name ("milk") that is on the list counts as "got milk".
     const bare = findItems(low, open).filter((h) => !h.missing);
     if (bare.length && keyWords(low).length <= 4) { for (const h of bare) await got(h); return; }
+    // Last try: a list item's full name anywhere in what was said ("I picked up the passion fruit").
+    const joined = joinedHits(low, open);
+    if (joined.length === 1) { await got(joined[0]); return; }
     say(t('shopmode_hf_unknown'));
   };
 
