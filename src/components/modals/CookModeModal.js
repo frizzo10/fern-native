@@ -83,6 +83,14 @@ const recipeKeyOf = (r) => String(r?.id || r?.title || '').slice(0, 120);
 
 // Every recipe starts with a "Get ready" step (what to preheat, get out, chop, measure, thaw) before step 1.
 // The wrapper puts it in front of the method steps; until the list is ready that step shows a spinner and Fern waits.
+function cleanStepText(text) {
+  const s = String(text == null ? '' : text);
+  const out = s
+    .replace(/^\s*(?:step|paso)\s*#?\s*\d{1,2}\s*[.):\-\u2013\u2014]?\s*/i, '')
+    .replace(/^\s*\d{1,2}\s*[.):\-\u2013\u2014]\s+/, '');
+  return out.trim() ? out : s;
+}
+
 export default function CookModeModal(props) {
   const { visible, recipe } = props;
   const { locale } = useLanguage();
@@ -127,7 +135,9 @@ export default function CookModeModal(props) {
     const orig = Array.isArray(recipe?.methodSteps) ? recipe.methodSteps : [];
     if (!recipe || !orig.length) return recipe;
     const useAdapted = needsAdapt && adapted && adapted.key === ingKey && adapted.steps.length === orig.length;
-    const steps = useAdapted ? adapted.steps : orig;
+    // Fern already says "Step N." and the screen shows "STEP N OF M", so drop a number the recipe text starts with
+    // ("Step 2: Thread…", "2. Thread…", "Paso 2 - …"), or it is said and shown twice.
+    const steps = (useAdapted ? adapted.steps : orig).map(cleanStepText);
     return { ...recipe, methodSteps: [(prep || []).join('\n') || '…', ...steps], hasPrep: true, prepLoading: prepLoading || !prep || (needsAdapt && adaptWaiting && !useAdapted), prepLines: prep || [], chef, stepsAdapted: !!useAdapted };
   }, [recipe, prep, prepLoading, chef, needsAdapt, adapted, adaptWaiting, ingKey]);
   return <CookModeInner {...props} recipe={withPrep} />;
