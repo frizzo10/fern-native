@@ -24,6 +24,30 @@ function withRnUuidsOff(config) {
 
 // The same app link once added twice made `eas update` fail ("associatedDomains must NOT have duplicate items",
 // 2026-12-01), so the list is always de-duplicated here.
+// Meta's toolkit (0.9.0+) checks the app's Info.plist before it lets a session use the glasses ("link availability");
+// a missing Bluetooth / Wi-Fi entry makes every session fail with "No eligible device" even when the glasses are
+// connected and compatible (field test 2026-12-05). Meta's iOS setup page lists: NSBluetoothAlwaysUsageDescription,
+// UIBackgroundModes bluetooth-central, NSLocalNetworkUsageDescription, NSBonjourServices _bonjour._tcp and the
+// Hotspot Configuration capability. The add-on only adds bluetooth-peripheral, so add the rest here (glasses build only).
+function withDatLinkKeys(config) {
+  let withInfoPlist;
+  try { ({ withInfoPlist } = require('expo/config-plugins')); } catch (e) { return config; }
+  const add = (arr, v) => { const a = Array.isArray(arr) ? arr.slice() : []; if (!a.includes(v)) a.push(v); return a; };
+  config = withInfoPlist(config, (c) => {
+    const pl = c.modResults;
+    pl.UIBackgroundModes = add(pl.UIBackgroundModes, 'bluetooth-central');
+    pl.UIBackgroundModes = add(pl.UIBackgroundModes, 'bluetooth-peripheral');
+    pl.UIBackgroundModes = add(pl.UIBackgroundModes, 'external-accessory');
+    pl.UISupportedExternalAccessoryProtocols = add(pl.UISupportedExternalAccessoryProtocols, 'com.meta.ar.wearable');
+    if (!pl.NSLocalNetworkUsageDescription) pl.NSLocalNetworkUsageDescription = 'Fern connects to your Meta glasses over Wi-Fi to get photos from their camera.';
+    pl.NSBonjourServices = add(pl.NSBonjourServices, '_bonjour._tcp');
+    return c;
+  });
+  const ios = config.ios || {};
+  // MWDAT.TeamID is written as $(DEVELOPMENT_TEAM); give the project the team so it can never be empty.
+  return { ...config, ios: { ...ios, appleTeamId: ios.appleTeamId || 'C5ZH47GAYT', entitlements: { ...(ios.entitlements || {}), 'com.apple.developer.networking.HotspotConfiguration': true } } };
+}
+
 function dedupeDomains(config) {
   const ios = config && config.ios;
   if (!ios || !Array.isArray(ios.associatedDomains)) return config;
@@ -79,7 +103,7 @@ module.exports = ({ config: rawConfig }) => {
   // Must happen before pod install; reading the app config during prebuild is that moment (see scripts/patch-emwdat.js).
   const path = require('path');
   require('./scripts/patch-emwdat').patchEmwdat(path.join(__dirname, 'node_modules', '@chrisgocode', 'expo-meta-wearables-dat'));
-  return withRnUuidsOff({
+  return withDatLinkKeys(withRnUuidsOff({
     ...shareCfg,
     plugins: [
       ...(shareCfg.plugins || []),
@@ -93,5 +117,5 @@ module.exports = ({ config: rawConfig }) => {
         crashReportingOptOut: true,
       }],
     ],
-  });
+  }));
 };
