@@ -8,7 +8,15 @@ const CACHE_KEY = 'fern_cook_prep';
 const MAX_CACHE = 60;
 const inflight = {};
 
-const keyOf = (r, locale) => `v2|${locale || 'en'}|${String(r?.id || r?.title || '').slice(0, 100)}|${(r?.methodSteps || []).length}`;
+// The ingredient lines are part of the key, so a scaled recipe ("Use these amounts")
+// gets its own Get ready list with the new amounts instead of the cached original.
+const ingHash = (r) => {
+  const txt = (r?.ingredients || []).map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join('|');
+  let h = 0;
+  for (let i = 0; i < txt.length; i += 1) h = ((h << 5) - h + txt.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+};
+const keyOf = (r, locale) => `v2|${locale || 'en'}|${String(r?.id || r?.title || '').slice(0, 100)}|${(r?.methodSteps || []).length}|${ingHash(r)}`;
 
 const PREP_WORDS = /\b(chopped|diced|minced|sliced|grated|shredded|peeled|cubed|julienned|zested|juiced|crushed|beaten|softened|melted|room temperature|drained|rinsed|thawed|toasted|trimmed|halved|quartered|picad[oa]s?|cortad[oa]s?|rallad[oa]s?|derretid[oa]s?)\b/i;
 
