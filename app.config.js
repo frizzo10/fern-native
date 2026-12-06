@@ -30,6 +30,9 @@ function withRnUuidsOff(config) {
 // UIBackgroundModes bluetooth-central, NSLocalNetworkUsageDescription, NSBonjourServices _bonjour._tcp and the
 // Hotspot Configuration capability. The add-on only adds bluetooth-peripheral, so add the rest here (glasses build only).
 function withDatLinkKeys(config) {
+  // MWDAT.TeamID is written as $(DEVELOPMENT_TEAM); give the project the team so it can never be empty.
+  const ios0 = config.ios || {};
+  config = { ...config, ios: { ...ios0, appleTeamId: ios0.appleTeamId || 'C5ZH47GAYT', entitlements: { ...(ios0.entitlements || {}), 'com.apple.developer.networking.HotspotConfiguration': true } } };
   let withInfoPlist;
   try { ({ withInfoPlist } = require('expo/config-plugins')); } catch (e) { return config; }
   const add = (arr, v) => { const a = Array.isArray(arr) ? arr.slice() : []; if (!a.includes(v)) a.push(v); return a; };
@@ -43,9 +46,7 @@ function withDatLinkKeys(config) {
     pl.NSBonjourServices = add(pl.NSBonjourServices, '_bonjour._tcp');
     return c;
   });
-  const ios = config.ios || {};
-  // MWDAT.TeamID is written as $(DEVELOPMENT_TEAM); give the project the team so it can never be empty.
-  return { ...config, ios: { ...ios, appleTeamId: ios.appleTeamId || 'C5ZH47GAYT', entitlements: { ...(ios.entitlements || {}), 'com.apple.developer.networking.HotspotConfiguration': true } } };
+  return config;
 }
 
 function dedupeDomains(config) {
@@ -99,7 +100,9 @@ module.exports = ({ config: rawConfig }) => {
   };
   let found = false;
   try { require.resolve('@chrisgocode/expo-meta-wearables-dat/app.plugin.js'); found = true; } catch (e) { found = false; }
-  if (!found) return shareCfg;
+  // Signing is set up on the computer running `eas build`, where the glasses package is not installed, so the Hotspot
+  // entitlement must be in the config there too (build failed 2026-12-06: profile lacked HotspotConfiguration).
+  if (!found) return withDatLinkKeys(shareCfg);
   // Must happen before pod install; reading the app config during prebuild is that moment (see scripts/patch-emwdat.js).
   const path = require('path');
   require('./scripts/patch-emwdat').patchEmwdat(path.join(__dirname, 'node_modules', '@chrisgocode', 'expo-meta-wearables-dat'));
