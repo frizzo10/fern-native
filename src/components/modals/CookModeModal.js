@@ -34,7 +34,7 @@ import { getChefTips, chefVoiceFor, puppetVoiceFor } from '../../services/cookCh
 import { showChefFor } from '../../constants/chefPortrait';
 import ChefPopIn from '../ChefPopIn';
 import ChefFace from '../ChefFace';
-import { chefJoke, jokeTime } from '../../utils/chefJokes';
+import { chefJoke, puppetHoller, jokeTime } from '../../utils/chefJokes';
 import { logGame } from '../../utils/fernGame';
 import MusicStationPicker from '../MusicStationPicker';
 import { MUSIC_BASE as STATION_BASE, MUSIC_IDS, stationEmoji } from '../../constants/musicStations';
@@ -627,7 +627,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       // Every once in a while the chef adds a clean one-liner after his tip (at most one per cook).
       if (chef && chef.trick && chef.keyStep === real && !jokeToldRef.current && jokeTime(0.5)) {
         jokeToldRef.current = true;
-        segs.push({ text: chefJoke(t), voice: chefVoice, opts: puppetVoiceFor(localeRef.current), joke: true });
+        segs.push({ text: `${puppetHoller(t)} ${chefJoke(t)}`, voice: chefVoice, opts: puppetVoiceFor(localeRef.current), joke: true });
       }
       const parts = [];
       if (i === 0) parts.push(t('cook_voice_start', { title: recipeTitle || '' }));
@@ -638,7 +638,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       if (isLast && chef && chef.plate) {
         segs.push({ text: `${pick('chef_hello', 6)} ${pick('chef_plate', 3)} ${chef.plate}`, voice: chefVoice });
         if (chef.finish) segs.push({ text: `${pick('chef_finish', 2)} ${chef.finish}`, voice: chefVoice });
-        if (!jokeToldRef.current && jokeTime(0.5)) { jokeToldRef.current = true; segs.push({ text: chefJoke(t), voice: chefVoice, opts: puppetVoiceFor(localeRef.current), joke: true }); }
+        if (!jokeToldRef.current && jokeTime(0.5)) { jokeToldRef.current = true; segs.push({ text: `${puppetHoller(t)} ${chefJoke(t)}`, voice: chefVoice, opts: puppetVoiceFor(localeRef.current), joke: true }); }
         segs.push({ text: pick('chef_done', 3), voice: chefVoice });
       }
       return segs;

@@ -16,3 +16,9 @@ export function chefJoke(t) {
 export function jokeTime(chance) {
   return Math.random() < chance;
 }
+
+// The puppet's own goofy holler before every joke (original, not any cartoon character's yell).
+const HOLLERS = 5;
+export function puppetHoller(t) {
+  return t(`puppet_holler_${1 + Math.floor(Math.random() * HOLLERS)}`);
+}
