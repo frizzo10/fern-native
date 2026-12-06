@@ -16,6 +16,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -136,7 +137,26 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
   const { t, locale } = useLanguage();
   const off = recipe?.hasPrep ? 1 : 0; // the Get ready step is not counted as a numbered step
   const insets = useSafeAreaInsets();
+  // Where the Back / Next row starts on screen (window y). The leaf button, the round chef button and the popped-in
+  // chef are placed just above it, so they can never cover Next (the panel's height changes with each step).
+  const { height: winH } = useWindowDimensions();
+  const controlsRef = useRef(null);
+  const [controlsTop, setControlsTop] = useState(null);
+  const measureControls = useCallback(() => {
+    const node = controlsRef.current;
+    if (!node || typeof node.measureInWindow !== 'function') return;
+    node.measureInWindow((x, y) => { if (typeof y === 'number' && y > 0) setControlsTop(y); });
+  }, []);
+  const fabBottom = controlsTop != null ? Math.max(insets.bottom + 8, winH - controlsTop + 8) : insets.bottom + 90;
+  const chefBottom = fabBottom + 56 + 6;
   const [stepIndex, setStepIndex] = useState(0);
+  // Measure again once the sheet has finished sliding in, and after each step change.
+  useEffect(() => {
+    if (!visible) return undefined;
+    const a = setTimeout(measureControls, 450);
+    const b = setTimeout(measureControls, 1100);
+    return () => { clearTimeout(a); clearTimeout(b); };
+  }, [visible, stepIndex, measureControls]);
   const [isIngredientsOpen, setIsIngredientsOpen] = useState(false);
   const [isHelpVisible, setIsHelpVisible] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
@@ -979,7 +999,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
           ) : null}
           </ScrollView>
 
-          <View style={[styles.controlsRow, { paddingBottom: insets.bottom + 14 }]}>
+          <View ref={controlsRef} collapsable={false} onLayout={() => setTimeout(measureControls, 50)} style={[styles.controlsRow, { paddingBottom: insets.bottom + 14 }]}>
             <TouchableOpacity
               style={[styles.controlBtn, stepIndex === 0 ? styles.controlBtnDisabled : null]}
               activeOpacity={0.85}
@@ -1021,7 +1041,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
         </View>
       </ImageBackground>
 
-      {showChefFor(locale) ? <ChefPopIn talking={chefTalking} puppet={chefJoking} size={190} bottom={insets.bottom + 150} onReplay={voiceOn ? hearChef : undefined} onPress={() => openAsk(true)} resetKey={`${visible ? 1 : 0}-${stepIndex}`} /> : null}
+      {showChefFor(locale) ? <ChefPopIn talking={chefTalking} puppet={chefJoking} size={190} bottom={chefBottom} onReplay={voiceOn ? hearChef : undefined} onPress={() => openAsk(true)} resetKey={`${visible ? 1 : 0}-${stepIndex}`} /> : null}
 
       {askOpen ? (
         <KeyboardAvoidingView
@@ -1058,7 +1078,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       ) : (
         <>
           <TouchableOpacity
-            style={[styles.askFab, { bottom: insets.bottom + 90 }]}
+            style={[styles.askFab, { bottom: fabBottom }]}
             activeOpacity={0.85}
             onPress={() => openAsk(false)}
             accessibilityLabel={t('cook_ask_title')}
@@ -1067,7 +1087,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
           </TouchableOpacity>
           {showChefFor(locale) && !chefTalking ? (
             <TouchableOpacity
-              style={[styles.askFab, styles.chefFab, { bottom: insets.bottom + 90 }]}
+              style={[styles.askFab, styles.chefFab, { bottom: fabBottom }]}
               activeOpacity={0.85}
               onPress={() => openAsk(true)}
               accessibilityLabel={t('chef_ask_a11y')}
@@ -1304,7 +1324,7 @@ const styles = StyleSheet.create({
     lineHeight: 28,
   },
   bodyScroll: { flexGrow: 0, flexShrink: 1 },
-  bodyScrollContent: { paddingBottom: 6 },
+  bodyScrollContent: { paddingBottom: 76 },
   controlsRow: {
     marginTop: 14,
     flexDirection: 'row',

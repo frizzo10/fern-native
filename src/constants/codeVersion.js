@@ -1,1 +1,1 @@
-export const CODE_VERSION = "12-06 p: clearer puppet voice";
+export const CODE_VERSION = "12-06 q: Next never covered in Cook Mode";
