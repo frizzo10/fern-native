@@ -2,6 +2,7 @@
 // One `ai` call per recipe (fern_chat), cached on the phone in device-only `fern_cook_prep` { [key]: { lines, at } }.
 // localPrep() builds a plain version from the recipe text itself, used while offline or when the AI fails.
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { normalizeFractions } from '../utils/recipeNormalize';
 
 const AI_URL = 'https://app.clickpickandcook.com/.netlify/functions/ai';
 const CACHE_KEY = 'fern_cook_prep';
@@ -16,7 +17,7 @@ const ingHash = (r) => {
   for (let i = 0; i < txt.length; i += 1) h = ((h << 5) - h + txt.charCodeAt(i)) | 0;
   return (h >>> 0).toString(36);
 };
-const keyOf = (r, locale) => `v2|${locale || 'en'}|${String(r?.id || r?.title || '').slice(0, 100)}|${(r?.methodSteps || []).length}|${ingHash(r)}`;
+const keyOf = (r, locale) => `v3|${locale || 'en'}|${String(r?.id || r?.title || '').slice(0, 100)}|${(r?.methodSteps || []).length}|${ingHash(r)}`;
 
 const PREP_WORDS = /\b(chopped|diced|minced|sliced|grated|shredded|peeled|cubed|julienned|zested|juiced|crushed|beaten|softened|melted|room temperature|drained|rinsed|thawed|toasted|trimmed|halved|quartered|picad[oa]s?|cortad[oa]s?|rallad[oa]s?|derretid[oa]s?)\b/i;
 
@@ -50,6 +51,8 @@ async function askAi(recipe, locale) {
     'Use the right word for each food: chop/dice/slice/mince only for things you cut (onion, garlic, herbs, meat); ' +
     'eggs are cracked into a bowl and beaten or whisked (never minced or chopped); cheese is grated; liquids are measured. ' +
     'Anything to thaw, soften or bring to room temperature if the recipe needs it. ' +
+    'ONE task per line, at most 3 ingredients in a line, each with its amount; never one long line listing many ingredients. ' +
+    'Write amounts with plain fractions like 1/2 or 1 1/2 (no symbols like ½). ' +
     'NEVER write a line about something the recipe does not need, never write "if needed", "if desired" or "(none for this recipe)": just leave it out. ' +
     'No generic lines like "wash your hands" or "clean the pans". Never repeat a cooking step. ' +
     `Write in ${String(locale || 'en').startsWith('es') ? 'Spanish' : 'English'}. No markdown.`;
@@ -71,7 +74,7 @@ async function askAi(recipe, locale) {
     const m = String(text).match(/\{[\s\S]*\}/);
     const parsed = m ? JSON.parse(m[0]) : null;
     const lines = (Array.isArray(parsed?.prep) ? parsed.prep : [])
-      .map((x) => String(x || '').replace(/^[\s•\-\d.)]+/, '').trim())
+      .map((x) => normalizeFractions(String(x || '').replace(/^\s*(?:[•\-*]\s*|\d+[.)]\s+)/, '').trim()))
       .filter(Boolean)
       .filter((x) => !SKIP_LINE.test(x))
       .slice(0, 10);

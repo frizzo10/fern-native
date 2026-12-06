@@ -79,13 +79,25 @@ function kitchenAmount(n, countable) {
   if (!whole && !best[1]) return '1/4';
   return [whole || '', best[1]].filter(Boolean).join(' ');
 }
+// "2 ½", "2 1/½", "½" -> "2 1/2", "1/2" (unicode fractions and the broken mixed form an AI sometimes writes).
+const UFRAC = { '½': '1/2', '¼': '1/4', '¾': '3/4', '⅓': '1/3', '⅔': '2/3', '⅛': '1/8' };
+export function normalizeFractions(text) {
+  if (typeof text !== 'string') return text;
+  return text
+    .replace(/\d+\s*\/\s*([½¼¾⅓⅔⅛])/g, '$1')
+    .replace(/(\d)\s*([½¼¾⅓⅔⅛])/g, '$1 $2')
+    .replace(/[½¼¾⅓⅔⅛]/g, (c) => UFRAC[c]);
+}
+// Oysters and clams are bought by the half dozen: a scaled count rounds up to 6, 12, 18...
+const BY_HALF_DOZEN = /^\s*(\d+)\s+((?:fresh\s+|large\s+|small\s+)?(?:oysters?|ostras?|ostiones?|clams?|almejas?)\b)/i;
 export function tidyScaledLine(text) {
   if (typeof text !== 'string') return text;
-  let s = text;
+  let s = normalizeFractions(text);
   const m = s.match(/\s(?:scaled|escalad[oa]s?|ajustad[oa]s?)\s+(?:to|a)\s+/gi);
   if (m) { const at = s.toLowerCase().lastIndexOf(m[m.length - 1].toLowerCase()); s = s.slice(at + m[m.length - 1].length); }
   const countable = COUNTABLE.test(s);
   s = s.replace(/\d+[.,]\d+/g, (num) => kitchenAmount(parseFloat(num.replace(',', '.')), countable));
+  s = s.replace(BY_HALF_DOZEN, (all, n, rest) => `${Math.max(6, Math.ceil(Number(n) / 6) * 6)} ${rest}`);
   return s.trim();
 }
 
