@@ -32,6 +32,16 @@ export function toShoppingName(line) {
     s = keepNoun(s);                                    // "garlic, minced" -> "garlic"; "boneless, skinless chicken" stays whole
     s = s.replace(SIZE, ' ').replace(PREP, ' ');
     s = s.replace(/\s+/g, ' ').replace(/^(?:of|and|or)\s+/i, '').replace(/[\s.:-]+$/, '').trim();
+    // Zest or fresh juice of a citrus fruit is bought as the whole fruit: "lime zest" -> "Limes".
+    const citrus = original.match(/\b(lime|lemon|orange|grapefruit)s?\b/i);
+    if (citrus) {
+        const fruit = citrus[1].toLowerCase();
+        const zest = /\b(zest|zested|rind|peel)\b/i.test(original);
+        const juice = /\b(juice|juiced)\b/i.test(original) && !/\b(bottled|concentrate|carton|frozen)\b/i.test(original);
+        // Lime/lemon juice is squeezed from the fruit; orange/grapefruit juice only when fresh or "juice of".
+        const freshJuice = juice && (fruit === 'lime' || fruit === 'lemon' || /\b(fresh|freshly|squeezed|juice of)\b/i.test(original));
+        if (zest || freshJuice) return fruit.charAt(0).toUpperCase() + fruit.slice(1) + 's';
+    }
     if (s.length < 2) return original;
     return s.charAt(0).toUpperCase() + s.slice(1);
 }
