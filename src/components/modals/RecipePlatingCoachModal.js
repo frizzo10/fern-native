@@ -35,6 +35,7 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
   voiceRef.current = voice;
   const [part, setPart] = useState(null); // 'plate' | 'comp-<i>' | 'garnish' | 'sauce' | 'talk'
   const [talking, setTalking] = useState(false);
+  const [joking, setJoking] = useState(false); // a joke is playing: the chef holds up his puppet
   const runRef = useRef(0);
 
   const stopTalk = () => {
@@ -53,7 +54,7 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
     composition.forEach((c, i) => segs.push({ key: `comp-${i}`, text: `${t('cook_voice_step', { n: i + 1 })} ${c}` }));
     if (sauceApplication) segs.push({ key: 'sauce', text: t('plating_say_sauce', { text: sauceApplication }) });
     if (garnishes.length) segs.push({ key: 'garnish', text: t('plating_say_garnish', { list: garnishes.join(', ') }) });
-    if (jokeTime(0.4)) segs.push({ key: 'talk', text: chefJoke(t) });
+    if (jokeTime(0.4)) segs.push({ key: 'talk', text: chefJoke(t), joke: true });
     segs.push({ key: 'talk', text: pick('chef_done', 3) });
     setTalking(true);
     // Fetch every line at once, play them one after another.
@@ -63,6 +64,7 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
       if (run !== runRef.current) return;
       if (!uri) continue;
       setPart(segs[i].key);
+      setJoking(!!segs[i].joke);
       await new Promise((resolve) => {
         let done = false;
         const end = () => { if (!done) { done = true; resolve(); } };
@@ -231,7 +233,7 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
           </ScrollView>
         </View>
       </View>
-      {showChefFor(locale) ? <ChefPopIn talking={talking} size={170} bottom={30} onReplay={() => talkThrough()} resetKey={recipe?.id || recipe?.title} /> : null}
+      {showChefFor(locale) ? <ChefPopIn talking={talking} puppet={joking} size={170} bottom={30} onReplay={() => talkThrough()} resetKey={recipe?.id || recipe?.title} /> : null}
     </View>
   );
 }

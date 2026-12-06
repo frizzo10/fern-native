@@ -8,7 +8,7 @@ import useLanguage from '../hooks/useLanguage';
 
 const WAVE_MS = 1300;
 
-export default function ChefPopIn({ talking, size = 170, bottom = 160, right = 8, onReplay, resetKey }) {
+export default function ChefPopIn({ talking, puppet, size = 170, bottom = 160, right = 8, onReplay, resetKey }) {
   const { t } = useLanguage();
   const pop = useRef(new Animated.Value(0)).current; // 0 = hidden, 1 = shown
   const [hasTalked, setHasTalked] = useState(false);
@@ -58,7 +58,7 @@ export default function ChefPopIn({ talking, size = 170, bottom = 160, right = 8
       }}
     >
       <View pointerEvents="none" style={{ width: size, height: size }}>
-        <ChefFace talking={mouth} waving={waving} style={{ width: '100%', height: '100%' }} />
+        <ChefFace talking={mouth} waving={waving} puppet={!!puppet && !!talking && !waving} style={{ width: '100%', height: '100%' }} />
       </View>
       {canReplay ? (
         <TouchableOpacity

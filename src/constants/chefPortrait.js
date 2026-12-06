@@ -20,5 +20,12 @@ export const CHEF_WAVE_FRAMES = [
   require('../../assets/chef/chef-wave.png'),
   require('../../assets/chef/chef-wave-r.png'),
 ];
+// The chef holding his puppet (2026-12-06): shown when the chef tells one of his jokes; the puppet's jaw flaps.
+// Shut, half open, open.
+export const CHEF_PUPPET_FRAMES = [
+  require('../../assets/chef/chef-puppet.png'),
+  require('../../assets/chef/chef-puppet-mid.png'),
+  require('../../assets/chef/chef-puppet-open.png'),
+];
 export const CHEF_FULL = require('../../assets/chef/chef-full.png');
 export const showChefFor = (locale) => SHOW_CHEF_PORTRAIT && !!chefVoiceFor(locale);

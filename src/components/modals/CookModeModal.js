@@ -157,6 +157,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
   const [replay, setReplay] = useState(0);
   // True while the chef's voice is the one playing: the chef pops in on the right (ChefPopIn).
   const [chefTalking, setChefTalking] = useState(false);
+  const [chefJoking, setChefJoking] = useState(false); // the line playing is a joke: he holds up his puppet
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false);
   pausedRef.current = paused;
@@ -624,7 +625,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       // Every once in a while the chef adds a clean one-liner after his tip (at most one per cook).
       if (chef && chef.trick && chef.keyStep === real && !jokeToldRef.current && jokeTime(0.5)) {
         jokeToldRef.current = true;
-        segs.push({ text: chefJoke(t), voice: chefVoice });
+        segs.push({ text: chefJoke(t), voice: chefVoice, joke: true });
       }
       const parts = [];
       if (i === 0) parts.push(t('cook_voice_start', { title: recipeTitle || '' }));
@@ -635,7 +636,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       if (isLast && chef && chef.plate) {
         segs.push({ text: `${pick('chef_hello', 6)} ${pick('chef_plate', 3)} ${chef.plate}`, voice: chefVoice });
         if (chef.finish) segs.push({ text: `${pick('chef_finish', 2)} ${chef.finish}`, voice: chefVoice });
-        if (!jokeToldRef.current && jokeTime(0.5)) { jokeToldRef.current = true; segs.push({ text: chefJoke(t), voice: chefVoice }); }
+        if (!jokeToldRef.current && jokeTime(0.5)) { jokeToldRef.current = true; segs.push({ text: chefJoke(t), voice: chefVoice, joke: true }); }
         segs.push({ text: pick('chef_done', 3), voice: chefVoice });
       }
       return segs;
@@ -646,7 +647,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       if (!cache[i]) {
         cache[i] = Promise.all(segmentsFor(i).map((sg) =>
           voiceRef.current.prepareSpeech(sg.text, sg.voice ? { voice: sg.voice } : {})
-            .then((uri) => (uri ? { uri, chef: !!sg.voice } : null)).catch(() => null))).then((u) => u.filter(Boolean));
+            .then((uri) => (uri ? { uri, chef: !!sg.voice, joke: !!sg.joke } : null)).catch(() => null))).then((u) => u.filter(Boolean));
       }
       return cache[i];
     };
@@ -663,6 +664,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
         if (cancelled) { stepTalkingRef.current = false; setChefTalking(false); return; }
         if (k >= uris.length) { setChefTalking(false); rampMusic(fullVolRef.current); after(); return; }
         setChefTalking(!!uris[k].chef);
+        setChefJoking(!!uris[k].joke);
         const started = voiceRef.current.playPrepared(uris[k].uri, () => playFrom(k + 1));
         if (!started) { setChefTalking(false); rampMusic(fullVolRef.current); after(); }
       };
@@ -996,7 +998,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
         </View>
       </ImageBackground>
 
-      {showChefFor(locale) ? <ChefPopIn talking={chefTalking} size={190} bottom={insets.bottom + 150} onReplay={voiceOn ? hearChef : undefined} resetKey={`${visible ? 1 : 0}-${stepIndex}`} /> : null}
+      {showChefFor(locale) ? <ChefPopIn talking={chefTalking} puppet={chefJoking} size={190} bottom={insets.bottom + 150} onReplay={voiceOn ? hearChef : undefined} resetKey={`${visible ? 1 : 0}-${stepIndex}`} /> : null}
 
       {askOpen ? (
         <KeyboardAvoidingView
