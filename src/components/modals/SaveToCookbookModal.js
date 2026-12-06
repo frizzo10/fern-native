@@ -3,7 +3,8 @@ import { Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View 
 import useLanguage from '../../hooks/useLanguage';
 import { pickFirst } from '../../utils/recipeNormalize';
 import { colors, radius } from '../../constants/tokens';
-import { CUISINE_OPTIONS, CUISINE_OTHER_VALUE, MEAL_TYPE_OPTIONS } from '../../constants/recipeOptions';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { CUISINE_OPTIONS, CUISINE_OTHER_VALUE, MEAL_TYPE_OPTIONS, customMealTypes } from '../../constants/recipeOptions';
 
 const MY_RECIPES_ID = '';
 
@@ -82,6 +83,21 @@ export default function SaveToCookbookModal({
     const [mealType, setMealType] = useState('');
     const [customMeal, setCustomMeal] = useState('');
     const [activeField, setActiveField] = useState(null); // 'book' | 'cuisine' | 'mealType' | null
+    const [extraMeals, setExtraMeals] = useState([]);
+
+    // Meal types already used on saved recipes (incl. ones typed with "Other") join the list.
+    useEffect(() => {
+        if (!visible) return undefined;
+        let alive = true;
+        AsyncStorage.getItem('rv4_saved').then((raw) => {
+            let saved = [];
+            try { saved = JSON.parse(raw || '[]'); } catch (e) { saved = []; }
+            const list = customMealTypes(saved);
+            if (initialMealType && !MEAL_TYPE_OPTIONS.includes(initialMealType) && !list.includes(initialMealType)) list.push(initialMealType);
+            if (alive) setExtraMeals(list);
+        }).catch(() => {});
+        return () => { alive = false; };
+    }, [visible, initialMealType]);
 
     useEffect(() => {
         if (!visible) return;
@@ -89,9 +105,9 @@ export default function SaveToCookbookModal({
         const isKnownCuisine = CUISINE_OPTIONS.includes(initialCuisine);
         setCuisine(isKnownCuisine ? initialCuisine : (initialCuisine ? CUISINE_OTHER_VALUE : ''));
         setCustomCuisine(!isKnownCuisine ? (initialCuisine || '') : '');
-        const isKnownMeal = MEAL_TYPE_OPTIONS.includes(initialMealType);
-        setMealType(isKnownMeal ? initialMealType : (initialMealType ? CUISINE_OTHER_VALUE : ''));
-        setCustomMeal(!isKnownMeal ? (initialMealType || '') : '');
+        // A meal type that is not in the fixed list is still shown as itself (it joins the list below).
+        setMealType(initialMealType || '');
+        setCustomMeal('');
         setActiveField(null);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [visible, initialBookId, initialCuisine, initialMealType]);
@@ -111,6 +127,7 @@ export default function SaveToCookbookModal({
     ];
     const mealTypeOptions = [
         ...MEAL_TYPE_OPTIONS.map((m) => ({ value: m, label: m })),
+        ...extraMeals.filter((m) => !MEAL_TYPE_OPTIONS.includes(m)).map((m) => ({ value: m, label: `★ ${m}` })),
         { value: CUISINE_OTHER_VALUE, label: t('cuisine_other_option') },
     ];
 

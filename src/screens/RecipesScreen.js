@@ -1176,7 +1176,7 @@ export default function RecipesScreen({ user }) {
   const afterCuisine = useMemo(() => (fCuisine ? afterMeal.filter((r) => cuisineOf(r) === fCuisine) : afterMeal), [afterMeal, fCuisine]);
   const cuisineCounts = useMemo(() => {
     const c = {};
-    afterMeal.forEach((r) => { const k = cuisineOf(r); if (k && !/^(dinner|lunch|breakfast|dessert|snack|appetizer|main course|side dish|family)$/i.test(k)) c[k] = (c[k] || 0) + 1; });
+    afterMeal.forEach((r) => { const k = cuisineOf(r); if (k && !/^(dinner|lunch|breakfast|brunch|dessert|snack|appetizer|main course|side dish|soup|salad|baking|sauce|drinks?|cocktails?|smoothies?|family)$/i.test(k)) c[k] = (c[k] || 0) + 1; });
     return Object.entries(c).sort((a, b) => b[1] - a[1]);
   }, [afterMeal]);
   const dishCounts = useMemo(() => (
@@ -1458,7 +1458,7 @@ export default function RecipesScreen({ user }) {
   }, [selectedBookRecipes]);
   const bCuisineCounts = useMemo(() => {
     const c = {};
-    bAfterMeal.forEach((r) => { const k = cuisineOf(r); if (k && !/^(dinner|lunch|breakfast|dessert|snack|appetizer|main course|side dish|family)$/i.test(k)) c[k] = (c[k] || 0) + 1; });
+    bAfterMeal.forEach((r) => { const k = cuisineOf(r); if (k && !/^(dinner|lunch|breakfast|brunch|dessert|snack|appetizer|main course|side dish|soup|salad|baking|sauce|drinks?|cocktails?|smoothies?|family)$/i.test(k)) c[k] = (c[k] || 0) + 1; });
     return Object.entries(c).sort((a, b) => b[1] - a[1]);
   }, [bAfterMeal]);
   const bDishCounts = useMemo(() => (

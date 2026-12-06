@@ -10,7 +10,7 @@ const DISH_MATCH = {
   burger: /burger/i,
   vegetarian: /vegetarian|veggie|vegan/i,
 };
-const NOT_A_CUISINE = /^(dinner|lunch|breakfast|dessert|snack|appetizer|main course|side dish|family)$/i;
+const NOT_A_CUISINE = /^(dinner|lunch|breakfast|brunch|dessert|snack|appetizer|main course|side dish|soup|salad|baking|sauce|drinks?|cocktails?|smoothies?|family)$/i;
 
 export const mealOf = (r) => {
   const m = String((r && r.meal) || '').trim();
