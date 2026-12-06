@@ -6,12 +6,19 @@ import { chefVoiceFor } from '../services/cookChefService';
 
 export const SHOW_CHEF_PORTRAIT = true;
 export const CHEF_BUST = require('../../assets/chef/chef-bust.png');
-// Mouth shapes used by ChefFace while he talks (made from the same picture, 2026-12-06).
+// Mouth shapes used by ChefFace while he talks (2026-12-06; waist-up picture holding a whisk and a plate since 12-06 i).
 export const CHEF_BUST_FRAMES = [
   CHEF_BUST,
   require('../../assets/chef/chef-bust-mid.png'),
   require('../../assets/chef/chef-bust-open.png'),
   require('../../assets/chef/chef-bust-oo.png'),
+];
+// Waving pictures (same pose with one hand raised, 2026-12-06): the hand leaning left, upright, leaning right.
+// He waves with these when he first pops up, then switches to the talking pictures above (same framing).
+export const CHEF_WAVE_FRAMES = [
+  require('../../assets/chef/chef-wave-l.png'),
+  require('../../assets/chef/chef-wave.png'),
+  require('../../assets/chef/chef-wave-r.png'),
 ];
 export const CHEF_FULL = require('../../assets/chef/chef-full.png');
 export const showChefFor = (locale) => SHOW_CHEF_PORTRAIT && !!chefVoiceFor(locale);

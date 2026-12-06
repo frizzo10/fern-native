@@ -1,16 +1,19 @@
-// The chef pops up on the right side of the screen while he talks (grows in with a little bounce). Once in, he
-// stays still: only his mouth moves. When he finishes he stays where he is with a small "Replay" button under him, until
+// The chef pops up on the right side of the screen while he talks (grows in with a little bounce) and waves for
+// about a second each time he pops up (WAVE_MS), then his mouth moves while he talks. Otherwise he stays still. When he finishes he stays where he is with a small "Replay" button under him, until
 // `resetKey` changes (a new step, the sheet closing). Only the Replay button takes taps.
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Text, TouchableOpacity, View } from 'react-native';
 import ChefFace from './ChefFace';
 import useLanguage from '../hooks/useLanguage';
 
+const WAVE_MS = 1300;
+
 export default function ChefPopIn({ talking, size = 170, bottom = 160, right = 8, onReplay, resetKey }) {
   const { t } = useLanguage();
   const pop = useRef(new Animated.Value(0)).current; // 0 = hidden, 1 = shown
   const [hasTalked, setHasTalked] = useState(false);
   const [mouth, setMouth] = useState(false);
+  const [waving, setWaving] = useState(false);
 
   // A new step (or the sheet closing) hides him until he talks again.
   useEffect(() => {
@@ -28,7 +31,12 @@ export default function ChefPopIn({ talking, size = 170, bottom = 160, right = 8
   useEffect(() => {
     if (shown) {
       Animated.spring(pop, { toValue: 1, friction: 4, tension: 90, useNativeDriver: true }).start();
+      // A wave hello every time he pops up (not on Replay: he is already on screen then).
+      setWaving(true);
+      const id = setTimeout(() => setWaving(false), WAVE_MS);
+      return () => clearTimeout(id);
     } else {
+      setWaving(false);
       Animated.timing(pop, { toValue: 0, duration: 180, useNativeDriver: true }).start();
     }
   }, [shown, pop]);
@@ -50,7 +58,7 @@ export default function ChefPopIn({ talking, size = 170, bottom = 160, right = 8
       }}
     >
       <View pointerEvents="none" style={{ width: size, height: size }}>
-        <ChefFace talking={mouth} style={{ width: '100%', height: '100%' }} />
+        <ChefFace talking={mouth} waving={waving} style={{ width: '100%', height: '100%' }} />
       </View>
       {canReplay ? (
         <TouchableOpacity

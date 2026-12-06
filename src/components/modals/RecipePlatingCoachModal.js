@@ -231,7 +231,7 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
           </ScrollView>
         </View>
       </View>
-      {showChefFor(locale) ? <ChefPopIn talking={talking} size={150} bottom={30} onReplay={() => talkThrough()} resetKey={recipe?.id || recipe?.title} /> : null}
+      {showChefFor(locale) ? <ChefPopIn talking={talking} size={170} bottom={30} onReplay={() => talkThrough()} resetKey={recipe?.id || recipe?.title} /> : null}
     </View>
   );
 }
