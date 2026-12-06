@@ -15,7 +15,7 @@ import { fetchPlatingCoach } from '../../services/platingCoachService';
 import { useFernVoice } from '../../hooks/useFernVoice';
 import { chefVoiceFor } from '../../services/cookChefService';
 import { CHEF_FULL, showChefFor } from '../../constants/chefPortrait';
-import ChefFace from '../ChefFace';
+import ChefPopIn from '../ChefPopIn';
 import { chefJoke, jokeTime } from '../../utils/chefJokes';
 
 export default function RecipePlatingCoachModal({ visible, recipe, user, onClose }) {
@@ -35,16 +35,6 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
   voiceRef.current = voice;
   const [part, setPart] = useState(null); // 'plate' | 'comp-<i>' | 'garnish' | 'sauce' | 'talk'
   const [talking, setTalking] = useState(false);
-  const bob = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (!talking) { bob.stopAnimation(); bob.setValue(0); return undefined; }
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(bob, { toValue: 1, duration: 420, useNativeDriver: true }),
-      Animated.timing(bob, { toValue: 0, duration: 420, useNativeDriver: true }),
-    ]));
-    loop.start();
-    return () => loop.stop();
-  }, [talking, bob]);
   const runRef = useRef(0);
 
   const stopTalk = () => {
@@ -166,14 +156,6 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
               </View>
             ) : (
               <>
-                {talking && showChefFor(locale) ? (
-                  <View style={styles.chefTalkRow}>
-                    <Animated.View style={[styles.chefTalkFace, { transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -4] }) }, { rotate: bob.interpolate({ inputRange: [0, 1], outputRange: ['-2deg', '2deg'] }) }] }]}>
-                      <ChefFace talking style={{ width: '100%', height: '100%' }} />
-                    </Animated.View>
-                    <Text style={styles.chefTalkText}>{t('chef_badge_talking')}</Text>
-                  </View>
-                ) : null}
                 {asked && !talking ? (
                   <View style={styles.askCard}>
                     {showChefFor(locale) ? (
@@ -249,6 +231,7 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
           </ScrollView>
         </View>
       </View>
+      {showChefFor(locale) ? <ChefPopIn talking={talking} size={150} bottom={40} /> : null}
     </View>
   );
 }

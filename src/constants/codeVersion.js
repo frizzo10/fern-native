@@ -1,1 +1,1 @@
-export const CODE_VERSION = "12-06 d: chef talks";
+export const CODE_VERSION = "12-06 e: chef pops in";

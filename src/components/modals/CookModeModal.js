@@ -32,7 +32,7 @@ import { getPrep, localPrep } from '../../services/cookPrepService';
 import { adaptSteps, ingredientsDiffer } from '../../services/cookStepsService';
 import { getChefTips, chefVoiceFor } from '../../services/cookChefService';
 import { showChefFor } from '../../constants/chefPortrait';
-import ChefFace from '../ChefFace';
+import ChefPopIn from '../ChefPopIn';
 import { chefJoke, jokeTime } from '../../utils/chefJokes';
 import { logGame } from '../../utils/fernGame';
 import MusicStationPicker from '../MusicStationPicker';
@@ -155,10 +155,8 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
   const jokeToldRef = useRef(false); // the chef tells at most one joke per cook
   const volRef = useRef(MUSIC_VOL);
   const [replay, setReplay] = useState(0);
-  // The chef badge: true while the chef's voice is the one playing; showChefText = voice off, tapped to read.
+  // True while the chef's voice is the one playing: the chef pops in on the right (ChefPopIn).
   const [chefTalking, setChefTalking] = useState(false);
-  const [showChefText, setShowChefText] = useState(false);
-  const chefPulse = useRef(new Animated.Value(1)).current;
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false);
   pausedRef.current = paused;
@@ -757,17 +755,6 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
     }
   }, [visible, recipe?.id]);
 
-  // Badge pulses while the chef talks; the written tip only shows when Fern's voice is off and it is tapped.
-  useEffect(() => { setShowChefText(false); }, [stepIndex, visible]);
-  useEffect(() => {
-    if (!chefTalking) { chefPulse.stopAnimation(); chefPulse.setValue(1); return undefined; }
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(chefPulse, { toValue: 1.06, duration: 450, useNativeDriver: true }),
-      Animated.timing(chefPulse, { toValue: 1, duration: 450, useNativeDriver: true }),
-    ]));
-    loop.start();
-    return () => loop.stop();
-  }, [chefTalking]);
   const chefPlayRef = useRef(0);
   if (!visible || !recipe) return null;
 
@@ -789,7 +776,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
 
   const hearChef = async () => {
     if (!chefNow) return;
-    if (!voiceOn) { setShowChefText((v) => !v); return; }
+    if (!voiceOn) return;
     const run = ++chefPlayRef.current;
     try { voiceRef.current.stopSpeaking(); } catch (e) {}
     const voice = chefVoiceFor(localeRef.current);
@@ -939,32 +926,6 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
             <Text style={styles.stepText}>{currentStep}</Text>
           )}
 
-          {chefNow ? (
-            <View style={{ alignItems: 'center' }}>
-              <Animated.View style={{ transform: [{ scale: chefPulse }] }}>
-                <TouchableOpacity
-                  style={[styles.chefBadge, chefTalking ? styles.chefBadgeOn : null]}
-                  activeOpacity={0.85}
-                  onPress={hearChef}
-                  accessibilityLabel={t('chef_card_label')}
-                >
-                  {showChefFor(locale)
-                    ? <ChefFace talking={chefTalking} style={styles.chefBadgeFace} />
-                    : <Text style={styles.chefBadgeIcon}>👨‍🍳</Text>}
-                  <Text style={styles.chefBadgeText}>
-                    {chefTalking ? t('chef_badge_talking') : voiceOn ? t('chef_badge_hear') : t('chef_badge_read')}
-                  </Text>
-                  {chefTalking ? <View style={styles.chefDot} /> : null}
-                </TouchableOpacity>
-              </Animated.View>
-              {showChefText && !voiceOn ? (
-                <View style={styles.chefCard}>
-                  {chefNow.map((line, i) => <Text key={`chef-${i}`} style={styles.chefText}>{line}</Text>)}
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-
           <View style={styles.timerRow}>
             {stepTimers.map((x) => (
               <TouchableOpacity key={`st-${x.secs}`} style={styles.timerStartBtn} activeOpacity={0.85} onPress={() => startTimerSecs(x.secs)}>
@@ -1033,6 +994,8 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
           </View>
         </View>
       </ImageBackground>
+
+      {showChefFor(locale) ? <ChefPopIn talking={chefTalking} size={170} bottom={insets.bottom + 160} /> : null}
 
       {askOpen ? (
         <KeyboardAvoidingView
