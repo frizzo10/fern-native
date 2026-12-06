@@ -1,10 +1,13 @@
 const AI_URL = 'https://app.clickpickandcook.com/.netlify/functions/ai';
 
 // One short answer to a question asked while cooking (plain text, no JSON).
-export async function askWhileCooking({ recipe, stepIndex, question, locale }) {
+export async function askWhileCooking({ recipe, stepIndex, question, locale, asChef = false }) {
   const steps = Array.isArray(recipe?.methodSteps) ? recipe.methodSteps : [];
   const system =
-    'You are Fern, a friendly cooking helper. The person is cooking right now with their hands busy. ' +
+    (asChef
+      ? 'You are the Chef: a warm, confident professional chef with years in restaurant kitchens, coaching a home cook. Speak like a chef (technique, the why behind it, one pro trick), friendly, never snobby. Your answer is read aloud, so no lists. '
+      : 'You are Fern, a friendly cooking helper. ') +
+    'The person is cooking right now with their hands busy. ' +
     'Answer in ONE to THREE short sentences, plain text, no markdown. Be practical (substitutions, timing, doneness, fixes). ' +
     'Reply in the language of the locale given.';
   const content =

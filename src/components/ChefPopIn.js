@@ -1,6 +1,6 @@
 // The chef pops up on the right side of the screen while he talks (grows in with a little bounce) and waves for
 // about a second each time he pops up (WAVE_MS), then his mouth moves while he talks. Otherwise he stays still. When he finishes he stays where he is with a small "Replay" button under him, until
-// `resetKey` changes (a new step, the sheet closing). Only the Replay button takes taps.
+// `resetKey` changes (a new step, the sheet closing). Only the Replay button (and the chef himself, when `onPress` is given) takes taps.
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Text, TouchableOpacity, View } from 'react-native';
 import ChefFace from './ChefFace';
@@ -8,7 +8,7 @@ import useLanguage from '../hooks/useLanguage';
 
 const WAVE_MS = 1300;
 
-export default function ChefPopIn({ talking, puppet, size = 170, bottom = 160, right = 8, onReplay, resetKey }) {
+export default function ChefPopIn({ talking, puppet, size = 170, bottom = 160, right = 8, onReplay, onPress, resetKey }) {
   const { t } = useLanguage();
   const pop = useRef(new Animated.Value(0)).current; // 0 = hidden, 1 = shown
   const [hasTalked, setHasTalked] = useState(false);
@@ -57,9 +57,15 @@ export default function ChefPopIn({ talking, puppet, size = 170, bottom = 160, r
         transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.2, 1] }) }],
       }}
     >
-      <View pointerEvents="none" style={{ width: size, height: size }}>
-        <ChefFace talking={mouth} waving={waving} puppet={!!puppet && !!talking && !waving} style={{ width: '100%', height: '100%' }} />
-      </View>
+      {typeof onPress === 'function' ? (
+        <TouchableOpacity activeOpacity={0.85} onPress={onPress} accessibilityLabel={t('chef_ask_a11y')} style={{ width: size, height: size }}>
+          <ChefFace talking={mouth} waving={waving} puppet={!!puppet && !!talking && !waving} style={{ width: '100%', height: '100%' }} />
+        </TouchableOpacity>
+      ) : (
+        <View pointerEvents="none" style={{ width: size, height: size }}>
+          <ChefFace talking={mouth} waving={waving} puppet={!!puppet && !!talking && !waving} style={{ width: '100%', height: '100%' }} />
+        </View>
+      )}
       {canReplay ? (
         <TouchableOpacity
           onPress={onReplay}

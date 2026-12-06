@@ -33,6 +33,7 @@ import { adaptSteps, ingredientsDiffer } from '../../services/cookStepsService';
 import { getChefTips, chefVoiceFor, puppetVoiceFor } from '../../services/cookChefService';
 import { showChefFor } from '../../constants/chefPortrait';
 import ChefPopIn from '../ChefPopIn';
+import ChefFace from '../ChefFace';
 import { chefJoke, jokeTime } from '../../utils/chefJokes';
 import { logGame } from '../../utils/fernGame';
 import MusicStationPicker from '../MusicStationPicker';
@@ -142,6 +143,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
   const [askText, setAskText] = useState('');
   const [askBusy, setAskBusy] = useState(false);
   const [askAnswer, setAskAnswer] = useState('');
+  const [askChef, setAskChef] = useState(false); // the ask card is talking to the chef (answer spoken in his voice)
   const [music, setMusic] = useState('jazz');
   const [musicLoaded, setMusicLoaded] = useState(false);
   const playerRef = useRef(null);
@@ -794,6 +796,26 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
     playAt(0);
   };
 
+  // The chef answers out loud: he pops in, waves, and his mouth moves while he talks.
+  const speakAsChef = async (text) => {
+    if (!voiceOnRef.current || !text) return;
+    const run = ++chefPlayRef.current;
+    try { voiceRef.current.stopSpeaking(); } catch (e) {}
+    const uri = await voiceRef.current.prepareSpeech(text, { voice: chefVoiceFor(localeRef.current) }).catch(() => null);
+    if (!uri || run !== chefPlayRef.current) return;
+    rampMusic(MUSIC_VOL_DUCKED);
+    setChefJoking(false);
+    setChefTalking(true);
+    const done = () => { if (run === chefPlayRef.current) { setChefTalking(false); rampMusic(fullVolRef.current); } };
+    if (!voiceRef.current.playPrepared(uri, done)) done();
+  };
+
+  const openAsk = (chef) => {
+    setAskChef(!!chef);
+    setAskAnswer('');
+    setAskOpen(true);
+  };
+
   const sendAsk = async () => {
     const q = askText.trim();
     if (!q || askBusy) return;
@@ -801,9 +823,10 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
     setAskBusy(true);
     setAskAnswer('');
     try {
-      const a = await askWhileCooking({ recipe, stepIndex, question: q, locale });
+      const a = await askWhileCooking({ recipe, stepIndex, question: q, locale, asChef: askChef });
       setAskAnswer(a);
       setAskText('');
+      if (askChef) speakAsChef(a);
     } catch (e) {
       setAskAnswer(t('cook_ask_failed'));
     } finally {
@@ -998,7 +1021,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
         </View>
       </ImageBackground>
 
-      {showChefFor(locale) ? <ChefPopIn talking={chefTalking} puppet={chefJoking} size={190} bottom={insets.bottom + 150} onReplay={voiceOn ? hearChef : undefined} resetKey={`${visible ? 1 : 0}-${stepIndex}`} /> : null}
+      {showChefFor(locale) ? <ChefPopIn talking={chefTalking} puppet={chefJoking} size={190} bottom={insets.bottom + 150} onReplay={voiceOn ? hearChef : undefined} onPress={() => openAsk(true)} resetKey={`${visible ? 1 : 0}-${stepIndex}`} /> : null}
 
       {askOpen ? (
         <KeyboardAvoidingView
@@ -1008,7 +1031,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
         >
           <View style={styles.askCard}>
             <View style={styles.askHead}>
-              <Text style={styles.askTitle}>🌿 {t('cook_ask_title')}</Text>
+              <Text style={styles.askTitle}>{askChef ? `👨‍🍳 ${t('cook_ask_chef_title')}` : `🌿 ${t('cook_ask_title')}`}</Text>
               <TouchableOpacity onPress={() => setAskOpen(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                 <Text style={styles.askX}>×</Text>
               </TouchableOpacity>
@@ -1020,7 +1043,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
                 style={styles.askInput}
                 value={askText}
                 onChangeText={setAskText}
-                placeholder={t('cook_ask_placeholder')}
+                placeholder={t(askChef ? 'cook_ask_chef_ph' : 'cook_ask_placeholder')}
                 placeholderTextColor="rgba(236,242,230,0.55)"
                 maxLength={300}
                 returnKeyType="send"
@@ -1033,14 +1056,26 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
           </View>
         </KeyboardAvoidingView>
       ) : (
-        <TouchableOpacity
-          style={[styles.askFab, { bottom: insets.bottom + 90 }]}
-          activeOpacity={0.85}
-          onPress={() => setAskOpen(true)}
-          accessibilityLabel={t('cook_ask_title')}
-        >
-          <Text style={styles.askFabText}>🌿</Text>
-        </TouchableOpacity>
+        <>
+          <TouchableOpacity
+            style={[styles.askFab, { bottom: insets.bottom + 90 }]}
+            activeOpacity={0.85}
+            onPress={() => openAsk(false)}
+            accessibilityLabel={t('cook_ask_title')}
+          >
+            <Text style={styles.askFabText}>🌿</Text>
+          </TouchableOpacity>
+          {showChefFor(locale) && !chefTalking ? (
+            <TouchableOpacity
+              style={[styles.askFab, styles.chefFab, { bottom: insets.bottom + 90 }]}
+              activeOpacity={0.85}
+              onPress={() => openAsk(true)}
+              accessibilityLabel={t('chef_ask_a11y')}
+            >
+              <ChefFace style={{ width: 96, height: 96, marginTop: 36 }} />
+            </TouchableOpacity>
+          ) : null}
+        </>
       )}
 
       {subFor ? (
@@ -1134,6 +1169,7 @@ const styles = StyleSheet.create({
   timerChipX: { color: '#FFFFFF', fontSize: 22, lineHeight: 24 },
   askFab: { position: 'absolute', right: 18, width: 56, height: 56, borderRadius: 28, backgroundColor: '#4E7A54', alignItems: 'center', justifyContent: 'center', elevation: 6, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
   askFabText: { fontSize: 26 },
+  chefFab: { right: 82, backgroundColor: '#FFF8EC', borderWidth: 2, borderColor: '#FFD27A', overflow: 'hidden' },
   askWrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end' },
   askCard: { margin: 12, padding: 14, borderRadius: 18, backgroundColor: 'rgba(30,50,36,0.96)' },
   askHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },

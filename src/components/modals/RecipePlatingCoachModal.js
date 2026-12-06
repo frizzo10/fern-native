@@ -36,12 +36,14 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
   const [part, setPart] = useState(null); // 'plate' | 'comp-<i>' | 'garnish' | 'sauce' | 'talk'
   const [talking, setTalking] = useState(false);
   const [joking, setJoking] = useState(false); // a joke is playing: the chef holds up his puppet
+  const [voiceLive, setVoiceLive] = useState(false); // his voice is actually playing (pop-in waits for this, not for the fetch)
   const runRef = useRef(0);
 
   const stopTalk = () => {
     runRef.current += 1;
     try { voiceRef.current.stopSpeaking(); } catch (e) { /* ignore */ }
     setTalking(false);
+    setVoiceLive(false);
     setPart(null);
   };
 
@@ -65,6 +67,7 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
       if (!uri) continue;
       setPart(segs[i].key);
       setJoking(!!segs[i].joke);
+      setVoiceLive(true);
       await new Promise((resolve) => {
         let done = false;
         const end = () => { if (!done) { done = true; resolve(); } };
@@ -74,6 +77,7 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
       if (run !== runRef.current) return;
     }
     setTalking(false);
+    setVoiceLive(false);
     setPart(null);
   };
 
@@ -233,7 +237,7 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
           </ScrollView>
         </View>
       </View>
-      {showChefFor(locale) ? <ChefPopIn talking={talking} puppet={joking} size={170} bottom={30} onReplay={() => talkThrough()} resetKey={recipe?.id || recipe?.title} /> : null}
+      {showChefFor(locale) ? <ChefPopIn talking={voiceLive} puppet={joking} size={170} bottom={30} onReplay={() => talkThrough()} resetKey={recipe?.id || recipe?.title} /> : null}
     </View>
   );
 }
