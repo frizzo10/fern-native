@@ -17,7 +17,7 @@ const ingHash = (r) => {
   for (let i = 0; i < txt.length; i += 1) h = ((h << 5) - h + txt.charCodeAt(i)) | 0;
   return (h >>> 0).toString(36);
 };
-const keyOf = (r, locale) => `v3|${locale || 'en'}|${String(r?.id || r?.title || '').slice(0, 100)}|${(r?.methodSteps || []).length}|${ingHash(r)}`;
+const keyOf = (r, locale) => `v4|${locale || 'en'}|${String(r?.id || r?.title || '').slice(0, 100)}|${(r?.methodSteps || []).length}|${ingHash(r)}`;
 
 const PREP_WORDS = /\b(chopped|diced|minced|sliced|grated|shredded|peeled|cubed|julienned|zested|juiced|crushed|beaten|softened|melted|room temperature|drained|rinsed|thawed|toasted|trimmed|halved|quartered|picad[oa]s?|cortad[oa]s?|rallad[oa]s?|derretid[oa]s?)\b/i;
 
@@ -38,6 +38,24 @@ export function localPrep(recipe, locale = 'en') {
 // Safety net: drop lines the AI should not write (things the recipe does not need, hygiene filler).
 const SKIP_LINE = /\b(if needed|if necessary|if desired|if using|not needed|not required|none for this|wash your hands|clean (the|your)|si es necesario|si lo deseas|no se necesita|lávate las manos)\b|\(none\b|\(ninguno/i;
 
+// "to taste" seasonings are never measured ahead.
+const BARE_SEASONING = /^(?:and\s+|y\s+)?(?:salt|pepper|black pepper|salt and pepper|sal|pimienta|sal y pimienta)\.?$/i;
+
+// The AI sometimes ignores "at most 3 ingredients a line" and writes one long list.
+// Split "Measure a, b, c, d, e" into lines of up to 3 items, each starting with the same verb,
+// and drop bare salt / pepper from those lists.
+export function splitLongLine(line) {
+  const m = String(line).match(/^(\S+)\s+(.*)$/);
+  if (!m) return [line];
+  const verb = m[1];
+  const items = m[2].split(/,\s*|\s+(?:and|y)\s+(?=\d)/).map((x) => x.trim().replace(/\.$/, '')).filter(Boolean);
+  if (items.length <= 3) return [line];
+  const kept = items.filter((x) => !BARE_SEASONING.test(x));
+  const out = [];
+  for (let i = 0; i < kept.length; i += 3) out.push(`${verb} ${kept.slice(i, i + 3).join(', ')}`);
+  return out.length ? out : [line];
+}
+
 async function readCache() {
   try { return JSON.parse((await AsyncStorage.getItem(CACHE_KEY)) || '{}') || {}; } catch (e) { return {}; }
 }
@@ -52,6 +70,8 @@ async function askAi(recipe, locale) {
     'eggs are cracked into a bowl and beaten or whisked (never minced or chopped); cheese is grated; liquids are measured. ' +
     'Anything to thaw, soften or bring to room temperature if the recipe needs it. ' +
     'ONE task per line, at most 3 ingredients in a line, each with its amount; never one long line listing many ingredients. ' +
+    'Say how to prepare whole foods the recipe uses in part: fruit to halve and scoop (passion fruit pulp), a lime or lemon to zest or juice, avocado to pit, citrus to segment. ' +
+    'Never list salt or pepper (they go in to taste). Never write a line that only moves food without doing something to it (no "place the chicken in a bowl"); say what to do with it instead (pat dry, trim, season). ' +
     'Write amounts with plain fractions like 1/2 or 1 1/2 (no symbols like ½). ' +
     'NEVER write a line about something the recipe does not need, never write "if needed", "if desired" or "(none for this recipe)": just leave it out. ' +
     'No generic lines like "wash your hands" or "clean the pans". Never repeat a cooking step. ' +
@@ -77,6 +97,7 @@ async function askAi(recipe, locale) {
       .map((x) => normalizeFractions(String(x || '').replace(/^\s*(?:[•\-*]\s*|\d+[.)]\s+)/, '').trim()))
       .filter(Boolean)
       .filter((x) => !SKIP_LINE.test(x))
+      .flatMap(splitLongLine)
       .slice(0, 10);
     return lines.length >= 2 ? lines : null;
   } finally {
