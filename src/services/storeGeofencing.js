@@ -22,7 +22,11 @@ import { isStoreShopper } from './householdService';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import { translations } from '../constants/translations';
-import { fmtMoney, loadLedger, summarizeSince } from '../utils/savings';
+import { fmtMoney, loadLedger, summarizeSince, loadWeekDeals, isStoreCleared } from '../utils/savings';
+import { dealsForStore } from '../utils/flyerStore';
+import { fetchStoreDeals } from './storeDealsService';
+import { getAuthToken } from './authToken';
+import * as SecureStore from 'expo-secure-store';
 
 export const GEOFENCE_TASK = 'fern-store-geofence';
 export const GEOFENCE_RADIUS_M = 100;      // ~330 ft; 300 m, 200 m, 125 m: neighbouring stores still fired (Harris Teeter / Walmart); set to 100 m 2026-11-21
@@ -119,10 +123,36 @@ async function hasProMax() {
   return tiers.includes('pro_max');
 }
 
-async function arrivalBody() {
+// How many sale items this week's circular for this store has: on the phone first, else one a shopper shared.
+// 0 = nobody has scanned it (or the shopper cleared it). Runs in the background task too, so the token is read
+// from the Keychain when the app's memory copy is empty. Any failure counts as "not scanned".
+async function circularCount(name) {
+  try {
+    if (await isStoreCleared(name)) return 0;
+    const wk = await loadWeekDeals();
+    const mine = dealsForStore(Array.isArray(wk) ? wk : (wk?.deals || []), name);
+    if (mine.length) return mine.length;
+    let token = getAuthToken();
+    if (!token) {
+      try { token = JSON.parse((await SecureStore.getItemAsync('fern_user')) || 'null')?.token || null; } catch (e) { token = null; }
+    }
+    if (!token) return 0;
+    const shared = await fetchStoreDeals({ token, stores: [name] });
+    return shared.reduce((n, s) => n + (Array.isArray(s?.items) ? s.items.length : 0), 0);
+  } catch (e) {
+    return 0;
+  }
+}
+
+async function arrivalBody(name) {
   let locale = 'en';
   try { locale = (await AsyncStorage.getItem(LOCALE_KEY)) || 'en'; } catch (e) { /* default */ }
   const dict = translations[locale] || translations.en;
+  const count = await circularCount(name);
+  if (count > 0) {
+    const txt = dict.geofence_arrived_body_ready || translations.en.geofence_arrived_body_ready;
+    return String(txt).replace('{count}', String(count));
+  }
   // The whole trip (flyer, sales, coupons, a week of dinners) is open to every plan for now.
   return dict.geofence_arrived_body_pro_max || translations.en.geofence_arrived_body_pro_max;
 }
@@ -140,7 +170,7 @@ export async function notifyArrival(name) {
   await Notifications.scheduleNotificationAsync({
     content: {
       title: `🛒 ${name}`,
-      body: await arrivalBody(),
+      body: await arrivalBody(name),
       // Fern's spoken welcome, built into the app from 1.1.12 (iOS plays the normal sound when the file isn't there).
       sound: await arrivalSoundName(),
       data: { store: name, type: 'store_arrival' },
