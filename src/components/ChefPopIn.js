@@ -8,7 +8,7 @@ import useLanguage from '../hooks/useLanguage';
 
 const WAVE_MS = 1300;
 
-export default function ChefPopIn({ talking, puppet, size = 170, bottom = 160, right = 8, onReplay, onPress, resetKey }) {
+export default function ChefPopIn({ talking, puppet, size = 170, bottom = 160, right = 8, onReplay, onPress, resetKey, stayAfter = true }) {
   const { t } = useLanguage();
   const pop = useRef(new Animated.Value(0)).current; // 0 = hidden, 1 = shown
   const [hasTalked, setHasTalked] = useState(false);
@@ -27,7 +27,16 @@ export default function ChefPopIn({ talking, puppet, size = 170, bottom = 160, r
     if (talking) setHasTalked(true);
   }, [talking]);
 
-  const shown = !!talking || hasTalked;
+  // stayAfter=false (Cook Mode): he leaves 0.7 s after he stops talking (a short gap between two of his lines
+  // doesn't make him duck out), so he never sits on the step text.
+  const [lingering, setLingering] = useState(false);
+  useEffect(() => {
+    if (stayAfter) return undefined;
+    if (talking) { setLingering(true); return undefined; }
+    const id = setTimeout(() => setLingering(false), 700);
+    return () => clearTimeout(id);
+  }, [talking, stayAfter]);
+  const shown = stayAfter ? (!!talking || hasTalked) : (!!talking || lingering);
   useEffect(() => {
     if (shown) {
       Animated.spring(pop, { toValue: 1, friction: 4, tension: 90, useNativeDriver: true }).start();
@@ -42,7 +51,7 @@ export default function ChefPopIn({ talking, puppet, size = 170, bottom = 160, r
   }, [shown, pop]);
 
 
-  const canReplay = hasTalked && !talking && typeof onReplay === 'function';
+  const canReplay = stayAfter && hasTalked && !talking && typeof onReplay === 'function';
 
   return (
     <Animated.View
