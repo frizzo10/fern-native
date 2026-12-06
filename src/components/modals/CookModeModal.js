@@ -911,6 +911,9 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
           </View>
 
           <Text style={styles.stepCounter}>{off && stepIndex === 0 ? t('cook_prep_label') : t('cook_mode_step_of', { current: stepIndex + 1 - off, total: total - off })}</Text>
+          {recipe?.originalServings && recipe?.servings && String(recipe.servings) !== String(recipe.originalServings) ? (
+            <Text style={styles.scaledNote}>↕ {t('scale_banner', { count: recipe.servings })}</Text>
+          ) : null}
           {recipe?.stepsAdapted ? <Text style={styles.adaptedNote}>✓ {t('cook_steps_adapted')}</Text> : null}
           {off && stepIndex === 0 ? (
             recipe.prepLoading ? (
@@ -1267,6 +1270,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     letterSpacing: 2,
   },
+  scaledNote: { color: '#F1E9D8', fontFamily: 'Jost-Bold', fontSize: 13, textAlign: 'center', marginTop: 4 },
   adaptedNote: { color: '#C8D6BE', fontFamily: 'Jost-SemiBold', fontSize: 12, textAlign: 'center', marginTop: 2 },
   prepLoading: { marginTop: 16, alignItems: 'center', gap: 8 },
   prepLoadingText: { color: '#ECF2E6', fontFamily: 'Jost-SemiBold', fontSize: 15 },

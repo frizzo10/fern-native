@@ -29,7 +29,7 @@ import { pickPhotoFromCamera, pickPhotoFromLibrary } from '../services/photoPick
 import { uploadPhoto } from '../services/uploadPhotoService';
 import { createRecipeShareLink } from '../services/shareService';
 import { translateRecipes } from '../services/translateService';
-import ScaleRecipeModal from './modals/ScaleRecipeModal';
+import ScaleRecipeModal, { ScaleSaveLinks } from './modals/ScaleRecipeModal';
 import RecipeWinePairingModal from './modals/RecipeWinePairingModal';
 import RecipePlatingCoachModal from './modals/RecipePlatingCoachModal';
 import CookModeModal from './modals/CookModeModal';
@@ -835,11 +835,21 @@ export default function RecipeDetailModal({
 
                   <Text style={styles.overlaySectionTitle}>{t('ingredients_title')} <Text style={styles.overlayServings}>• {shownServings} {t('servings_label')}</Text></Text>
                   {scaledView ? (
-                    <View style={styles.scaledBanner}>
-                      <Text style={styles.scaledBannerText}>{t('scale_banner', { count: scaledView.servings })}</Text>
-                      <TouchableOpacity onPress={() => applyScaled(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                        <Text style={styles.scaledBannerLink}>{t('scale_show_original')}</Text>
-                      </TouchableOpacity>
+                    <View style={styles.scaledBannerWrap}>
+                      <View style={styles.scaledBanner}>
+                        <Text style={styles.scaledBannerText}>↕ {t('scale_banner', { count: scaledView.servings })}</Text>
+                        <TouchableOpacity onPress={() => applyScaled(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                          <Text style={styles.scaledBannerLink}>{t('scale_show_original')}</Text>
+                        </TouchableOpacity>
+                      </View>
+                      <ScaleSaveLinks
+                        recipe={recipe}
+                        servings={scaledView.servings}
+                        ingredients={scaledView.ingredients}
+                        from={recipe?.servings || 4}
+                        user={user}
+                        canReplace={isAlreadySaved}
+                      />
                     </View>
                   ) : null}
 
@@ -1227,17 +1237,19 @@ const TEXT_LEVEL_KEY = 'fern_recipe_text_level';
 const TEXT_SCALES = [1, 1.3, 1.6, 2];
 
 const styles = StyleSheet.create({
-  scaledBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
+  scaledBannerWrap: {
     marginTop: 6,
     marginBottom: 4,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
     backgroundColor: '#DDE7D5',
+  },
+  scaledBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
   },
   scaledBannerText: {
     flex: 1,

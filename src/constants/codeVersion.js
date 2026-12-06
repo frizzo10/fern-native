@@ -1,1 +1,1 @@
-export const CODE_VERSION = "12-05 zb: Get ready list ready after scaling";
+export const CODE_VERSION = "12-05 zc: one-tap scale, short sheet";

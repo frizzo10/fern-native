@@ -18,14 +18,15 @@ import { fetchScaledRecipe } from '../../services/scaleRecipeService';
 import { useSync } from '../../hooks/useSync';
 import { saveScaledCopy, replaceWithScaled } from '../../services/scaledRecipeSave';
 
-// The three things to do with a scaled recipe. Its own component so useSync only mounts once there is a result.
-function ScaleResultActions({ recipe, result, user, canReplace, onApply, onClose }) {
+// Save choices for scaled amounts, shown as small links on the recipe viewer's "Scaled to serve N" bar.
+// Its own component so useSync only mounts while a scaled view is showing.
+export function ScaleSaveLinks({ recipe, servings, ingredients, from, user, canReplace }) {
   const { t } = useLanguage();
   const { pushChangedFromStorage } = useSync(user);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
-  const ingredients = result.ingredients.map((r) => r.now).filter(Boolean);
+  useEffect(() => { setMsg(''); setErr(''); }, [servings]);
 
   const run = async (kind) => {
     if (busy) return;
@@ -34,15 +35,13 @@ function ScaleResultActions({ recipe, result, user, canReplace, onApply, onClose
     try {
       if (kind === 'copy') {
         const title = await saveScaledCopy({
-          recipe, servings: result.to, ingredients, pushChangedFromStorage,
-          title: t('scale_copy_title', { title: recipe?.title || '', count: result.to }),
+          recipe, servings, ingredients, pushChangedFromStorage,
+          title: t('scale_copy_title', { title: recipe?.title || '', count: servings }),
         });
-        onApply?.({ servings: result.to, ingredients });
         setMsg(t('scale_saved_copy', { title }));
       } else {
-        await replaceWithScaled({ recipe, servings: result.to, ingredients, pushChangedFromStorage });
-        onApply?.({ servings: result.to, ingredients });
-        setMsg(t('scale_saved_replace', { count: result.to }));
+        await replaceWithScaled({ recipe, servings, ingredients, pushChangedFromStorage });
+        setMsg(t('scale_saved_replace', { count: servings }));
       }
     } catch (e) {
       setErr(t('scale_save_failed'));
@@ -51,42 +50,18 @@ function ScaleResultActions({ recipe, result, user, canReplace, onApply, onClose
     }
   };
 
-  if (msg) {
-    return (
-      <View style={styles.actionsWrap}>
-        <Text style={styles.doneText}>✓ {msg}</Text>
-        <TouchableOpacity style={styles.actionBtn} activeOpacity={0.85} onPress={onClose}>
-          <Text style={styles.actionBtnText}>{t('close_btn')}</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
+  if (msg) return <Text style={styles.linkDone}>✓ {msg}</Text>;
   return (
-    <View style={styles.actionsWrap}>
-      <TouchableOpacity
-        style={styles.actionBtn}
-        activeOpacity={0.85}
-        disabled={!!busy}
-        onPress={() => { onApply?.({ servings: result.to, ingredients }); onClose?.(); }}
-      >
-        <Text style={styles.actionBtnText}>{t('scale_use_btn')}</Text>
-        <Text style={styles.actionSub}>{t('scale_use_sub')}</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={styles.actionBtnAlt} activeOpacity={0.85} disabled={!!busy} onPress={() => run('copy')}>
+    <View style={styles.linkRow}>
+      <TouchableOpacity disabled={!!busy} onPress={() => run('copy')} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}>
         {busy === 'copy' ? <ActivityIndicator size="small" color="#3F5645" /> : (
-          <>
-            <Text style={styles.actionBtnAltText}>{t('scale_save_copy_btn', { count: result.to })}</Text>
-            <Text style={styles.actionSubAlt}>{t('scale_save_copy_sub')}</Text>
-          </>
+          <Text style={styles.linkText}>{t('scale_link_copy')}</Text>
         )}
       </TouchableOpacity>
       {canReplace ? (
-        <TouchableOpacity style={styles.actionBtnAlt} activeOpacity={0.85} disabled={!!busy} onPress={() => run('replace')}>
+        <TouchableOpacity disabled={!!busy} onPress={() => run('replace')} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}>
           {busy === 'replace' ? <ActivityIndicator size="small" color="#3F5645" /> : (
-            <>
-              <Text style={styles.actionBtnAltText}>{t('scale_replace_btn', { count: result.to })}</Text>
-              <Text style={styles.actionSubAlt}>{t('scale_replace_sub', { from: result.from })}</Text>
-            </>
+            <Text style={styles.linkText}>{t('scale_link_replace', { from })}</Text>
           )}
         </TouchableOpacity>
       ) : null}
@@ -97,7 +72,7 @@ function ScaleResultActions({ recipe, result, user, canReplace, onApply, onClose
 
 const QUICK_SERVINGS = [1, 2, 3, 4, 6, 8, 10, 12, 16];
 
-export default function ScaleRecipeModal({ visible, recipe, token, user, canReplace, onApply, onClose, autoTarget }) {
+export default function ScaleRecipeModal({ visible, recipe, token, onApply, onClose, autoTarget }) {
   const { t, locale } = useLanguage();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const currentServings = Number(recipe?.servings) || 4;
@@ -106,7 +81,6 @@ export default function ScaleRecipeModal({ visible, recipe, token, user, canRepl
   const [customServings, setCustomServings] = useState('');
   const [isScaling, setIsScaling] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState(null);
 
   useEffect(() => {
     if (visible) {
@@ -114,36 +88,28 @@ export default function ScaleRecipeModal({ visible, recipe, token, user, canRepl
       setCustomServings('');
       setIsScaling(false);
       setError('');
-      setResult(null);
     }
   }, [visible, recipe?.id]);
 
-  const handlePickQuick = (value) => {
-    if (value === currentServings) return; // scaling to the same number changes nothing
-    setTarget(value);
-    setCustomServings('');
-  };
-
-  const handleChangeCustom = (value) => {
-    const digitsOnly = value.replace(/[^0-9]/g, '');
-    setCustomServings(digitsOnly);
-    const parsed = parseInt(digitsOnly, 10);
-    setTarget(digitsOnly && parsed >= 1 && parsed <= 50 && parsed !== currentServings ? parsed : null);
-  };
-
-  const handleScale = async () => {
-    if (!target || isScaling || target === currentServings) return;
+  // One tap does it: scale, put the new amounts on the recipe, close. Saving is offered on the recipe itself.
+  const scaleTo = async (n) => {
+    if (!(n >= 1 && n <= 50) || n === currentServings || isScaling) return;
+    Keyboard.dismiss();
+    setTarget(n);
     setIsScaling(true);
     setError('');
     try {
       const { scaledIngredients } = await fetchScaledRecipe({
         ingredients: recipe?.ingredients || [],
         current: currentServings,
-        target,
+        target: n,
         locale,
         token,
       });
-      setResult({ from: currentServings, to: target, ingredients: scaledIngredients });
+      const lines = (scaledIngredients || []).map((r) => r.now).filter(Boolean);
+      if (!lines.length) throw new Error('empty');
+      onApply?.({ servings: n, ingredients: lines });
+      onClose?.();
     } catch (e) {
       setError(t('scale_recipe_error'));
     } finally {
@@ -151,19 +117,19 @@ export default function ScaleRecipeModal({ visible, recipe, token, user, canRepl
     }
   };
 
-  // Fern in the recipe viewer can ask for a scale ("make it for 6"): pick that number and scale at once.
+  // Fern in the recipe viewer can ask for a scale ("make it for 6"): scale at once.
   const autoRanRef = useRef(false);
   useEffect(() => { if (!visible) autoRanRef.current = false; }, [visible]);
   useEffect(() => {
     if (!visible || autoRanRef.current) return;
     const n = Number(autoTarget);
     if (!(n >= 1 && n <= 50) || n === currentServings) return;
-    if (target !== n) { setTarget(n); return; }
     autoRanRef.current = true;
-    handleScale();
-  }, [visible, autoTarget, target]); // eslint-disable-line react-hooks/exhaustive-deps
+    scaleTo(n);
+  }, [visible, autoTarget]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!visible || !recipe) return null;
+  const customN = parseInt(customServings, 10);
 
   return (
     <View style={[styles.overlayRoot, { width: screenWidth, height: screenHeight }]}>
@@ -171,124 +137,68 @@ export default function ScaleRecipeModal({ visible, recipe, token, user, canRepl
         style={styles.backdrop}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
+        <TouchableWithoutFeedback onPress={isScaling ? undefined : onClose}>
+          <View style={{ flex: 1 }} />
+        </TouchableWithoutFeedback>
         <View style={styles.sheet}>
-            <View style={styles.headerRow}>
-              <View style={styles.headerTextWrap}>
-                <Text style={styles.title}>{t('scale_recipe_title')}</Text>
-                <Text style={styles.subtitle}>{t('scale_recipe_subtitle')}</Text>
-              </View>
-              <TouchableOpacity style={styles.closeBtn} activeOpacity={0.85} onPress={onClose}>
-                <Text style={styles.closeText}>×</Text>
+          <View style={styles.headerRow}>
+            <View style={styles.headerTextWrap}>
+              <Text style={styles.title}>{t('scale_recipe_title')}</Text>
+              <Text style={styles.subtitle}>{t('scale_pick_hint', { count: currentServings })}</Text>
+            </View>
+            <TouchableOpacity style={styles.closeBtn} activeOpacity={0.85} onPress={onClose}>
+              <Text style={styles.closeText}>×</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.body}>
+            <View style={styles.quickGrid}>
+              {QUICK_SERVINGS.map((value) => {
+                const isCurrent = value === currentServings;
+                const isSelected = value === target;
+                return (
+                  <TouchableOpacity
+                    key={`serving-${value}`}
+                    style={[
+                      styles.quickBtn,
+                      isSelected ? styles.quickBtnSelected : null,
+                      isCurrent && !isSelected ? styles.quickBtnCurrent : null,
+                    ]}
+                    activeOpacity={isCurrent ? 1 : 0.85}
+                    disabled={isCurrent || isScaling}
+                    onPress={() => scaleTo(value)}
+                  >
+                    {isScaling && isSelected ? <ActivityIndicator size="small" color="#3F5645" /> : (
+                      <Text style={[styles.quickBtnText, isCurrent ? styles.quickBtnTextCurrent : null]}>{value}</Text>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <View style={styles.customRow}>
+              <TextInput
+                value={customServings}
+                onChangeText={(v) => setCustomServings(v.replace(/[^0-9]/g, '').slice(0, 2))}
+                placeholder={t('custom_serving_placeholder')}
+                placeholderTextColor="#8A9A85"
+                keyboardType="number-pad"
+                returnKeyType="go"
+                onSubmitEditing={() => scaleTo(customN)}
+                style={styles.customInput}
+              />
+              <TouchableOpacity
+                style={[styles.goBtn, !(customN >= 1 && customN <= 50 && customN !== currentServings) || isScaling ? styles.goBtnDisabled : null]}
+                disabled={!(customN >= 1 && customN <= 50 && customN !== currentServings) || isScaling}
+                onPress={() => scaleTo(customN)}
+              >
+                <Text style={styles.goBtnText}>{t('scale_go_btn')}</Text>
               </TouchableOpacity>
             </View>
 
-            <ScrollView
-              style={styles.scroll}
-              showsVerticalScrollIndicator
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
-              nestedScrollEnabled
-              contentContainerStyle={styles.scrollContent}
-            >
-              <View style={styles.currentCard}>
-                <Text style={styles.currentLabel}>{t('current_recipe_label')}</Text>
-                <Text style={styles.currentTitle}>{recipe.title}</Text>
-                <Text style={styles.currentServes}>
-                  {t('currently_serves_label', { count: currentServings })}
-                </Text>
-              </View>
-
-              <Text style={styles.pickLabel}>{t('scale_to_serve_label')}</Text>
-              <View style={styles.quickGrid}>
-                {QUICK_SERVINGS.map((value) => {
-                  const isCurrent = value === currentServings;
-                  const isSelected = value === target;
-                  return (
-                    <TouchableOpacity
-                      key={`serving-${value}`}
-                      style={[
-                        styles.quickBtn,
-                        isSelected ? styles.quickBtnSelected : null,
-                        isCurrent && !isSelected ? styles.quickBtnCurrent : null,
-                      ]}
-                      activeOpacity={isCurrent ? 1 : 0.85}
-                      disabled={isCurrent}
-                      onPress={() => handlePickQuick(value)}
-                    >
-                      <Text style={styles.quickBtnText}>{value}</Text>
-                      {isCurrent ? <Text style={styles.quickBtnTag}>{t('current_serving_tag')}</Text> : null}
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              <Text style={styles.orCustomLabel}>{t('or_custom_label')}</Text>
-              <TextInput
-                value={customServings}
-                onChangeText={handleChangeCustom}
-                placeholder={t('custom_serving_placeholder')}
-                placeholderTextColor="#B0AEA9"
-                keyboardType="number-pad"
-                style={styles.customInput}
-              />
-
-              <TouchableOpacity
-                style={[styles.scaleBtn, (!target || isScaling) ? styles.scaleBtnDisabled : null]}
-                activeOpacity={0.85}
-                onPress={handleScale}
-                disabled={!target || isScaling}
-              >
-                <Text style={styles.scaleBtnText}>
-                  {isScaling ? t('scaling_ellipsis_btn') : t('scale_recipe_btn')}
-                </Text>
-              </TouchableOpacity>
-
-              {isScaling ? (
-                <View style={styles.loadingWrap}>
-                  <ActivityIndicator size="small" color="#4E7A54" />
-                  <Text style={styles.loadingText}>{t('adjusting_quantities_label')}</Text>
-                </View>
-              ) : null}
-
-              {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-              {result ? (
-                <View>
-                  <View style={styles.resultCard}>
-                    <Text style={styles.resultLabel}>{t('scaled_recipe_label')}</Text>
-                    <Text style={styles.resultServings}>
-                      {t('servings_arrow_label', { from: result.from, to: result.to })}
-                    </Text>
-                  </View>
-
-                  <View style={styles.ingredientsCard}>
-                    <Text style={styles.ingredientsLabel}>{t('scaled_ingredients_label')}</Text>
-                    {result.ingredients.map((row, idx) => (
-                      <View
-                        key={`scaled-ing-${idx}`}
-                        style={[
-                          styles.ingredientRow,
-                          idx === result.ingredients.length - 1 ? styles.ingredientRowLast : null,
-                        ]}
-                      >
-                        {row.was ? (
-                          <Text style={styles.wasText}>{t('was_prefix_label')} {row.was}</Text>
-                        ) : null}
-                        <Text style={styles.nowText}>{t('now_prefix_label')} {row.now}</Text>
-                      </View>
-                    ))}
-                  </View>
-                  <ScaleResultActions
-                    recipe={recipe}
-                    result={result}
-                    user={user}
-                    canReplace={canReplace}
-                    onApply={onApply}
-                    onClose={onClose}
-                  />
-                </View>
-              ) : null}
-            </ScrollView>
+            {isScaling ? <Text style={styles.loadingText}>{t('adjusting_quantities_label')}</Text> : null}
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          </View>
         </View>
       </KeyboardAvoidingView>
     </View>
@@ -403,15 +313,63 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 10,
   },
+  body: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 34,
+  },
+  quickBtnTextCurrent: {
+    color: '#8A9A85',
+  },
+  customRow: {
+    marginTop: 14,
+    flexDirection: 'row',
+    gap: 10,
+  },
+  goBtn: {
+    borderRadius: 12,
+    backgroundColor: '#4E7A54',
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 46,
+  },
+  goBtnDisabled: {
+    opacity: 0.45,
+  },
+  goBtnText: {
+    color: '#ECF2E6',
+    fontFamily: 'Jost-Bold',
+    fontSize: 15,
+  },
+  linkRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 16,
+    marginTop: 6,
+  },
+  linkText: {
+    color: '#3F6845',
+    fontFamily: 'Jost-Bold',
+    fontSize: 13,
+    textDecorationLine: 'underline',
+  },
+  linkDone: {
+    marginTop: 6,
+    color: '#3F6845',
+    fontFamily: 'Jost-Bold',
+    fontSize: 13,
+  },
   quickBtn: {
-    width: '30%',
+    width: '17.5%',
     borderWidth: 1,
     borderColor: '#C8D6BE',
     borderRadius: 12,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 16,
+    paddingVertical: 10,
+    minHeight: 46,
   },
   quickBtnCurrent: {
     backgroundColor: '#F1E9D8',
@@ -427,7 +385,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Jost-Bold',
     fontSize: 18,
   },
-  quickBtnTag: {
+  quickBtnTagUnused: {
     marginTop: 2,
     color: '#6B7F66',
     fontFamily: 'Jost-Bold',
@@ -443,6 +401,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   customInput: {
+    flex: 1,
     borderWidth: 1,
     borderColor: '#C8D6BE',
     borderRadius: 14,
@@ -451,7 +410,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Jost-Regular',
     fontSize: 14,
     paddingHorizontal: 14,
-    paddingVertical: 14,
+    paddingVertical: 11,
     textAlign: 'center',
   },
   scaleBtn: {
@@ -479,6 +438,8 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   loadingText: {
+    marginTop: 12,
+    textAlign: 'center',
     color: '#6B7F66',
     fontFamily: 'PlayfairDisplay-Italic',
     fontSize: 14,
