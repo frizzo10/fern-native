@@ -48,7 +48,7 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
     const run = ++runRef.current;
     const v = chefVoiceFor(locale);
     const pick = (base, n) => t(`${base}_${1 + Math.floor(Math.random() * n)}`);
-    const segs = [{ key: 'talk', text: `${pick('chef_plate', 3)} ${t('plating_say_intro')}` }];
+    const segs = [{ key: 'talk', text: `${pick('chef_hello', 6)} ${pick('chef_plate', 3)} ${t('plating_say_intro')}` }];
     if (plateChoice) segs.push({ key: 'plate', text: t('plating_say_plate', { text: plateChoice }) });
     composition.forEach((c, i) => segs.push({ key: `comp-${i}`, text: `${t('cook_voice_step', { n: i + 1 })} ${c}` }));
     if (sauceApplication) segs.push({ key: 'sauce', text: t('plating_say_sauce', { text: sauceApplication }) });

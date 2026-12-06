@@ -609,7 +609,8 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       return () => { cancelled = true; stopListeningRef.current(); };
     }
     // The chef (a second voice, English only) cuts in before the key step and closes the last step:
-    // plating, an optional finishing touch, then a sign-off. Openers are picked at random per step.
+    // plating, an optional finishing touch, then a sign-off. Each time he pops in he first says a short hello
+  // (chef_hello_*). Openers are picked at random per step.
     const chef = chefRef.current;
     const chefVoice = chefVoiceFor(localeRef.current);
     const pick = (base, n) => t(`${base}_${1 + Math.floor(Math.random() * n)}`);
@@ -619,7 +620,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       const real = i - off;
       const isLast = i === stepList.length - 1;
       const segs = [];
-      if (chef && chef.trick && chef.keyStep === real) segs.push({ text: `${pick('chef_trick', 4)} ${chef.trick}`, voice: chefVoice });
+      if (chef && chef.trick && chef.keyStep === real) segs.push({ text: `${pick('chef_hello', 6)} ${pick('chef_trick', 4)} ${chef.trick}`, voice: chefVoice });
       // Every once in a while the chef adds a clean one-liner after his tip (at most one per cook).
       if (chef && chef.trick && chef.keyStep === real && !jokeToldRef.current && jokeTime(0.5)) {
         jokeToldRef.current = true;
@@ -632,7 +633,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       if (isLast && !(chef && chef.plate)) parts.push(t('cook_voice_done'));
       segs.push({ text: parts.join(' '), voice: null });
       if (isLast && chef && chef.plate) {
-        segs.push({ text: `${pick('chef_plate', 3)} ${chef.plate}`, voice: chefVoice });
+        segs.push({ text: `${pick('chef_hello', 6)} ${pick('chef_plate', 3)} ${chef.plate}`, voice: chefVoice });
         if (chef.finish) segs.push({ text: `${pick('chef_finish', 2)} ${chef.finish}`, voice: chefVoice });
         if (!jokeToldRef.current && jokeTime(0.5)) { jokeToldRef.current = true; segs.push({ text: chefJoke(t), voice: chefVoice }); }
         segs.push({ text: pick('chef_done', 3), voice: chefVoice });
