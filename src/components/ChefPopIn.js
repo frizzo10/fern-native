@@ -1,5 +1,5 @@
-// The chef pops up on the right side of the screen while he talks (grows in with a little bounce, mouth moving,
-// a gentle bob). When he finishes he stays where he is with a small "Replay" button under him, until
+// The chef pops up on the right side of the screen while he talks (grows in with a little bounce). Once in, he
+// stays still: only his mouth moves. When he finishes he stays where he is with a small "Replay" button under him, until
 // `resetKey` changes (a new step, the sheet closing). Only the Replay button takes taps.
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Text, TouchableOpacity, View } from 'react-native';
@@ -9,7 +9,6 @@ import useLanguage from '../hooks/useLanguage';
 export default function ChefPopIn({ talking, size = 170, bottom = 160, right = 8, onReplay, resetKey }) {
   const { t } = useLanguage();
   const pop = useRef(new Animated.Value(0)).current; // 0 = hidden, 1 = shown
-  const bob = useRef(new Animated.Value(0)).current;
   const [hasTalked, setHasTalked] = useState(false);
   const [mouth, setMouth] = useState(false);
 
@@ -34,15 +33,6 @@ export default function ChefPopIn({ talking, size = 170, bottom = 160, right = 8
     }
   }, [shown, pop]);
 
-  useEffect(() => {
-    if (!talking) { bob.stopAnimation(); bob.setValue(0); return undefined; }
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(bob, { toValue: 1, duration: 420, useNativeDriver: true }),
-      Animated.timing(bob, { toValue: 0, duration: 420, useNativeDriver: true }),
-    ]));
-    loop.start();
-    return () => loop.stop();
-  }, [talking, bob]);
 
   const canReplay = hasTalked && !talking && typeof onReplay === 'function';
 
@@ -59,19 +49,9 @@ export default function ChefPopIn({ talking, size = 170, bottom = 160, right = 8
         transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.2, 1] }) }],
       }}
     >
-      <Animated.View
-        pointerEvents="none"
-        style={{
-          width: size,
-          height: size,
-          transform: [
-            { translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -5] }) },
-            { rotate: bob.interpolate({ inputRange: [0, 1], outputRange: ['-2deg', '2deg'] }) },
-          ],
-        }}
-      >
+      <View pointerEvents="none" style={{ width: size, height: size }}>
         <ChefFace talking={mouth} style={{ width: '100%', height: '100%' }} />
-      </Animated.View>
+      </View>
       {canReplay ? (
         <TouchableOpacity
           onPress={onReplay}
