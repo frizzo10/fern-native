@@ -995,7 +995,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
         </View>
       </ImageBackground>
 
-      {showChefFor(locale) ? <ChefPopIn talking={chefTalking} size={170} bottom={insets.bottom + 160} /> : null}
+      {showChefFor(locale) ? <ChefPopIn talking={chefTalking} size={170} bottom={insets.bottom + 150} onReplay={voiceOn ? hearChef : undefined} resetKey={`${visible ? 1 : 0}-${stepIndex}`} /> : null}
 
       {askOpen ? (
         <KeyboardAvoidingView
