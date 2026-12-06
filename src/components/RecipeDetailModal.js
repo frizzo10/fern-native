@@ -165,6 +165,13 @@ export default function RecipeDetailModal({
   }, [cookRecipe?.id, cookRecipe?.title]); // eslint-disable-line
   // Scaled or swapped: get the rewritten Cook Mode steps ready now, so they are waiting when Cook Mode opens.
   const cookIngKey = (cookRecipe?.ingredients || []).join('|');
+  // The Get ready list is cached per ingredient list, so a new scale needs its own list made ahead too.
+  useEffect(() => {
+    if (!cookRecipe || !(cookRecipe.methodSteps || []).length) return undefined;
+    if (!ingredientsDiffer(cookRecipe.originalIngredients, cookRecipe.ingredients)) return undefined;
+    const timer = setTimeout(() => { warmPrep(cookRecipe, locale); }, 800);
+    return () => clearTimeout(timer);
+  }, [cookIngKey]); // eslint-disable-line
   useEffect(() => {
     if (!cookRecipe || !(cookRecipe.methodSteps || []).length) return undefined;
     if (!ingredientsDiffer(cookRecipe.originalIngredients, cookRecipe.ingredients)) return undefined;

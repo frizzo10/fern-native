@@ -114,7 +114,7 @@ export default function CookModeModal(props) {
     setPrep(null);
     setPrepLoading(true);
     const done = (lines) => { if (dead) return; setPrep((p) => p || (lines && lines.length ? lines : local)); setPrepLoading(false); };
-    const timer = setTimeout(() => done(null), 7000); // never hold Cook Mode longer than this; the AI list is still cached for next time
+    const timer = setTimeout(() => done(null), 15000); // never hold Cook Mode longer than this; the AI list is still cached for next time
     getPrep(recipe, locale).then(done).catch(() => done(null));
     return () => { dead = true; clearTimeout(timer); };
   }, [visible, recipe?.id, recipe?.title, locale]); // eslint-disable-line

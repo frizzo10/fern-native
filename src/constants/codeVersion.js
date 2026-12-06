@@ -1,1 +1,1 @@
-export const CODE_VERSION = "12-05 za: Cook Mode steps follow scaling and swaps";
+export const CODE_VERSION = "12-05 zb: Get ready list ready after scaling";
