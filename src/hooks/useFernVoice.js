@@ -160,7 +160,7 @@ export function useFernVoice({ onError, token, enabled = true, allowFree = false
                         'Content-Type': 'application/json',
                     },
                     body: JSON.stringify(opts && opts.voice
-                        ? { text: cleanText, locale, token, voice: opts.voice, provider: 'deepinfra' } // another stock voice (chef tips)
+                        ? { text: cleanText, locale, token, voice: opts.voice, provider: opts.provider || 'deepinfra', ...(opts.pitch ? { pitch: opts.pitch } : {}), ...(opts.rate ? { rate: opts.rate } : {}) } // another stock voice (chef tips, the puppet)
                         : { text: cleanText, locale, token }),
                     ...(controller ? { signal: controller.signal } : {}),
                 });

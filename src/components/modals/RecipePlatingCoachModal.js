@@ -13,7 +13,7 @@ import {
 import useLanguage from '../../hooks/useLanguage';
 import { fetchPlatingCoach } from '../../services/platingCoachService';
 import { useFernVoice } from '../../hooks/useFernVoice';
-import { chefVoiceFor } from '../../services/cookChefService';
+import { chefVoiceFor, puppetVoiceFor } from '../../services/cookChefService';
 import { CHEF_FULL, showChefFor } from '../../constants/chefPortrait';
 import ChefPopIn from '../ChefPopIn';
 import { chefJoke, jokeTime } from '../../utils/chefJokes';
@@ -54,11 +54,11 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
     composition.forEach((c, i) => segs.push({ key: `comp-${i}`, text: `${t('cook_voice_step', { n: i + 1 })} ${c}` }));
     if (sauceApplication) segs.push({ key: 'sauce', text: t('plating_say_sauce', { text: sauceApplication }) });
     if (garnishes.length) segs.push({ key: 'garnish', text: t('plating_say_garnish', { list: garnishes.join(', ') }) });
-    if (jokeTime(0.4)) segs.push({ key: 'talk', text: chefJoke(t), joke: true });
+    if (jokeTime(0.4)) segs.push({ key: 'talk', text: chefJoke(t), joke: true, opts: puppetVoiceFor(locale) });
     segs.push({ key: 'talk', text: pick('chef_done', 3) });
     setTalking(true);
     // Fetch every line at once, play them one after another.
-    const uris = segs.map((sg) => voiceRef.current.prepareSpeech(sg.text, v ? { voice: v } : {}).catch(() => null));
+    const uris = segs.map((sg) => voiceRef.current.prepareSpeech(sg.text, sg.opts || (v ? { voice: v } : {})).catch(() => null));
     for (let i = 0; i < segs.length; i += 1) {
       const uri = await uris[i];
       if (run !== runRef.current) return;

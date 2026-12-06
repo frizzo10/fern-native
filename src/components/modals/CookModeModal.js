@@ -30,7 +30,7 @@ import { useContinuousMic } from '../../hooks/useContinuousMic';
 import { playWorkSound } from '../../utils/workSounds';
 import { getPrep, localPrep } from '../../services/cookPrepService';
 import { adaptSteps, ingredientsDiffer } from '../../services/cookStepsService';
-import { getChefTips, chefVoiceFor } from '../../services/cookChefService';
+import { getChefTips, chefVoiceFor, puppetVoiceFor } from '../../services/cookChefService';
 import { showChefFor } from '../../constants/chefPortrait';
 import ChefPopIn from '../ChefPopIn';
 import { chefJoke, jokeTime } from '../../utils/chefJokes';
@@ -625,7 +625,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       // Every once in a while the chef adds a clean one-liner after his tip (at most one per cook).
       if (chef && chef.trick && chef.keyStep === real && !jokeToldRef.current && jokeTime(0.5)) {
         jokeToldRef.current = true;
-        segs.push({ text: chefJoke(t), voice: chefVoice, joke: true });
+        segs.push({ text: chefJoke(t), voice: chefVoice, opts: puppetVoiceFor(localeRef.current), joke: true });
       }
       const parts = [];
       if (i === 0) parts.push(t('cook_voice_start', { title: recipeTitle || '' }));
@@ -636,7 +636,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       if (isLast && chef && chef.plate) {
         segs.push({ text: `${pick('chef_hello', 6)} ${pick('chef_plate', 3)} ${chef.plate}`, voice: chefVoice });
         if (chef.finish) segs.push({ text: `${pick('chef_finish', 2)} ${chef.finish}`, voice: chefVoice });
-        if (!jokeToldRef.current && jokeTime(0.5)) { jokeToldRef.current = true; segs.push({ text: chefJoke(t), voice: chefVoice, joke: true }); }
+        if (!jokeToldRef.current && jokeTime(0.5)) { jokeToldRef.current = true; segs.push({ text: chefJoke(t), voice: chefVoice, opts: puppetVoiceFor(localeRef.current), joke: true }); }
         segs.push({ text: pick('chef_done', 3), voice: chefVoice });
       }
       return segs;
@@ -646,7 +646,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       const cache = prepCacheRef.current;
       if (!cache[i]) {
         cache[i] = Promise.all(segmentsFor(i).map((sg) =>
-          voiceRef.current.prepareSpeech(sg.text, sg.voice ? { voice: sg.voice } : {})
+          voiceRef.current.prepareSpeech(sg.text, sg.opts || (sg.voice ? { voice: sg.voice } : {}))
             .then((uri) => (uri ? { uri, chef: !!sg.voice, joke: !!sg.joke } : null)).catch(() => null))).then((u) => u.filter(Boolean));
       }
       return cache[i];

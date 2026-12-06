@@ -11,6 +11,10 @@ const inflight = {};
 // Kokoro (DeepInfra) voice id picked by Frank on voices.html. English only; Spanish keeps Fern's voice.
 export const CHEF_VOICE = 'am_echo';
 export const chefVoiceFor = (locale) => (String(locale || 'en').startsWith('es') ? null : CHEF_VOICE);
+// The chef's hand puppet tells the jokes in a squeaky voice: an Azure child voice pitched up (Kokoro has no pitch control).
+export const puppetVoiceFor = (locale) => (String(locale || 'en').startsWith('es')
+  ? { voice: 'es-MX-DaliaNeural', provider: 'azure', pitch: '+35%', rate: '+8%' }
+  : { voice: 'en-US-AnaNeural', provider: 'azure', pitch: '+30%', rate: '+8%' });
 
 const keyOf = (r, locale) => `v2|${locale || 'en'}|${String(r?.id || r?.title || '').slice(0, 100)}|${(r?.methodSteps || []).length}`;
 
