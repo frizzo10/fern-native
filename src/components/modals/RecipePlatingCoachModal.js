@@ -14,7 +14,8 @@ import useLanguage from '../../hooks/useLanguage';
 import { fetchPlatingCoach } from '../../services/platingCoachService';
 import { useFernVoice } from '../../hooks/useFernVoice';
 import { chefVoiceFor } from '../../services/cookChefService';
-import { CHEF_BUST, CHEF_FULL, showChefFor } from '../../constants/chefPortrait';
+import { CHEF_FULL, showChefFor } from '../../constants/chefPortrait';
+import ChefFace from '../ChefFace';
 import { chefJoke, jokeTime } from '../../utils/chefJokes';
 
 export default function RecipePlatingCoachModal({ visible, recipe, user, onClose }) {
@@ -167,7 +168,9 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
               <>
                 {talking && showChefFor(locale) ? (
                   <View style={styles.chefTalkRow}>
-                    <Animated.Image source={CHEF_BUST} resizeMode="contain" style={[styles.chefTalkFace, { transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -4] }) }, { rotate: bob.interpolate({ inputRange: [0, 1], outputRange: ['-2deg', '2deg'] }) }] }]} />
+                    <Animated.View style={[styles.chefTalkFace, { transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -4] }) }, { rotate: bob.interpolate({ inputRange: [0, 1], outputRange: ['-2deg', '2deg'] }) }] }]}>
+                      <ChefFace talking style={{ width: '100%', height: '100%' }} />
+                    </Animated.View>
                     <Text style={styles.chefTalkText}>{t('chef_badge_talking')}</Text>
                   </View>
                 ) : null}
@@ -304,7 +307,7 @@ const styles = StyleSheet.create({
   askChefRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4 },
   askChefImg: { width: 70, height: 86 },
   chefTalkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#ECF2E6', borderRadius: 16, borderWidth: 1, borderColor: '#C8D6BE', paddingVertical: 6, paddingHorizontal: 12, marginBottom: 14 },
-  chefTalkFace: { width: 56, height: 56 },
+  chefTalkFace: { width: 64, height: 64 },
   chefTalkText: { flex: 1, fontSize: 15, fontFamily: 'Jost-SemiBold', color: '#2F4535' },
   askTitle: { fontSize: 16, fontFamily: 'Jost-SemiBold', color: '#2F4535', marginBottom: 10 },
   askRow: { flexDirection: 'row', gap: 10 },

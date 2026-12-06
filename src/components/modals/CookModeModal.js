@@ -31,7 +31,8 @@ import { playWorkSound } from '../../utils/workSounds';
 import { getPrep, localPrep } from '../../services/cookPrepService';
 import { adaptSteps, ingredientsDiffer } from '../../services/cookStepsService';
 import { getChefTips, chefVoiceFor } from '../../services/cookChefService';
-import { CHEF_BUST, showChefFor } from '../../constants/chefPortrait';
+import { showChefFor } from '../../constants/chefPortrait';
+import ChefFace from '../ChefFace';
 import { chefJoke, jokeTime } from '../../utils/chefJokes';
 import { logGame } from '../../utils/fernGame';
 import MusicStationPicker from '../MusicStationPicker';
@@ -948,7 +949,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
                   accessibilityLabel={t('chef_card_label')}
                 >
                   {showChefFor(locale)
-                    ? <Image source={CHEF_BUST} style={styles.chefBadgeFace} resizeMode="contain" />
+                    ? <ChefFace talking={chefTalking} style={styles.chefBadgeFace} />
                     : <Text style={styles.chefBadgeIcon}>👨‍🍳</Text>}
                   <Text style={styles.chefBadgeText}>
                     {chefTalking ? t('chef_badge_talking') : voiceOn ? t('chef_badge_hear') : t('chef_badge_read')}
@@ -1286,7 +1287,7 @@ const styles = StyleSheet.create({
   chefBadge: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 999, borderWidth: 1.5, borderColor: 'rgba(255,201,77,0.7)', backgroundColor: 'rgba(255,201,77,0.12)', paddingVertical: 9, paddingHorizontal: 16 },
   chefBadgeOn: { backgroundColor: 'rgba(255,201,77,0.28)', borderColor: '#FFD27A' },
   chefBadgeIcon: { fontSize: 20 },
-  chefBadgeFace: { width: 40, height: 40, marginVertical: -8, marginLeft: -6 },
+  chefBadgeFace: { width: 48, height: 48, marginVertical: -12, marginLeft: -8 },
   chefBadgeText: { color: '#FFD27A', fontSize: 15, fontFamily: 'Jost-Bold' },
   chefDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#FF6B5B' },
   chefCard: { marginTop: 14, backgroundColor: 'rgba(255,255,255,0.10)', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,201,77,0.55)', padding: 12 },

@@ -6,5 +6,12 @@ import { chefVoiceFor } from '../services/cookChefService';
 
 export const SHOW_CHEF_PORTRAIT = true;
 export const CHEF_BUST = require('../../assets/chef/chef-bust.png');
+// Mouth shapes used by ChefFace while he talks (made from the same picture, 2026-12-06).
+export const CHEF_BUST_FRAMES = [
+  CHEF_BUST,
+  require('../../assets/chef/chef-bust-mid.png'),
+  require('../../assets/chef/chef-bust-open.png'),
+  require('../../assets/chef/chef-bust-oo.png'),
+];
 export const CHEF_FULL = require('../../assets/chef/chef-full.png');
 export const showChefFor = (locale) => SHOW_CHEF_PORTRAIT && !!chefVoiceFor(locale);
