@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,6 +14,7 @@ import useLanguage from '../../hooks/useLanguage';
 import { fetchPlatingCoach } from '../../services/platingCoachService';
 import { useFernVoice } from '../../hooks/useFernVoice';
 import { chefVoiceFor } from '../../services/cookChefService';
+import { CHEF_BUST, CHEF_FULL, showChefFor } from '../../constants/chefPortrait';
 import { chefJoke, jokeTime } from '../../utils/chefJokes';
 
 export default function RecipePlatingCoachModal({ visible, recipe, user, onClose }) {
@@ -31,6 +34,16 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
   voiceRef.current = voice;
   const [part, setPart] = useState(null); // 'plate' | 'comp-<i>' | 'garnish' | 'sauce' | 'talk'
   const [talking, setTalking] = useState(false);
+  const bob = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!talking) { bob.stopAnimation(); bob.setValue(0); return undefined; }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(bob, { toValue: 1, duration: 420, useNativeDriver: true }),
+      Animated.timing(bob, { toValue: 0, duration: 420, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [talking, bob]);
   const runRef = useRef(0);
 
   const stopTalk = () => {
@@ -152,9 +165,22 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
               </View>
             ) : (
               <>
+                {talking && showChefFor(locale) ? (
+                  <View style={styles.chefTalkRow}>
+                    <Animated.Image source={CHEF_BUST} resizeMode="contain" style={[styles.chefTalkFace, { transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -4] }) }, { rotate: bob.interpolate({ inputRange: [0, 1], outputRange: ['-2deg', '2deg'] }) }] }]} />
+                    <Text style={styles.chefTalkText}>{t('chef_badge_talking')}</Text>
+                  </View>
+                ) : null}
                 {asked && !talking ? (
                   <View style={styles.askCard}>
-                    <Text style={styles.askTitle}>{t('plating_ask_title')}</Text>
+                    {showChefFor(locale) ? (
+                      <View style={styles.askChefRow}>
+                        <Image source={CHEF_FULL} resizeMode="contain" style={styles.askChefImg} />
+                        <Text style={[styles.askTitle, { flex: 1 }]}>{t('plating_ask_title')}</Text>
+                      </View>
+                    ) : (
+                      <Text style={styles.askTitle}>{t('plating_ask_title')}</Text>
+                    )}
                     <View style={styles.askRow}>
                       <TouchableOpacity style={styles.askYes} activeOpacity={0.85} onPress={() => { setAsked(false); talkThrough(); }}>
                         <Text style={styles.askYesText}>🔊 {t('plating_ask_yes')}</Text>
@@ -275,6 +301,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   askCard: { backgroundColor: '#ECF2E6', borderRadius: 16, borderWidth: 1, borderColor: '#C8D6BE', padding: 14, marginBottom: 14 },
+  askChefRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4 },
+  askChefImg: { width: 70, height: 86 },
+  chefTalkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#ECF2E6', borderRadius: 16, borderWidth: 1, borderColor: '#C8D6BE', paddingVertical: 6, paddingHorizontal: 12, marginBottom: 14 },
+  chefTalkFace: { width: 56, height: 56 },
+  chefTalkText: { flex: 1, fontSize: 15, fontFamily: 'Jost-SemiBold', color: '#2F4535' },
   askTitle: { fontSize: 16, fontFamily: 'Jost-SemiBold', color: '#2F4535', marginBottom: 10 },
   askRow: { flexDirection: 'row', gap: 10 },
   askYes: { flex: 1, minHeight: 48, borderRadius: 24, backgroundColor: '#4E7A54', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
