@@ -28,6 +28,7 @@ import { fetchIngredientSubstitutions } from '../../services/substitutionService
 import { useContinuousMic } from '../../hooks/useContinuousMic';
 import { playWorkSound } from '../../utils/workSounds';
 import { getPrep, localPrep } from '../../services/cookPrepService';
+import { adaptSteps, ingredientsDiffer } from '../../services/cookStepsService';
 import { getChefTips, chefVoiceFor } from '../../services/cookChefService';
 import { chefJoke, jokeTime } from '../../utils/chefJokes';
 import { logGame } from '../../utils/fernGame';
@@ -83,6 +84,22 @@ export default function CookModeModal(props) {
   const [prep, setPrep] = useState(null);
   const [prepLoading, setPrepLoading] = useState(false);
   const [chef, setChef] = useState(null);
+  // Scaled or swapped ingredients: the method steps are rewritten to match (same number of steps).
+  // Until the rewrite arrives (Get ready waits for it up to 9 s) the original steps are used.
+  const needsAdapt = !!recipe && ingredientsDiffer(recipe.originalIngredients || recipe.ingredients, recipe.ingredients);
+  const ingKey = (recipe?.ingredients || []).join('|');
+  const [adapted, setAdapted] = useState(null); // { key, steps }
+  const [adaptWaiting, setAdaptWaiting] = useState(false);
+  useEffect(() => {
+    if (!visible || !needsAdapt || !(recipe?.methodSteps || []).length) { setAdaptWaiting(false); return undefined; }
+    let dead = false;
+    setAdaptWaiting(true);
+    const timer = setTimeout(() => { if (!dead) setAdaptWaiting(false); }, 9000);
+    adaptSteps({ title: recipe.title, id: recipe.id, original: recipe.originalIngredients, current: recipe.ingredients, steps: recipe.methodSteps, servingsFrom: recipe.originalServings, servingsTo: recipe.servings, locale })
+      .then((r) => { if (dead) return; if (r?.adapted) setAdapted({ key: ingKey, steps: r.steps }); setAdaptWaiting(false); })
+      .catch(() => { if (!dead) setAdaptWaiting(false); });
+    return () => { dead = true; clearTimeout(timer); };
+  }, [visible, needsAdapt, ingKey, recipe?.id, recipe?.title, locale]); // eslint-disable-line
   useEffect(() => {
     if (!visible || !recipe || !(recipe.methodSteps || []).length) return undefined;
     let dead = false;
@@ -102,10 +119,12 @@ export default function CookModeModal(props) {
     return () => { dead = true; clearTimeout(timer); };
   }, [visible, recipe?.id, recipe?.title, locale]); // eslint-disable-line
   const withPrep = useMemo(() => {
-    const steps = Array.isArray(recipe?.methodSteps) ? recipe.methodSteps : [];
-    if (!recipe || !steps.length) return recipe;
-    return { ...recipe, methodSteps: [(prep || []).join('\n') || '…', ...steps], hasPrep: true, prepLoading: prepLoading || !prep, prepLines: prep || [], chef };
-  }, [recipe, prep, prepLoading, chef]);
+    const orig = Array.isArray(recipe?.methodSteps) ? recipe.methodSteps : [];
+    if (!recipe || !orig.length) return recipe;
+    const useAdapted = needsAdapt && adapted && adapted.key === ingKey && adapted.steps.length === orig.length;
+    const steps = useAdapted ? adapted.steps : orig;
+    return { ...recipe, methodSteps: [(prep || []).join('\n') || '…', ...steps], hasPrep: true, prepLoading: prepLoading || !prep || (needsAdapt && adaptWaiting && !useAdapted), prepLines: prep || [], chef, stepsAdapted: !!useAdapted };
+  }, [recipe, prep, prepLoading, chef, needsAdapt, adapted, adaptWaiting, ingKey]);
   return <CookModeInner {...props} recipe={withPrep} />;
 }
 
@@ -892,6 +911,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
           </View>
 
           <Text style={styles.stepCounter}>{off && stepIndex === 0 ? t('cook_prep_label') : t('cook_mode_step_of', { current: stepIndex + 1 - off, total: total - off })}</Text>
+          {recipe?.stepsAdapted ? <Text style={styles.adaptedNote}>✓ {t('cook_steps_adapted')}</Text> : null}
           {off && stepIndex === 0 ? (
             recipe.prepLoading ? (
               <View style={styles.prepLoading}>
@@ -1247,6 +1267,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     letterSpacing: 2,
   },
+  adaptedNote: { color: '#C8D6BE', fontFamily: 'Jost-SemiBold', fontSize: 12, textAlign: 'center', marginTop: 2 },
   prepLoading: { marginTop: 16, alignItems: 'center', gap: 8 },
   prepLoadingText: { color: '#ECF2E6', fontFamily: 'Jost-SemiBold', fontSize: 15 },
   prepList: { marginTop: 10 },

@@ -1,3 +1,4 @@
+import { adaptSteps, ingredientsDiffer } from '../services/cookStepsService';
 import { warmPrep } from '../services/cookPrepService';
 import { warmChefTips } from '../services/cookChefService';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -151,6 +152,9 @@ export default function RecipeDetailModal({
       ...recipe,
       ingredients: base.map((ing, i) => (ingredientOverrides[i] ?? ing)),
       servings: scaledView ? scaledView.servings : recipe.servings,
+      // The list the method steps were written for; Cook Mode rewrites the steps when the two differ.
+      originalIngredients: Array.isArray(recipe.ingredients) ? recipe.ingredients : [],
+      originalServings: recipe.servings,
     };
   }, [recipe, scaledView, ingredientOverrides]);
   // Have Cook Mode's "Get ready" list waiting: fetched (and cached) once the recipe has been open a few seconds.
@@ -159,6 +163,16 @@ export default function RecipeDetailModal({
     const timer = setTimeout(() => { warmPrep(cookRecipe, locale); warmChefTips(cookRecipe, locale); }, 3000);
     return () => clearTimeout(timer);
   }, [cookRecipe?.id, cookRecipe?.title]); // eslint-disable-line
+  // Scaled or swapped: get the rewritten Cook Mode steps ready now, so they are waiting when Cook Mode opens.
+  const cookIngKey = (cookRecipe?.ingredients || []).join('|');
+  useEffect(() => {
+    if (!cookRecipe || !(cookRecipe.methodSteps || []).length) return undefined;
+    if (!ingredientsDiffer(cookRecipe.originalIngredients, cookRecipe.ingredients)) return undefined;
+    const timer = setTimeout(() => {
+      adaptSteps({ title: cookRecipe.title, id: cookRecipe.id, original: cookRecipe.originalIngredients, current: cookRecipe.ingredients, steps: cookRecipe.methodSteps, servingsFrom: cookRecipe.originalServings, servingsTo: cookRecipe.servings, locale }).catch(() => {});
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [cookIngKey]); // eslint-disable-line
 
   const applyScaled = (v) => { setIngredientOverrides({}); setScaledView(v); };
   useEffect(() => { if (recipe?.title) trackEvent('recipe_view', recipe.title); }, [recipe?.id, recipe?.title]);
