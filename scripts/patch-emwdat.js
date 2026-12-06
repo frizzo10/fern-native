@@ -9,7 +9,7 @@
 // Why: the add-on's Swift Package (spm_dependency) needs CocoaPods deterministic_uuids on, which breaks
 // React Native codegen (build 1: missing RNSScreenProps); with it off the Pods project collides and Xcode
 // sees no pod targets (builds 2 and 3: "module map not found", "no such module 'Expo'").
-//   1. download Meta's repo (tag MWDAT_VERSION, back to 1.0.1) and copy its 7 xcframeworks into the add-on's ios/Frameworks;
+//   1. download Meta's repo (tag MWDAT_VERSION, 1.1.0) and copy its 7 xcframeworks into the add-on's ios/Frameworks;
 //   2. rewrite EMWDAT.podspec to use them as vendored frameworks (no spm_dependency);
 //   3. stop the add-on's plugin adding its own "Embed MWDAT Frameworks" phase (CocoaPods embeds vendored
 //      dynamic frameworks itself; two phases writing the same files fail) and its deterministic_uuids line.
@@ -21,7 +21,7 @@ const path = require('path');
 
 // Meta's toolkit version. 1.0.1 until 2026-12-03, when glasses updated in the Meta AI app stopped being
 // "eligible" (newer firmware wants a newer toolkit). Override with env MWDAT_VERSION if needed.
-const MWDAT_VERSION = process.env.MWDAT_VERSION || '1.0.1';
+const MWDAT_VERSION = process.env.MWDAT_VERSION || '1.1.0';
 const FRAMEWORKS = ['MWDATCore', 'MWDATCamera', 'MWDATDisplay', 'MWDATInputs', 'MWDATMockDevice', 'MWDATMotion', 'MWDATSpeech'];
 
 function patchEmwdat(pkgDir) {
