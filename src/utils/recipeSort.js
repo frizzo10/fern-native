@@ -15,7 +15,7 @@ const NOT_A_CUISINE = /^(dinner|lunch|breakfast|brunch|dessert|snack|appetizer|m
 export const mealOf = (r) => {
   const m = String((r && r.meal) || '').trim();
   if (!m || /^(main course|main|mains|entree|entrée|main dish)$/i.test(m)) return 'Dinner';
-  return m;
+  return m.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 };
 export const cuisineOf = (r) => String((r && r.category) || '').trim();
 export const dishMatches = (r, w) => (DISH_MATCH[w] || new RegExp(w, 'i')).test((r && r.title) || '');

@@ -1141,7 +1141,7 @@ export default function RecipesScreen({ user }) {
   const mealOf = (r) => {
     const m = String(r.meal || '').trim();
     if (!m || /^(main course|main|mains|entree|entrée|main dish)$/i.test(m)) return 'Dinner';
-    return m;
+    return m.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
   };
   const cuisineOf = (r) => String(r.category || '').trim();
   const DISH_WORDS = ['pasta', 'chicken', 'beef', 'pork', 'seafood', 'fish', 'shrimp', 'soup', 'salad', 'tacos', 'pizza', 'sandwich', 'burger', 'steak', 'rice', 'cake', 'cookie', 'bread', 'eggs', 'vegetarian'];

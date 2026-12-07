@@ -149,9 +149,24 @@ export default function SaveToCookbookModal({
         ? (customMeal || t('cuisine_other_option'))
         : (mealType || t('select_placeholder'));
 
+    // A typed type that is already a choice (any case, "Soups" = "Soup") uses that choice,
+    // so the same type is never saved twice under two spellings.
+    const canon = (typed, choices) => {
+        const v = String(typed || '').replace(/\s+/g, ' ').trim();
+        if (!v) return '';
+        const k = v.toLowerCase();
+        const ks = k.replace(/(es|s)$/, '');
+        const hit = choices.find((c) => {
+            const ck = String(c).toLowerCase();
+            return ck === k || ck.replace(/(es|s)$/, '') === ks;
+        });
+        if (hit) return hit;
+        return v.replace(/\b\w/g, (ch) => ch.toUpperCase());
+    };
+
     const handleSave = () => {
-        const finalCuisine = cuisine === CUISINE_OTHER_VALUE ? customCuisine.trim() : cuisine;
-        const finalMeal = mealType === CUISINE_OTHER_VALUE ? customMeal.trim() : mealType;
+        const finalCuisine = cuisine === CUISINE_OTHER_VALUE ? canon(customCuisine, CUISINE_OPTIONS) : cuisine;
+        const finalMeal = mealType === CUISINE_OTHER_VALUE ? canon(customMeal, [...MEAL_TYPE_OPTIONS, ...extraMeals]) : mealType;
         onSave({ bookId: bookId || null, cuisine: finalCuisine, mealType: finalMeal });
     };
 
