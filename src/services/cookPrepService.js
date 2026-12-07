@@ -17,7 +17,7 @@ const ingHash = (r) => {
   for (let i = 0; i < txt.length; i += 1) h = ((h << 5) - h + txt.charCodeAt(i)) | 0;
   return (h >>> 0).toString(36);
 };
-const keyOf = (r, locale) => `v4|${locale || 'en'}|${String(r?.id || r?.title || '').slice(0, 100)}|${(r?.methodSteps || []).length}|${ingHash(r)}`;
+const keyOf = (r, locale) => `v5|${locale || 'en'}|${String(r?.id || r?.title || '').slice(0, 100)}|${(r?.methodSteps || []).length}|${ingHash(r)}`;
 
 const PREP_WORDS = /\b(chopped|diced|minced|sliced|grated|shredded|peeled|cubed|julienned|zested|juiced|crushed|beaten|softened|melted|room temperature|drained|rinsed|thawed|toasted|trimmed|halved|quartered|picad[oa]s?|cortad[oa]s?|rallad[oa]s?|derretid[oa]s?)\b/i;
 
@@ -67,7 +67,10 @@ async function askAi(recipe, locale) {
     'Include ONLY what this recipe really needs: preheating the oven or grill (with the temperature) ONLY if a step uses the oven or grill; ' +
     'the pans and tools to get out; each ingredient to cut, grate, measure or mix ahead, with the amount. ' +
     'Use the right word for each food: chop/dice/slice/mince only for things you cut (onion, garlic, herbs, meat); ' +
-    'eggs are cracked into a bowl and beaten or whisked (never minced or chopped); cheese is grated; liquids are measured. ' +
+    'eggs are never minced or chopped; cheese is grated; liquids are measured. ' +
+    'Every prep line must match what the STEPS do with that food. Only prep an ingredient when a step uses it cut, beaten, mashed, juiced or measured; ' +
+    'if a step cooks it whole or as it comes (eggs fried or poached in a step, bacon or bread already in slices, a can opened in the pan), leave it OUT of the list. ' +
+    'Crack and whisk eggs ONLY if a step beats, whisks or scrambles them. Never tell them to slice something that is already slices. ' +
     'Anything to thaw, soften or bring to room temperature if the recipe needs it. ' +
     'ONE task per line, at most 3 ingredients in a line, each with its amount; never one long line listing many ingredients. ' +
     'Say how to prepare whole foods the recipe uses in part: fruit to halve and scoop (passion fruit pulp), a lime or lemon to zest or juice, avocado to pit, citrus to segment. ' +
@@ -96,7 +99,7 @@ async function askAi(recipe, locale) {
     const lines = (Array.isArray(parsed?.prep) ? parsed.prep : [])
       .map((x) => normalizeFractions(String(x || '').replace(/^\s*(?:[•\-*]\s*|\d+[.)]\s+)/, '').trim()))
       .filter(Boolean)
-      .filter((x) => !SKIP_LINE.test(x))
+      .filter((x) => !SKIP_LINE.test(x) && !/^\s*slice\b.*\bslices\b/i.test(x))
       .flatMap(splitLongLine)
       .slice(0, 10);
     return lines.length >= 2 ? lines : null;
