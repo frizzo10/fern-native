@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Keyboard, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import useLanguage from '../../hooks/useLanguage';
 import { pickFirst } from '../../utils/recipeNormalize';
 import { colors, radius } from '../../constants/tokens';
@@ -84,6 +84,16 @@ export default function SaveToCookbookModal({
     const [customMeal, setCustomMeal] = useState('');
     const [activeField, setActiveField] = useState(null); // 'book' | 'cuisine' | 'mealType' | null
     const [extraMeals, setExtraMeals] = useState([]);
+    // Keyboard height, so the sheet (and the "type my own" box) sits above the keyboard.
+    const [kbH, setKbH] = useState(0);
+
+    useEffect(() => {
+        const showEv = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+        const hideEv = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+        const a = Keyboard.addListener(showEv, (e) => setKbH(e?.endCoordinates?.height || 0));
+        const b = Keyboard.addListener(hideEv, () => setKbH(0));
+        return () => { a.remove(); b.remove(); };
+    }, []);
 
     // Meal types already used on saved recipes (incl. ones typed with "Other") join the list.
     useEffect(() => {
@@ -148,7 +158,7 @@ export default function SaveToCookbookModal({
     return (
         <Shell inline={inline} visible={keepMounted ? visible : true} animationType="slide" onClose={onCancel}>
             <View style={styles.backdrop}>
-                <View style={styles.card}>
+                <View style={[styles.card, kbH ? { marginBottom: kbH, paddingBottom: 16 } : null]}>
                     <View style={styles.header}>
                         <Text style={styles.title}>{t('move_to_cookbook_title')}</Text>
                         <TouchableOpacity style={styles.closeBtn} activeOpacity={0.7} onPress={onCancel}>
@@ -163,8 +173,11 @@ export default function SaveToCookbookModal({
                             style={styles.customCuisineInput}
                             value={customCuisine}
                             onChangeText={setCustomCuisine}
-                            placeholder={t('edit_recipe_cuisine_label')}
+                            placeholder={t('type_my_own_ph')}
                             placeholderTextColor={'#5C7262'}
+                            autoFocus={!customCuisine}
+                            returnKeyType="done"
+                            onSubmitEditing={() => Keyboard.dismiss()}
                         />
                     ) : null}
                     <PickerField label={t('edit_recipe_meal_label')} value={mealTypeLabel} onPress={() => setActiveField('mealType')} />
@@ -173,9 +186,12 @@ export default function SaveToCookbookModal({
                             style={styles.customCuisineInput}
                             value={customMeal}
                             onChangeText={setCustomMeal}
-                            placeholder={t('edit_recipe_meal_label')}
+                            placeholder={t('type_my_own_ph')}
                             placeholderTextColor={'#5C7262'}
                             maxLength={30}
+                            autoFocus
+                            returnKeyType="done"
+                            onSubmitEditing={() => Keyboard.dismiss()}
                         />
                     ) : null}
 
