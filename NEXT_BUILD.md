@@ -7,3 +7,7 @@ Things that need a new native build (not an OTA). Last build: 1.1.13, build 24 (
 3. **Spoken arrival notification sound.** Run `scripts/make-arrival-sound.sh` on the Mac first (makes `assets/sounds/fern_arrival_en.wav` / `_es.wav`), commit, then build. Not made yet.
 
 Before building: bump `app.json` version to 1.1.14.
+
+## Experimental branch: expo-56-latest-patch (not merged)
+
+Expo 56.0.12 -> 56.0.24 with matching expo-* patch versions (versions taken from expo@56.0.24 bundledNativeModules.json; expo install --fix could not reach api.expo.dev from the cloud session). The iOS JS bundle exports cleanly. Purpose: try to fix a crash on iPhone Duo (iOS 27.2.1) that opens and closes within ~9 s, inside Hermes during a React Native JS call while a keyboard animation finishes (log from Fern 1.1.11 build 21, 2026-12-08). Not confirmed as the fix. Needs an EAS build installed on the Duo before it goes anywhere near the App Store. No version bump made.
