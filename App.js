@@ -48,6 +48,7 @@ import { subscribeOpenHelp, requestToursScroll } from './src/services/helpBus';
 import { subscribeShowList } from './src/services/listBus';
 import { subscribeRecipeLink } from './src/services/recipeLinkBus';
 import { requestOpenTool } from './src/services/toolBus';
+import { openMenuPaper } from './src/services/menuPaperService';
 import AccountScreen from './src/screens/AccountScreen';
 import HelpModal from './src/components/modals/HelpModal';
 import { AccountModalProvider, useAccountModal } from './src/services/AccountModalContext';
@@ -479,7 +480,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
   useEffect(() => {
     const open = (response, coldStart = false) => {
       const content = response?.notification?.request?.content;
-      if (!content?.data || !['store_arrival', 'store_exit', 'everyday_nudge', 'deals_alert', 'list_done'].includes(content.data.type)) return;
+      if (!content?.data || !['store_arrival', 'store_exit', 'everyday_nudge', 'deals_alert', 'list_done', 'menu_paper'].includes(content.data.type)) return;
       const isExit = content.data.type === 'store_exit';
       const id = response.notification.request.identifier;
       if (handledArrivalTaps.has(id)) return;
@@ -502,6 +503,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
         setIsChatOpen(false); // the Ask Fern card must not sit on top of the screen the tap opens
         // Arrival: Home starts that store's flyer scan (same as tapping the store on Home). Leaving a store lands on the
         // Shopping savings card, and the everyday nudge on Shopping's Everyday card.
+        if (content.data.type === 'menu_paper') { openMenuPaper(String(content.data.url || '')); return; } // someone made a menu paper
         if (content.data.type === 'everyday_nudge') nav.navigate('Shopping', { everyday: Date.now() });
         else if (content.data.type === 'list_done') nav.navigate('Shopping', { listOnly: Date.now() }); // someone in the household finished the shopping
         else if (content.data.type === 'deals_alert') {
@@ -640,6 +642,11 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
           setIsChatOpen(false);
           const item = String(p?.show_recipes_for || '').trim();
           const tool = String(p?.open_tool || '').trim();
+          if (p?.menu_paper) {
+            const mp = p.menu_paper;
+            setTimeout(() => navigationRef.current?.navigate('Family', { menuPaperAt: Date.now(), menuPaperStart: mp.start, menuPaperDays: mp.days }), 350);
+            return;
+          }
           if (tool) {
             // Open the built-in tool on Home (the tool's own modal opens ~250 ms after Home is up).
             setTimeout(() => { navigationRef.current?.navigate('Home'); setTimeout(() => requestOpenTool(tool), 250); }, 350);

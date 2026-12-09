@@ -471,6 +471,7 @@ export default function ChatSheetModal({
         parsed.go_to = done.goTo || '';
         parsed.go_store = done.goStore || '';
         parsed.open_tool = done.openTool || '';
+        parsed.menu_paper = done.menuPaper || null;
         if (done.close) parsed.close_chat = true;
       }
 
@@ -478,7 +479,7 @@ export default function ChatSheetModal({
         const confirmText = onAction(parsed);
         if (confirmText) setMessages(prev => [...prev, { role: 'fern', text: confirmText }]);
       }
-      if (onSpeechDone && (parsed?.close_chat === true || String(parsed?.show_recipes_for || '').trim() || String(parsed?.go_to || '').trim() || String(parsed?.go_store || '').trim() || String(parsed?.open_tool || '').trim())) {
+      if (onSpeechDone && (parsed?.close_chat === true || String(parsed?.show_recipes_for || '').trim() || String(parsed?.go_to || '').trim() || String(parsed?.go_store || '').trim() || String(parsed?.open_tool || '').trim() || parsed?.menu_paper)) {
         finishAction.current = parsed;
         // No voice to wait for (text mode): act right away.
         if (mode !== 'voice') { const p = finishAction.current; finishAction.current = null; onSpeechDone(p); }

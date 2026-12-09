@@ -346,3 +346,7 @@ API: `publish-guide` (GET `?path=download&lang=en|es` -> `{ version, steps[] }`)
 ### `glasses-look` — Meta glasses shopping test (2026-11-30)
 
 POST `{ imageData (base64 JPEG), list: [{ id, text }], deals: [{ name, brand, price, unit }], store, locale }` -> `{ seen, listId, listText, dealIndex, deal, say }`. Claude vision (`claude-haiku-5-5`), guard bucket `vision`. Caller: `src/services/glassesLookService.js` from `ShoppingModeModal` (glasses test build only). No storage keys.
+
+### `menu-paper` — menu paper (2026-12-09)
+
+POST `{ token, name, days: [{ dateKey, label, dinners: [{ title, time, ingredients[], steps[] }] }], activities: [{ dateKey, label }], notify, locale }` -> `{ id, url, sent }` (`url` = `https://app.clickpickandcook.com/s/m/<id>`). GET `?id=` returns the written paper. Caller: `services/menuPaperService.js` from `MenuPaperModal`. Device-only key `fern_menu_paper_name`: the last paper name used.

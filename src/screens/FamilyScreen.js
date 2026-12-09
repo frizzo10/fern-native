@@ -26,6 +26,7 @@ import { DAY_ABBREVIATIONS, parseDateKey, buildRollingWeekDateKeys, normalizeSlo
 import { FAMILY_PLAN_SYSTEM_PROMPT, FAMILY_PLAN_AUTO_OPENER } from '../constants/familyPlanPrompts';
 import { addToSlot } from '../utils/onePerSlot';
 import { createPlanShareLink } from '../services/shareService';
+import MenuPaperModal from '../components/modals/MenuPaperModal';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const MONTH_ABBREVIATIONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -112,6 +113,14 @@ export default function FamilyScreen({ user }) {
 
     const navigation = useNavigation();
     const route = useRoute();
+
+    // "Create a menu paper": the dinners written up as a newspaper. Fern can open it too (menuPaperAt + start/days).
+    const [menuPaper, setMenuPaper] = useState(null);
+    useEffect(() => {
+        const p = route?.params;
+        if (!p?.menuPaperAt) return;
+        setMenuPaper({ start: Number(p.menuPaperStart) || 0, days: Number(p.menuPaperDays) || 7, at: p.menuPaperAt });
+    }, [route?.params?.menuPaperAt]);
 
     const goToDay = (index) => {
         const clamped = Math.max(0, Math.min(index, dateKeys.length - 1));
@@ -590,9 +599,14 @@ export default function FamilyScreen({ user }) {
                     </TouchableOpacity> */}
                 </View>
 
-                <TouchableOpacity style={styles.shareBtn} activeOpacity={0.85} onPress={handleShareWeek} disabled={isSharingWeek}>
-                    <Text style={styles.shareBtnText}>{isSharingWeek ? t('share_week_creating') : `📤 ${t('family_hub_share_week_btn')}`}</Text>
-                </TouchableOpacity>
+                <View style={styles.shareRow}>
+                    <TouchableOpacity style={styles.shareBtn} activeOpacity={0.85} onPress={handleShareWeek} disabled={isSharingWeek}>
+                        <Text style={styles.shareBtnText}>{isSharingWeek ? t('share_week_creating') : `📤 ${t('family_hub_share_week_btn')}`}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity testID="family-menu-paper" style={[styles.shareBtn, styles.paperBtn]} activeOpacity={0.85} onPress={() => setMenuPaper({ start: 0, days: 7, at: Date.now() })}>
+                        <Text style={[styles.shareBtnText, styles.paperBtnText]}>📰 {t('menu_paper_btn')}</Text>
+                    </TouchableOpacity>
+                </View>
 
                 <View style={styles.statsRow}>
                     <View style={[styles.statCard, shadow.card]}>
@@ -811,6 +825,14 @@ export default function FamilyScreen({ user }) {
                 onAddFound={handleAddFoundMeal}
             />
 
+            <MenuPaperModal
+                visible={Boolean(menuPaper)}
+                initialStart={menuPaper?.start}
+                initialDays={menuPaper?.days}
+                token={user?.token}
+                onClose={() => setMenuPaper(null)}
+            />
+
             <MonthCalendarModal
                 visible={isCalOpen}
                 selectedKey={selectedDateKey}
@@ -932,9 +954,20 @@ const styles = StyleSheet.create({
         fontFamily: 'Jost-Bold',
         fontSize: 12,
     },
-    shareBtn: {
+    shareRow: {
         marginTop: 10,
-        alignSelf: 'flex-start',
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 8,
+    },
+    paperBtn: {
+        backgroundColor: '#3F5645',
+        borderColor: '#3F5645',
+    },
+    paperBtnText: {
+        color: '#F7FAF3',
+    },
+    shareBtn: {
         backgroundColor: '#ECF2E6',
         borderRadius: 999,
         borderWidth: 1,
