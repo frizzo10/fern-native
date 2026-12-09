@@ -57,6 +57,7 @@ const NEXT_RE = /\b(next section|move on|skip (this|the) section|siguiente secci
 const LEFT_RE = /\b(what('?s| is) (left|next|my next item|the next item)|(the |my )?next item|what do i (get|need) next|what should i get( next)?|what now|qu[eé] sigue|qu[eé] m[aá]s|what('?s| is) left|what (do|else do) i (still )?need|read (me )?(my|the) list|qu[eé] (me )?falta)\b/i;
 // "Move the deli first", "put beer and wine at the end", "move produce after bakery", "pon la panadería primero".
 const MOVE_RE = /^(?:please |por favor )?(?:move|put|switch|pon(?:er)?|mueve|mover)\s+(?:the |el |la |los |las )?(.+?)\s+((?:first|to the (?:front|start|beginning|top)|at the (?:front|start|beginning|top)|last|to the (?:end|back|bottom)|at the (?:end|back|bottom)|primero|al principio|al (?:inicio|comienzo)|al final|de [uú]ltim[oa])|(?:after|before|despu[eé]s de|antes de)\s+(?:the |el |la |los |las )?(.+))\.?$/i;
+const KEEP_RE = /^(?:yes|yeah|yep|sure|ok(?:ay)?|please|keep (?:going|shopping)|continue(?: shopping)?|go back|back to (?:shopping|the list)|s[ií]|claro|seguir(?: comprando)?|vamos)\b/i;
 const FINISH_RE = /^(?:ok(?:ay)?[,\s]*)?(?:i'?m |i am |we'?re |we are )?(?:all )?(?:finish(?:ed)?|done)(?: shopping| here| with the list)?$|\b(?:finish(?:ed)? (?:shopping|up|the trip|the list)|i'?m (?:all )?(?:done|finished)|that'?s (?:it|everything|all)|done shopping|end (?:the )?(?:trip|shopping)|(?:i'?m |i am |we'?re |we are |i'?ve |i have |we'?ve |we have )?(?:all )?(?:complete[ds]?|finished|done)(?: with)?(?: (?:my|the|our))? (?:shopping|trip|shopping trip|list|groceries)|(?:my|the|our) (?:shopping|trip|shopping trip|list) is (?:done|over|finished|complete)|(?:i'?m |i am )?(?:complete|completed)$|ya termin[eé]|termin[eé]|eso es todo|acab[eé])\b/i;
 // "Am I done?" -> show and read everything still to get.
 const AMIDONE_RE = /\b(am i done|are we done|i'?m i done|did i (get|miss) (everything|anything)|did we get everything|anything left|is that everything|have i got everything|me falta algo|nos falta algo|falta algo|estoy list[oa])\b/i;
@@ -715,10 +716,25 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   };
 
   // Finish: with things checked off, show the recap + coupons first; the second tap closes.
+  // "You still need X, Y. Want to keep shopping?"
+  const missedLine = () => t('shopmode_missed_ask', {
+    n: open.length,
+    items: open.slice(0, 5).map((i) => i.text).join(', ') + (open.length > 5 ? '…' : ''),
+  });
+  // Back from the recap to the first section that still has something to get.
+  const keepShopping = () => {
+    setShowRecap(false);
+    const keys = openSectionKeys();
+    if (keys.length) pickSection(keys[0]);
+  };
   const finish = () => {
     if (showCoupons) { setShowCoupons(false); return; }
     sendFinished();
-    if (!recapOn && boughtCount > 0) { resetSpeech(); stopSpeaking?.(); setShowRecap(true); return; }
+    if (!recapOn && boughtCount > 0) {
+      resetSpeech(); stopSpeaking?.(); setShowRecap(true);
+      if (open.length) say(missedLine());
+      return;
+    }
     onClose();
   };
 
@@ -785,7 +801,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   // ---- Hands-free with the glasses ----
   // Voice commands work on the glasses test build even while the glasses camera is not connected (the phone's mic listens).
   const glassesReady = Boolean(glasses && glasses.phase === 'ready');
-  const hfActive = Boolean(visible && picked && voice && hfOn && !recapOn && !showCoupons);
+  const hfActive = Boolean(visible && picked && voice && hfOn && (!recapOn || open.length > 0) && !showCoupons);
   const hfActiveRef = useRef(false);
   const glassesReadyRef = useRef(false);
   glassesReadyRef.current = glassesReady;
@@ -882,6 +898,8 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     if (!text) return;
     const low = text.toLowerCase().replace(/^(hey |ok |okay )?(fern|vern|firn)[,\s]*/i, '');
     if (STOP_RE.test(low)) { setHfOn(false); say(t('shopmode_hf_off')); return; }
+    // On the recap with things still to get: "yes" / "keep shopping" goes back to the list.
+    if (recapOn && !showCoupons && open.length && KEEP_RE.test(low)) { keepShopping(); return; }
     // After a substitute suggestion: "got it" / "yes" checks off the item it replaces.
     const ps = pendingSubRef.current;
     if (ps && Date.now() - ps.at < 180000 && YES_TAKE_RE.test(low)) {
@@ -928,7 +946,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     }
     if (FINISH_RE.test(low)) {
       resetSpeech(); stopSpeaking?.();
-      if (boughtCount > 0) { sendFinished(); setShowRecap(true); say(t('shopmode_hf_finish')); }
+      if (boughtCount > 0) { sendFinished(); setShowRecap(true); say(open.length ? missedLine() : t('shopmode_hf_finish')); }
       else say(t('shopmode_hf_finish_none'));
       return;
     }
@@ -1238,6 +1256,21 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
                 <Text style={styles.celebrateTitle}>{t('shopmode_recap_title', { n: boughtCount })}</Text>
                 {!open.length ? <Text style={styles.celebrateSub}>{t('shopmode_all_done')}</Text> : null}
               </View>
+              {open.length ? (
+                <View style={styles.missedCard}>
+                  <Text style={styles.missedTitle}>{t('shopmode_missed_title', { n: open.length })}</Text>
+                  {openSectionKeys().map((k) => (
+                    <TouchableOpacity key={`m-${k}`} activeOpacity={0.8} onPress={() => { setShowRecap(false); pickSection(k); }} style={styles.missedRow}>
+                      <Text style={styles.missedSection}>{`${sectionOf(k)?.emoji || ''} ${nameOf(k)}`}</Text>
+                      <Text style={styles.missedItems}>{itemsIn(k).join(' · ')}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  <Text style={styles.missedAsk}>{t('shopmode_missed_q')}</Text>
+                  <TouchableOpacity style={styles.nextBtn} activeOpacity={0.85} onPress={keepShopping}>
+                    <Text style={styles.nextBtnText}>{t('shopmode_keep_btn')}</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
               {bought.map((sec) => (
                 <View key={sec.key} style={styles.recapSection}>
                   <Text style={styles.sectionHeader}>{`${sec.emoji} ${sec.name}`}</Text>
@@ -1263,11 +1296,6 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
                   <Text style={styles.clearBtnText}>{`🗑 ${t('shopmode_clear_btn')}`}</Text>
                 </TouchableOpacity>
               ) : null}
-              {open.length ? (
-                <TouchableOpacity style={styles.backBtn} onPress={() => setShowRecap(false)} activeOpacity={0.8}>
-                  <Text style={styles.backBtnText}>{t('shopmode_keep_shopping')}</Text>
-                </TouchableOpacity>
-              ) : null}
             </View>
           ) : (choosing || showLeft) && open.length ? (
             <View style={styles.pickCard}>
@@ -1285,6 +1313,18 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
             </View>
           ) : currentSection ? (
             <View>
+              {openSectionKeys().length > 1 ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.jumpRow}>
+                  {openSectionKeys().map((k) => {
+                    const on = k === currentSection.key;
+                    return (
+                      <TouchableOpacity key={`j-${k}`} activeOpacity={0.8} onPress={() => { if (!on) pickSection(k); }} style={[styles.jumpChip, on && styles.jumpChipOn]}>
+                        <Text style={[styles.jumpText, on && styles.jumpTextOn]} numberOfLines={1}>{`${sectionOf(k)?.emoji || ''} ${nameOf(k)} ${openIn(k)}`}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              ) : null}
               <Text style={[styles.sectionHeader, pHead]}>{`${currentSection.emoji} ${currentSection.name} · ${t('shopmode_left', { n: openIn(currentSection.key) })}`}</Text>
               {status ? <Text style={[styles.status, pSub]}>{status}</Text> : null}
               {voice && voiceErr ? <Text style={styles.voiceErr}>{t('shopmode_voice_missed', { n: voiceErr.n, reason: voiceErr.msg })}</Text> : null}
@@ -1357,6 +1397,17 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
 
 const styles = StyleSheet.create({
   pickCard: { marginTop: 4 },
+  jumpRow: { gap: 8, paddingBottom: 12, paddingRight: 8 },
+  jumpChip: { borderWidth: 1.5, borderColor: '#C8D6BE', backgroundColor: '#FFFFFF', borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center' },
+  jumpChipOn: { backgroundColor: '#3F5645', borderColor: '#3F5645' },
+  jumpText: { fontSize: 15, fontWeight: '700', color: '#3F5645' },
+  jumpTextOn: { color: '#FFFFFF' },
+  missedCard: { backgroundColor: '#FFF8EC', borderRadius: 14, borderWidth: 1.5, borderColor: '#E8C98A', padding: 14, marginBottom: 16 },
+  missedTitle: { fontSize: 17, fontWeight: '800', color: '#7A4A1E', marginBottom: 6 },
+  missedRow: { paddingVertical: 8 },
+  missedSection: { fontSize: 15, fontWeight: '800', color: '#3F5645' },
+  missedItems: { fontSize: 15, color: '#2F4535', marginTop: 2 },
+  missedAsk: { fontSize: 15, fontWeight: '700', color: '#2F4535', marginTop: 8, marginBottom: 4 },
   pickTitle: { fontSize: 22, fontWeight: '800', color: '#2F4535', marginBottom: 4 },
   pickSub: { fontSize: 14, color: '#5C7262', marginBottom: 10 },
   pickRow: { backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#C8D6BE', padding: 14, marginBottom: 10 },
