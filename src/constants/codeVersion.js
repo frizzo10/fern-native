@@ -1,1 +1,1 @@
-export const CODE_VERSION = '12-09 a: menu paper';
+export const CODE_VERSION = '12-09 b: AI picture when no photo';
