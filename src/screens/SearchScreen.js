@@ -112,8 +112,8 @@ function parseAiRecipeList(rawText) {
     return out;
 }
 
-function SearchResultCard({ recipe, isSaved, onPress, t }) {
-    const photoUrl = useRecipePhoto(recipe.title, recipe.image);
+function SearchResultCard({ recipe, isSaved, savedPhoto, onPress, t }) {
+    const photoUrl = useRecipePhoto(recipe.title, recipe.image || savedPhoto || null);
     return (
         <TouchableOpacity activeOpacity={0.9} onPress={onPress} style={[styles.resultCard, shadow.card]}>
             <View style={styles.resultImageWrap}>
@@ -434,6 +434,10 @@ export default function SearchScreen({ user }) {
     };
 
     const isResultSaved = (title) => Boolean(findSavedRecipeByTitle(title));
+    const savedPhotoFor = (title) => {
+        const mine = findSavedRecipeByTitle(title);
+        return (mine && ((mine.photos && mine.photos[0]) || mine.image)) || null;
+    };
 
     const visibleResults = useMemo(() => {
         let results = showOnlyMyRecipes
@@ -539,10 +543,17 @@ export default function SearchScreen({ user }) {
             const loadImageFor = async (recipe) => {
                 // A picture made for this exact dish (AI; made once per title on the server, then reused).
                 // If it can't be made the card keeps its emoji: no picture beats a wrong stock photo.
-                const realIngredients = (recipe.ingredients || []).filter((x) => typeof x === 'string' && !/^no ingredients listed/i.test(x));
-                const made = await fetchRecipePicture(recipe.title, recipe.description, realIngredients);
-                const url = made.url || null;
-                if (!url) console.warn('[recipe-picture]', recipe.title, made.error);
+                // A saved recipe with the same title already has its own photo: use that.
+                const mine = findSavedRecipeByTitle(recipe.title);
+                let url = (mine && ((mine.photos && mine.photos[0]) || mine.image)) || null;
+                if (!url) {
+                    const realIngredients = (recipe.ingredients || []).filter((x) => typeof x === 'string' && !/^no ingredients listed/i.test(x));
+                    const made = await fetchRecipePicture(recipe.title, recipe.description, realIngredients);
+                    url = made.url || null;
+                    if (!url) console.warn('[recipe-picture]', recipe.title, made.error);
+                }
+                // Picture could not be made: try the stock photo search (which tries the AI picture once more).
+                if (!url) url = await fetchRecipeImage(recipe.title).catch(() => null);
                 photoCache.set(recipe.title, url);
                 if (!url) return;
                 const withImage = (r) => (r.id === recipe.id ? { ...r, image: url, _cloudPhotos: [url] } : r);
@@ -1355,6 +1366,7 @@ export default function SearchScreen({ user }) {
                                             key={recipe.id}
                                             recipe={recipe}
                                             isSaved={isResultSaved(recipe.title)}
+                                            savedPhoto={savedPhotoFor(recipe.title)}
                                             onPress={() => openSearchResultDetail(recipe)}
                                             t={t}
                                         />
