@@ -174,10 +174,10 @@ export default function RecipePlatingCoachModal({ visible, recipe, user, onClose
                     )}
                     <View style={styles.askRow}>
                       <TouchableOpacity style={styles.askYes} activeOpacity={0.85} onPress={() => { setAsked(false); talkThrough(); }}>
-                        <Text style={styles.askYesText}>🔊 {t('plating_ask_yes')}</Text>
+                        <Text style={styles.askYesText} numberOfLines={2}>🔊 {t('plating_ask_yes')}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={styles.askNo} activeOpacity={0.85} onPress={() => setAsked(false)}>
-                        <Text style={styles.askNoText}>{t('plating_ask_no')}</Text>
+                        <Text style={styles.askNoText} numberOfLines={2}>{t('plating_ask_no')}</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -301,9 +301,9 @@ const styles = StyleSheet.create({
   askTitle: { fontSize: 16, fontFamily: 'Jost-SemiBold', color: '#2F4535', marginBottom: 10 },
   askRow: { flexDirection: 'row', gap: 10 },
   askYes: { flex: 1, minHeight: 48, borderRadius: 24, backgroundColor: '#4E7A54', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
-  askYesText: { color: '#fff', fontSize: 15, fontFamily: 'Jost-Bold' },
-  askNo: { minHeight: 48, borderRadius: 24, borderWidth: 1.5, borderColor: '#4E7A54', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  askNoText: { color: '#3F6845', fontSize: 15, fontFamily: 'Jost-Bold' },
+  askYesText: { color: '#fff', fontSize: 15, fontFamily: 'Jost-Bold', textAlign: 'center' },
+  askNo: { flex: 1, minHeight: 48, borderRadius: 24, borderWidth: 1.5, borderColor: '#4E7A54', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  askNoText: { color: '#3F6845', fontSize: 15, fontFamily: 'Jost-Bold', textAlign: 'center' },
   talkBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#4E7A54', alignItems: 'center', justifyContent: 'center', marginRight: 8 },
   talkText: { fontSize: 18, color: '#fff' },
   cardLit: { borderColor: '#4E7A54', borderWidth: 2, backgroundColor: '#ECF2E6' },
