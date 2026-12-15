@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Keyboard, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import useLanguage from '../../hooks/useLanguage';
 import { pickFirst } from '../../utils/recipeNormalize';
@@ -86,6 +86,11 @@ export default function SaveToCookbookModal({
     const [extraMeals, setExtraMeals] = useState([]);
     // Keyboard height, so the sheet (and the "type my own" box) sits above the keyboard.
     const [kbH, setKbH] = useState(0);
+    const mealInputRef = useRef(null);
+    const cuisineInputRef = useRef(null);
+    // Focus the "type my own" box a moment after the list closes (opening the keyboard while a
+    // list was still closing froze the screen on iOS).
+    const focusSoon = (ref) => setTimeout(() => { try { ref.current?.focus(); } catch (e) {} }, 350);
 
     useEffect(() => {
         const showEv = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -181,8 +186,8 @@ export default function SaveToCookbookModal({
                         </TouchableOpacity>
                     </View>
 
-                    <PickerField label={t('save_to_cookbook_label')} value={bookLabel} onPress={() => setActiveField('book')} />
-                    <PickerField label={t('edit_recipe_cuisine_label')} value={cuisineLabel} onPress={() => setActiveField('cuisine')} />
+                    <PickerField label={t('save_to_cookbook_label')} value={bookLabel} onPress={() => { Keyboard.dismiss(); setActiveField('book'); }} />
+                    <PickerField label={t('edit_recipe_cuisine_label')} value={cuisineLabel} onPress={() => { Keyboard.dismiss(); setActiveField('cuisine'); }} />
                     {cuisine === CUISINE_OTHER_VALUE ? (
                         <TextInput
                             style={styles.customCuisineInput}
@@ -190,12 +195,12 @@ export default function SaveToCookbookModal({
                             onChangeText={setCustomCuisine}
                             placeholder={t('type_my_own_ph')}
                             placeholderTextColor={'#5C7262'}
-                            autoFocus={!customCuisine}
+                            ref={cuisineInputRef}
                             returnKeyType="done"
                             onSubmitEditing={() => Keyboard.dismiss()}
                         />
                     ) : null}
-                    <PickerField label={t('edit_recipe_meal_label')} value={mealTypeLabel} onPress={() => setActiveField('mealType')} />
+                    <PickerField label={t('edit_recipe_meal_label')} value={mealTypeLabel} onPress={() => { Keyboard.dismiss(); setActiveField('mealType'); }} />
                     {mealType === CUISINE_OTHER_VALUE ? (
                         <TextInput
                             style={styles.customCuisineInput}
@@ -204,7 +209,7 @@ export default function SaveToCookbookModal({
                             placeholder={t('type_my_own_ph')}
                             placeholderTextColor={'#5C7262'}
                             maxLength={30}
-                            autoFocus
+                            ref={mealInputRef}
                             returnKeyType="done"
                             onSubmitEditing={() => Keyboard.dismiss()}
                         />
@@ -238,25 +243,25 @@ export default function SaveToCookbookModal({
                 selectedValue={bookId}
                 onSelect={(v) => { setBookId(v); setActiveField(null); }}
                 onClose={() => setActiveField(null)}
-                inline={inline}
+                inline
             />
             <OptionsOverlay
                 visible={activeField === 'cuisine'}
                 title={t('edit_recipe_cuisine_label')}
                 options={cuisineOptions}
                 selectedValue={cuisine}
-                onSelect={(v) => { setCuisine(v); setActiveField(null); }}
+                onSelect={(v) => { setCuisine(v); setActiveField(null); if (v === CUISINE_OTHER_VALUE) focusSoon(cuisineInputRef); }}
                 onClose={() => setActiveField(null)}
-                inline={inline}
+                inline
             />
             <OptionsOverlay
                 visible={activeField === 'mealType'}
                 title={t('edit_recipe_meal_label')}
                 options={mealTypeOptions}
                 selectedValue={mealType}
-                onSelect={(v) => { setMealType(v); setActiveField(null); }}
+                onSelect={(v) => { setMealType(v); setActiveField(null); if (v === CUISINE_OTHER_VALUE) focusSoon(mealInputRef); }}
                 onClose={() => setActiveField(null)}
-                inline={inline}
+                inline
             />
         </Shell>
     );
