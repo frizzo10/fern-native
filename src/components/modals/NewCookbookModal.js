@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   Alert,
+  Dimensions,
   Modal,
   Platform,
   ScrollView,
@@ -12,7 +12,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  TouchableWithoutFeedback,
   View,
 } from 'react-native';
 import useLanguage from '../../hooks/useLanguage';
@@ -35,15 +34,29 @@ export default function NewCookbookModal({ visible, onClose, onCreate, isCreatin
   // "a new photo was just picked") so we know whether to re-upload.
   const [existingCoverUri, setExistingCoverUri] = useState(null);
 
+  // Fill the form only when the sheet opens. Before, it refilled whenever the screen behind
+  // re-rendered with a new book object (live sync every 30 s), wiping the name and colour.
+  const wasVisible = useRef(false);
+  const [kbH, setKbH] = useState(0);
   useEffect(() => {
-    if (visible) {
+    const showEv = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEv = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const a = Keyboard.addListener(showEv, (e) => setKbH(e?.endCoordinates?.height || 0));
+    const b = Keyboard.addListener(hideEv, () => setKbH(0));
+    return () => { a.remove(); b.remove(); };
+  }, []);
+
+  useEffect(() => {
+    const opening = visible && !wasVisible.current;
+    wasVisible.current = !!visible;
+    if (opening) {
       setName(book?.title || '');
       setTheme(book?.theme || '');
       setPhoto(null);
       setColor(book?.color || COVER_COLORS[0]);
       setExistingCoverUri(book?.cover || null);
     }
-  }, [visible, book]);
+  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const applyPick = (result) => {
     if (result?.permissionDenied) {
@@ -91,12 +104,8 @@ export default function NewCookbookModal({ visible, onClose, onCreate, isCreatin
 
   return (
     <Modal transparent animationType="slide" visible={visible} onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        style={styles.backdrop}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-          <View style={styles.sheet}>
+      <View style={styles.backdrop}>
+          <View style={[styles.sheet, kbH ? { marginBottom: kbH, maxHeight: Dimensions.get('window').height - kbH - 50 } : null]}>
             <View style={styles.headerRow}>
               <Text style={styles.title}>{isEditMode ? t('edit_cookbook_modal_title') : t('new_cookbook_modal_title')}</Text>
               <TouchableOpacity style={styles.closeBtn} activeOpacity={0.85} onPress={onClose}>
@@ -107,6 +116,7 @@ export default function NewCookbookModal({ visible, onClose, onCreate, isCreatin
             <ScrollView
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               contentContainerStyle={styles.scrollContent}
             >
               <TextInput
@@ -114,6 +124,9 @@ export default function NewCookbookModal({ visible, onClose, onCreate, isCreatin
                 onChangeText={setName}
                 placeholder={t('cookbook_name_placeholder')}
                 placeholderTextColor="#B0AEA9"
+                returnKeyType="done"
+                onSubmitEditing={Keyboard.dismiss}
+                maxLength={60}
                 style={styles.nameInput}
               />
 
@@ -123,6 +136,8 @@ export default function NewCookbookModal({ visible, onClose, onCreate, isCreatin
                 onChangeText={(v) => setTheme(v.slice(0, 40))}
                 placeholder={t('theme_placeholder')}
                 placeholderTextColor="#B0AEA9"
+                returnKeyType="done"
+                onSubmitEditing={Keyboard.dismiss}
                 style={styles.nameInput}
               />
               <View style={styles.themeChips}>
@@ -132,7 +147,7 @@ export default function NewCookbookModal({ visible, onClose, onCreate, isCreatin
                     <TouchableOpacity
                       key={n}
                       activeOpacity={0.85}
-                      onPress={() => setTheme(label)}
+                      onPress={() => { Keyboard.dismiss(); setTheme(label); }}
                       style={[styles.themeChip, theme === label ? styles.themeChipOn : null]}
                     >
                       <Text style={[styles.themeChipText, theme === label ? styles.themeChipTextOn : null]}>{label}</Text>
@@ -173,13 +188,15 @@ export default function NewCookbookModal({ visible, onClose, onCreate, isCreatin
                   <TouchableOpacity
                     key={swatch}
                     activeOpacity={0.85}
-                    onPress={() => setColor(swatch)}
+                    onPress={() => { Keyboard.dismiss(); setColor(swatch); }}
                     style={[
                       styles.colorSwatch,
                       { backgroundColor: swatch },
                       color === swatch ? styles.colorSwatchSelected : null,
                     ]}
-                  />
+                  >
+                    {color === swatch ? <Text style={styles.colorCheck}>✓</Text> : null}
+                  </TouchableOpacity>
                 ))}
               </View>
 
@@ -202,8 +219,7 @@ export default function NewCookbookModal({ visible, onClose, onCreate, isCreatin
               </View>
             </ScrollView>
           </View>
-        </TouchableWithoutFeedback>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -326,15 +342,25 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   colorSwatch: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: 10,
     borderWidth: 2,
     borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   colorSwatchSelected: {
-    borderColor: '#4E7A54',
+    borderColor: '#FFFFFF',
+    borderWidth: 3,
+    transform: [{ scale: 1.12 }],
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
   },
+  colorCheck: { color: '#FFFFFF', fontSize: 20, fontFamily: 'Jost-Bold', textAlign: 'center' },
   actionsRow: {
     marginTop: 26,
     flexDirection: 'row',

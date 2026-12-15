@@ -750,10 +750,11 @@ export default function RecipesScreen({ user }) {
       const cache = JSON.parse(await AsyncStorage.getItem('fern_sync_cache') || '{}');
       await AsyncStorage.setItem('fern_sync_cache', JSON.stringify({ ...cache, books: nextBooks }));
 
-      await pushChangedFromStorage({ books: nextBooks });
-
+      // Saved on the phone: close the sheet now and upload in the background
+      // (a slow sync used to keep the sheet spinning, so it looked frozen).
       setIsNewCookbookVisible(false);
-      await pull();
+      setIsCreatingCookbook(false);
+      pushChangedFromStorage({ books: nextBooks }).then(() => pull()).catch((err) => console.warn('Cookbook sync failed:', err));
     } catch (e) {
       console.warn('Create cookbook failed:', e);
       Alert.alert(t('cookbook_create_failed_title'), t('cookbook_create_failed_desc'));
