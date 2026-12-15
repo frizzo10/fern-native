@@ -10,7 +10,7 @@ const C = { forest: '#3F5645', orange: '#4E7A54', parch: '#F7FAF3', ink: '#2F453
 // the location / "Always" / notification prompts. onDone(status) fires on close.
 export default function LocationSetupModal({ visible, onDone }) {
   const { t } = useLanguage();
-  const [status, setStatus] = useState({ foreground: false, always: false, notifications: false });
+  const [status, setStatus] = useState({ foreground: false, always: false, notifications: false, servicesOff: false });
   const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState(false);
 
@@ -37,7 +37,7 @@ export default function LocationSetupModal({ visible, onDone }) {
   // iOS shows the "Always" question only once. If "While Using" is already granted but Always
   // isn't (e.g. from an earlier day), asking again does nothing, so go straight to Settings.
   const alwaysOnlyInSettings = needsAlways && status.foreground && !status.always;
-  const needsSettings = (asked && !complete) || (alwaysOnlyInSettings && !complete);
+  const needsSettings = (asked && !complete) || (alwaysOnlyInSettings && !complete) || (status.servicesOff && !complete);
 
   const rows = [
     { ok: status.foreground, label: t('loc_setup_row_loc') },
@@ -61,7 +61,12 @@ export default function LocationSetupModal({ visible, onDone }) {
               </View>
             ))}
           </View>
-          {needsAlways ? <Text style={s.hint}>{t('loc_setup_always_hint')}</Text> : null}
+          {status.servicesOff ? (
+            <View style={s.warn}>
+              <Text style={s.warnTitle}>{t('loc_setup_off_title')}</Text>
+              <Text style={s.warnText}>{t('loc_setup_off_steps')}</Text>
+            </View>
+          ) : needsAlways ? <Text style={s.hint}>{t('loc_setup_always_hint')}</Text> : null}
         </ScrollView>
 
         <View style={s.footer}>
@@ -88,7 +93,7 @@ export default function LocationSetupModal({ visible, onDone }) {
               {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryText}>{t('loc_setup_enable')}</Text>}
             </TouchableOpacity>
           )}
-          {needsSettings && <Text style={s.settingsNote}>{t('loc_setup_settings_note')}</Text>}
+          {needsSettings && !status.servicesOff && <Text style={s.settingsNote}>{t('loc_setup_settings_note')}</Text>}
           {!complete && !(needsSettings && status.foreground) && (
             <TouchableOpacity testID="locsetup-later" onPress={() => onDone(status)} style={s.later}>
               <Text style={s.laterText}>{t('loc_setup_later')}</Text>
@@ -116,5 +121,8 @@ const s = StyleSheet.create({
   primaryText: { color: '#fff', fontSize: 17, fontFamily: 'Jost-Bold' },
   settingsNote: { fontSize: 13, fontFamily: 'Jost-Regular', color: C.brown, textAlign: 'center', marginTop: 10, lineHeight: 19 },
   later: { alignItems: 'center', paddingVertical: 14 },
+  warn: { backgroundColor: '#FFF6E0', borderRadius: 12, borderWidth: 1, borderColor: '#E8C97A', padding: 14, marginTop: 16 },
+  warnTitle: { fontSize: 15, fontFamily: 'Jost-Bold', color: C.ink },
+  warnText: { fontSize: 14, fontFamily: 'Jost-Regular', color: C.ink, marginTop: 6, lineHeight: 20 },
   laterText: { fontSize: 15, fontFamily: 'Jost-SemiBold', color: C.brown },
 });

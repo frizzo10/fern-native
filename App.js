@@ -459,14 +459,13 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
       if (!alive || show == null) return;
       // One overlay at a time on first run: the setup screen first, then the Home tour. The paper picker is no longer
       // part of first run (it is on the Shopping page as "Design your shopping list").
-      if (show) setShowLocationSetup(true);
+      if (show) { setShowLocationSetup(true); markLocationSetupShown(dateToKey(new Date())); }
       else setAutoStartHold(false);
     }).catch(() => setAutoStartHold(false));
     return () => { alive = false; };
   }, [user?.id]);
   const finishLocationSetup = async () => {
     setShowLocationSetup(false);
-    await markLocationSetupShown(dateToKey(new Date()));
     startGeofence(); // pick up whatever was just granted
     setTimeout(() => setAutoStartHold(false), 800); // then the Home tour, once this screen has finished closing
   };

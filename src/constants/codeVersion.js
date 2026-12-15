@@ -1,1 +1,1 @@
-export const CODE_VERSION = "12-10 a: Find photos for saved recipes";
+export const CODE_VERSION = "12-15 a: store alerts screen";
