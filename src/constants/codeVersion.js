@@ -1,1 +1,1 @@
-export const CODE_VERSION = "12-15 d: meal type picker";
+export const CODE_VERSION = '12-15 e: edit recipe before saving';

@@ -71,6 +71,38 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
   const [dishPhoto, setDishPhoto] = useState(null); // a photo of finished food
   const [loading, setLoading] = useState(false);
   const [previewRecipe, setPreviewRecipe] = useState(null);
+  // "Edit before saving": a draft of the read recipe; one line per ingredient / step.
+  const [draft, setDraft] = useState(null);
+  const startEdit = () => {
+    const r = previewRecipe || {};
+    setDraft({
+      title: r.title || '',
+      time: r.time || '',
+      servings: r.servings ? String(r.servings) : '',
+      ingredients: (r.ingredients || []).map(lineText).filter(Boolean).join('\n'),
+      instructions: (r.instructions || []).map(lineText).filter(Boolean).join('\n'),
+      notes: r.notes || '',
+    });
+  };
+  // A new or cleared preview always starts out of edit mode.
+  React.useEffect(() => { setDraft(null); }, [previewRecipe === null]);
+  const splitLines = (txt) => String(txt || '').split('\n').map((l) => l.replace(/^\s*(?:[-•*]|\d+[.)])\s*/, '').trim()).filter(Boolean);
+  const finishEdit = () => {
+    if (!draft) return;
+    const title = draft.title.trim();
+    if (!title) { Alert.alert(t('import_edit_need_title')); return; }
+    const sv = parseInt(draft.servings, 10);
+    setPreviewRecipe((r) => ({
+      ...r,
+      title,
+      time: draft.time.trim(),
+      servings: sv > 0 ? sv : undefined,
+      ingredients: splitLines(draft.ingredients),
+      instructions: splitLines(draft.instructions),
+      notes: draft.notes.trim(),
+    }));
+    setDraft(null);
+  };
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const t0Ref = useRef(0);
@@ -487,6 +519,38 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
                 </TouchableOpacity>
               </View>
             </View>
+          ) : previewRecipe && draft ? (
+            <View style={s.previewCard}>
+              <Text style={s.previewTitle}>{t('import_edit_title')}</Text>
+              <Text style={s.editLabel}>{t('import_edit_name')}</Text>
+              <TextInput style={s.editInput} value={draft.title} onChangeText={(v) => setDraft((d) => ({ ...d, title: v }))} maxLength={120} />
+              <View style={s.editRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.editLabel}>{t('import_edit_time')}</Text>
+                  <TextInput style={s.editInput} value={draft.time} onChangeText={(v) => setDraft((d) => ({ ...d, time: v }))} placeholder="30 min" placeholderTextColor={C.brown} maxLength={30} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.editLabel}>{t('import_edit_serves')}</Text>
+                  <TextInput style={s.editInput} value={draft.servings} onChangeText={(v) => setDraft((d) => ({ ...d, servings: v.replace(/[^0-9]/g, '') }))} keyboardType="number-pad" placeholder="4" placeholderTextColor={C.brown} maxLength={3} />
+                </View>
+              </View>
+              <Text style={s.editLabel}>{t('ingredientsHdr')}</Text>
+              <Text style={s.editHint}>{t('import_edit_line_hint')}</Text>
+              <TextInput style={[s.editInput, s.editArea]} value={draft.ingredients} onChangeText={(v) => setDraft((d) => ({ ...d, ingredients: v }))} multiline textAlignVertical="top" scrollEnabled={false} />
+              <Text style={s.editLabel}>{t('instructionsHdr')}</Text>
+              <Text style={s.editHint}>{t('import_edit_step_hint')}</Text>
+              <TextInput style={[s.editInput, s.editArea]} value={draft.instructions} onChangeText={(v) => setDraft((d) => ({ ...d, instructions: v }))} multiline textAlignVertical="top" scrollEnabled={false} />
+              <Text style={s.editLabel}>{t('import_edit_notes')}</Text>
+              <TextInput style={[s.editInput, s.editNotes]} value={draft.notes} onChangeText={(v) => setDraft((d) => ({ ...d, notes: v }))} multiline textAlignVertical="top" scrollEnabled={false} />
+              <View style={s.previewActions}>
+                <TouchableOpacity style={s.discardBtn} onPress={() => setDraft(null)}>
+                  <Text style={s.discardBtnText}>{t('cancel_btn')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={s.saveBtn} onPress={finishEdit}>
+                  <Text style={s.saveBtnText}>{t('import_edit_done')}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
           ) : previewRecipe ? (
             <View style={s.previewCard}>
               {previewRecipe.image ? (
@@ -514,8 +578,11 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
               {previewRecipe.notes ? <Text style={s.listNote}>{previewRecipe.notes}</Text> : null}
               {saving ? <Text style={s.savingText}>{t('import_saving')}</Text> : null}
               {saveError ? <Text style={s.saveErrorText}>{saveError}</Text> : null}
+              <TouchableOpacity style={s.editBtn} onPress={startEdit} disabled={saving}>
+                <Text style={s.editBtnText}>{t('import_edit_btn')}</Text>
+              </TouchableOpacity>
               <View style={s.previewActions}>
-                <TouchableOpacity style={s.discardBtn} onPress={() => setPreviewRecipe(null)} disabled={saving}>
+                <TouchableOpacity style={s.discardBtn} onPress={() => { setDraft(null); setPreviewRecipe(null); }} disabled={saving}>
                   <Text style={s.discardBtnText}>{t('discard')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.saveBtn} onPress={openSavePicker} disabled={saving}>
@@ -720,6 +787,14 @@ const s = StyleSheet.create({
   listNote: { alignSelf: 'stretch', fontSize: 13, lineHeight: 19, color: C.brown, fontFamily: 'Jost-Regular', fontStyle: 'italic', marginTop: 6 },
   previewCount: { fontSize: 12, color: C.brown, fontFamily: 'Jost-Regular', marginBottom: 18 },
   previewActions: { flexDirection: 'row', gap: 12, width: '100%' },
+  editBtn: { width: '100%', minHeight: 48, borderRadius: 12, borderWidth: 2, borderColor: C.orange, alignItems: 'center', justifyContent: 'center', marginBottom: 12, backgroundColor: '#ECF2E6' },
+  editBtnText: { fontSize: 16, fontFamily: 'Jost-SemiBold', color: C.forest },
+  editLabel: { alignSelf: 'stretch', fontSize: 13, fontFamily: 'Jost-SemiBold', color: C.ink, marginTop: 10, marginBottom: 4 },
+  editHint: { alignSelf: 'stretch', fontSize: 12, fontFamily: 'Jost-Regular', color: C.brown, marginBottom: 4 },
+  editInput: { alignSelf: 'stretch', borderWidth: 1, borderColor: C.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, fontFamily: 'Jost-Regular', color: C.ink, backgroundColor: '#fff' },
+  editArea: { minHeight: 140 },
+  editNotes: { minHeight: 70 },
+  editRow: { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
   discardBtn: { flex: 1, borderWidth: 1, borderColor: C.border, borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
   discardBtnText: { color: C.brown, fontFamily: 'Jost-SemiBold', fontSize: 13 },
   traceText: { color: C.brown, fontSize: 11, marginTop: 8, textAlign: 'center' },
