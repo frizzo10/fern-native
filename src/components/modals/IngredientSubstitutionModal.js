@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
+  Platform,
+  TextInput,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,7 +15,7 @@ import useLanguage from '../../hooks/useLanguage';
 import useEntitlement from '../../hooks/useEntitlement';
 import { FEATURE_TIERS } from '../../constants/featureAccess';
 import UpgradeGateModal from '../UpgradeGateModal';
-import { fetchIngredientSubstitutions } from '../../services/substitutionService';
+import { fetchIngredientSubstitutions, fetchCustomSubstitution } from '../../services/substitutionService';
 
 // Rendered as an absolute overlay (not a nested RN <Modal>) like ScaleRecipeModal,
 // because nested native modals inside RecipeDetailModal get stuck on iOS.
@@ -25,6 +28,34 @@ export default function IngredientSubstitutionModal({ visible, recipe, ingredien
   const [results, setResults] = useState([]);
 
   const allowed = hasAccess(FEATURE_TIERS.ingredient_substitutions);
+  // "Use my own": the person types what they want (monk fruit) and Fern works out the amount.
+  const [own, setOwn] = useState('');
+  const [ownBusy, setOwnBusy] = useState(false);
+  const [ownCard, setOwnCard] = useState(null);
+  const [kbH, setKbH] = useState(0);
+  useEffect(() => {
+    const showE = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideE = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const a = Keyboard.addListener(showE, (e) => setKbH(e?.endCoordinates?.height || 0));
+    const b = Keyboard.addListener(hideE, () => setKbH(0));
+    return () => { a.remove(); b.remove(); };
+  }, []);
+  useEffect(() => { if (!visible) { setOwn(''); setOwnCard(null); setOwnBusy(false); } }, [visible, ingredient]);
+  const checkOwn = async () => {
+    const wanted = own.trim();
+    if (!wanted || ownBusy) return;
+    Keyboard.dismiss();
+    setOwnBusy(true);
+    setOwnCard(null);
+    try {
+      setOwnCard(await fetchCustomSubstitution({ recipeTitle: recipe?.title, ingredient, wanted, locale, token }));
+    } catch (e) {
+      // Fern could not work out an amount: still let them use it, amount left to them.
+      setOwnCard({ name: wanted, amount: '', note: t('substitution_own_noamount') });
+    } finally {
+      setOwnBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!visible || !ingredient || !allowed) return undefined;
@@ -59,7 +90,7 @@ export default function IngredientSubstitutionModal({ visible, recipe, ingredien
   return (
     <View style={[styles.overlayRoot, { width, height }]}>
       <View style={styles.backdrop}>
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, kbH ? { marginBottom: kbH, maxHeight: height - kbH - 40 } : null]}>
           <View style={styles.headerRow}>
             <View style={styles.headerTextWrap}>
               <Text style={styles.title}>{t('substitution_title')}</Text>
@@ -69,7 +100,38 @@ export default function IngredientSubstitutionModal({ visible, recipe, ingredien
               <Text style={styles.closeText}>×</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+            {onSelect ? (
+              <View style={styles.ownBox}>
+                <Text style={styles.ownLabel}>{t('substitution_own_label')}</Text>
+                <View style={styles.ownRow}>
+                  <TextInput
+                    style={styles.ownInput}
+                    value={own}
+                    onChangeText={setOwn}
+                    placeholder={t('substitution_own_ph')}
+                    placeholderTextColor="#8A9A85"
+                    returnKeyType="go"
+                    onSubmitEditing={checkOwn}
+                    maxLength={60}
+                  />
+                  <TouchableOpacity style={[styles.ownBtn, !own.trim() && { opacity: 0.5 }]} onPress={checkOwn} disabled={!own.trim() || ownBusy}>
+                    {ownBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.ownBtnText}>{t('substitution_own_btn')}</Text>}
+                  </TouchableOpacity>
+                </View>
+                {ownCard ? (
+                  <View style={[styles.card, styles.ownCard]}>
+                    <Text style={styles.cardName}>{ownCard.name}</Text>
+                    {ownCard.amount ? <Text style={styles.cardAmount}>{ownCard.amount}</Text> : null}
+                    {ownCard.note ? <Text style={styles.cardNote}>{ownCard.note}</Text> : null}
+                    <TouchableOpacity style={styles.ownUse} onPress={() => onSelect(ownCard)}>
+                      <Text style={styles.ownBtnText}>{t('substitution_own_use')}</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
+                <Text style={styles.ownOr}>{t('substitution_own_or')}</Text>
+              </View>
+            ) : null}
             {loading ? <ActivityIndicator color="#3F5645" style={styles.spinner} /> : null}
             {error ? <Text style={styles.errorText}>{error}</Text> : null}
             {onSelect && results.length ? <Text style={styles.hintText}>{t('substitution_tap_hint')}</Text> : null}
@@ -131,6 +193,15 @@ const styles = StyleSheet.create({
   spinner: { marginVertical: 24 },
   errorText: { color: '#8C3B2A', fontFamily: 'Jost-Regular', fontSize: 14, textAlign: 'center', marginVertical: 16 },
   hintText: { color: '#6B7F66', fontFamily: 'Jost-Regular', fontSize: 13, marginBottom: 2 },
+  ownBox: { gap: 8 },
+  ownLabel: { color: '#2F4535', fontFamily: 'Jost-Medium', fontSize: 15 },
+  ownRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  ownInput: { flex: 1, minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: '#C8D6BE', backgroundColor: '#FFFFFF', paddingHorizontal: 12, fontSize: 16, fontFamily: 'Jost-Regular', color: '#2F4535' },
+  ownBtn: { minHeight: 46, minWidth: 76, paddingHorizontal: 14, borderRadius: 12, backgroundColor: '#3F5645', alignItems: 'center', justifyContent: 'center' },
+  ownBtnText: { color: '#FFFFFF', fontFamily: 'Jost-SemiBold', fontSize: 15 },
+  ownCard: { backgroundColor: '#FFFFFF', borderWidth: 2, borderColor: '#4E7A54' },
+  ownUse: { marginTop: 10, minHeight: 44, borderRadius: 12, backgroundColor: '#4E7A54', alignItems: 'center', justifyContent: 'center' },
+  ownOr: { color: '#6B7F66', fontFamily: 'Jost-Regular', fontSize: 13, marginTop: 6 },
   card: { borderRadius: 14, backgroundColor: '#ECF2E6', padding: 14 },
   cardName: { color: '#2F4535', fontFamily: 'Jost-Medium', fontSize: 16 },
   cardAmount: { marginTop: 3, color: '#3F5645', fontFamily: 'Jost-Regular', fontSize: 13 },

@@ -1,1 +1,1 @@
-export const CODE_VERSION = '12-15 f: recipes newest first';
+export const CODE_VERSION = '12-15 g: own substitution';
