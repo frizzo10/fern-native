@@ -114,6 +114,7 @@ All keys are `AsyncStorage` unless marked SecureStore. "Synced" means the key is
 | `fern_glasses_cam_ok` | `'1'` once Meta AI answered "granted" to Allow camera (glasses build); the Account glasses card trusts it over the toolkit's flaky check. Cleared by Disconnect. | `GlassesCard.js` | same | Device-only |
 | `fern_shop_autolook` | `'on'` \| `'off'` — glasses auto-look in Shop with Fern (missing = on) | `ShoppingModeModal.js` | same | Device-only |
 | `fern_shop_music` | `'jazz'` \| `'acoustic'` \| `'lofi'` \| `'off'` — music Shop with Fern plays after a long quiet stretch (missing = jazz) | `ShoppingModeModal.js` | same | Device-only |
+| `fern_dated_titles` / `fern_added_at` | Array of lower-cased recipe titles this phone has seen / `{ [title]: ms }` stamps it gave — used to stamp `_addedAt` on newly saved recipes (`rv4_saved` entries carry `_addedAt`, synced with the recipe) | `useSync.js` (`stampAddedAt`) | same | Device-only |
 | `fern_cook_music` | `'jazz'` \| `'acoustic'` \| `'lofi'` \| `'off'` — background loop in phone Cook Mode | `CookModeModal.js` | same | Device-only |
 | `fern_cook_progress` | `{ [recipe id or title]: { step, at } }` — where Cook Mode was left; reopened within 3 days it starts there (cleared on Finish) | `CookModeModal.js` | same | Device-only |
 | `fern_cook_handsfree` | `'on'` \| `'off'` — last voice-commands choice in Cook Mode; written but no longer read (voice commands start off on every open since 2026-12-04) | `CookModeModal.js` | — | Device-only |

@@ -61,6 +61,44 @@ async function stampAddedBy(saved, name, cacheRecipes) {
   }
 }
 
+// Stamp _addedAt on recipes this phone adds, so the Recipes tab can show newest first.
+// `fern_dated_titles` = titles already seen (seeded once from the current library, never stamped);
+// `fern_added_at` = { title: ms } re-applied if a screen's own save drops the field.
+async function stampAddedAt(saved) {
+  try {
+    if (!Array.isArray(saved)) return saved;
+    let seen = null;
+    try { seen = JSON.parse((await AsyncStorage.getItem('fern_dated_titles')) || 'null'); } catch (e) { seen = null; }
+    let map = {};
+    try { map = JSON.parse((await AsyncStorage.getItem('fern_added_at')) || '{}') || {}; } catch (e) { map = {}; }
+    if (!Array.isArray(seen)) {
+      await AsyncStorage.setItem('fern_dated_titles', JSON.stringify(saved.map(titleKeyOf).filter(Boolean)));
+      return saved;
+    }
+    const seenSet = new Set(seen);
+    const now = Date.now();
+    let changed = false;
+    const out = saved.map((r) => {
+      if (!r || typeof r !== 'object' || r._addedAt) { if (r) seenSet.add(titleKeyOf(r)); return r; }
+      const k = titleKeyOf(r);
+      if (!k) return r;
+      if (map[k]) { changed = true; return { ...r, _addedAt: map[k] }; }
+      if (!seenSet.has(k)) { map[k] = now; seenSet.add(k); changed = true; return { ...r, _addedAt: now }; }
+      return r;
+    });
+    const keys = Object.keys(map);
+    if (keys.length > 400) keys.sort((a, b) => map[a] - map[b]).slice(0, keys.length - 400).forEach((k) => { delete map[k]; });
+    await AsyncStorage.setItem('fern_dated_titles', JSON.stringify([...seenSet].filter(Boolean).slice(-3000)));
+    if (changed) {
+      await AsyncStorage.setItem('fern_added_at', JSON.stringify(map));
+      await AsyncStorage.setItem('rv4_saved', JSON.stringify(out));
+    }
+    return changed ? out : saved;
+  } catch (e) {
+    return saved;
+  }
+}
+
 // Result of the most recent push (status, server error text, payload size), so a caller can tell the
 // person when a save did not reach the server. Read it right after awaiting pushChangedFromStorage.
 export const lastPush = { status: null, error: null, bytes: 0 };
@@ -345,6 +383,7 @@ export function useSync(user) {
         try { cacheRecipes = JSON.parse((await AsyncStorage.getItem('fern_sync_cache')) || 'null')?.recipes; } catch (e) { cacheRecipes = null; }
         savedOut = (await stampAddedBy(saved, nm, cacheRecipes)).saved;
       }
+      savedOut = await stampAddedAt(savedOut);
       let bookChapters = null;
       if (hv) { try { bookChapters = JSON.parse((await AsyncStorage.getItem('fern_book_chapters')) || 'null'); } catch (e) { bookChapters = null; } }
 
@@ -369,6 +408,7 @@ export function useSync(user) {
         ...(bookChapters && typeof bookChapters === 'object' ? { book_chapters: bookChapters } : {}),
         ...changedData,
       };
+      if (changedData && Array.isArray(changedData.saved)) dataToPush.saved = await stampAddedAt(changedData.saved);
 
       const requestBody = {
         action: 'push',

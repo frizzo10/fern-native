@@ -211,6 +211,7 @@ export default function RecipesScreen({ user }) {
   const [query, setQuery] = useState('');
   // Quick sort: tap Meal, then Cuisine, then Dish to narrow the list step by step.
   const [fMeal, setFMeal] = useState('');
+  const [newest, setNewest] = useState(false); // "Newest first": latest saved/imported recipes on top
   const [fCuisine, setFCuisine] = useState('');
   const [fDish, setFDish] = useState('');
   const [fWho, setFWho] = useState('');
@@ -1110,7 +1111,7 @@ export default function RecipesScreen({ user }) {
 
   const recipes = useMemo(() => {
     const list = Array.isArray(recipesLocal) ? recipesLocal : [];
-    const normalized = list.map(normalizeRecipe);
+    const normalized = list.map((r, i) => ({ ...normalizeRecipe(r), order: i }));
 
     // Deduplicate by ID — backend may send same recipe multiple times
     const seen = new Set();
@@ -1188,15 +1189,32 @@ export default function RecipesScreen({ user }) {
     const q = query.trim().toLowerCase();
     let base = afterCuisine;
     if (fDish) base = base.filter((r) => dishMatches(r, fDish));
-    if (!q) return base;
-    return base.filter((recipe) => {
+    const out = !q ? base : base.filter((recipe) => {
       return [recipe.title, recipe.category, recipe.meal, recipe.difficulty]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()
         .includes(q);
     });
-  }, [afterCuisine, fDish, query]);
+    if (!newest) return out;
+    // Dated recipes newest first; undated ones after, last-added (end of the list) first.
+    return [...out].sort((a, b) => {
+      if (a.addedAt && b.addedAt) return b.addedAt - a.addedAt;
+      if (a.addedAt) return -1;
+      if (b.addedAt) return 1;
+      return (b.order || 0) - (a.order || 0);
+    });
+  }, [afterCuisine, fDish, query, newest]);
+  const addedLabel = (ms) => {
+    if (!ms) return '';
+    const d = new Date(ms);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const day = new Date(d); day.setHours(0, 0, 0, 0);
+    const diff = Math.round((today - day) / 86400000);
+    if (diff <= 0) return t('recipes_added_today');
+    if (diff === 1) return t('recipes_added_yesterday');
+    return t('recipes_added_on', { date: d.toLocaleDateString(locale === 'es' ? 'es' : 'en-US', { month: 'short', day: 'numeric' }) });
+  };
 
   // Total + per-meal-type counts for the summary line above the grid (all saved recipes).
   const mealTypeCounts = useMemo(() => {
@@ -1376,11 +1394,11 @@ export default function RecipesScreen({ user }) {
   // a search or a sort chip shows the flat grid. Never the built-in cookie rules here.
   const libraryLayout = chapterMap[LIBRARY_ID];
   const libraryChapters = useMemo(() => {
-    if (libView !== 'chapters' || !libraryLayout || query.trim() || fWho || fMeal || fCuisine || fDish) return null;
+    if (newest || libView !== 'chapters' || !libraryLayout || query.trim() || fWho || fMeal || fCuisine || fDish) return null;
     const chs = buildChapters(recipes, libraryLayout);
     if (!chs || chs.some((c) => c.key && c.key !== 'ch_more')) return null;
     return chs;
-  }, [libView, libraryLayout, recipes, query, fWho, fMeal, fCuisine, fDish]);
+  }, [newest, libView, libraryLayout, recipes, query, fWho, fMeal, fCuisine, fDish]);
 
   // Contents chips jump to a chapter: wrapper y (in the scroll content) + chapter y (in the wrapper).
   const mainScrollRef = useRef(null);
@@ -1419,6 +1437,7 @@ export default function RecipesScreen({ user }) {
                       {recipe.category} • {recipe.meal}
                       {recipe.time ? ` • ${recipe.time}` : ''}
                     </Text>
+                    {newest && recipe.addedAt ? <Text style={styles.addedText}>🕒 {addedLabel(recipe.addedAt)}</Text> : null}
 
                     <Text style={styles.noteHint}>
                       {(noteByRecipeId[recipe.id] ?? recipe.note)
@@ -1657,7 +1676,14 @@ export default function RecipesScreen({ user }) {
                 : t(recipes.length === 1 ? 'recipes_count_one' : 'recipes_count_many', { count: recipes.length })}
             </Text>
             {libOrganizing && !libraryLayout ? <Text style={styles.libNote}>{t('lib_organizing')}</Text> : null}
-            {libraryLayout && !query.trim() && !fWho && !fMeal && !fCuisine && !fDish ? (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => { setNewest((v) => !v); try { mainScrollRef.current?.scrollTo({ y: 0, animated: true }); } catch (e) {} }}
+              style={[styles.libToggle, newest && styles.newestOn]}
+            >
+              <Text style={[styles.libToggleText, newest && styles.newestOnText]}>{newest ? t('recipes_newest_on') : t('recipes_newest_btn')}</Text>
+            </TouchableOpacity>
+            {!newest && libraryLayout && !query.trim() && !fWho && !fMeal && !fCuisine && !fDish ? (
               <TouchableOpacity activeOpacity={0.8} onPress={toggleLibView} style={styles.libToggle}>
                 <Text style={styles.libToggleText}>{libView === 'chapters' ? t('lib_view_list') : t('lib_view_chapters')}</Text>
               </TouchableOpacity>
@@ -2626,6 +2652,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontStyle: 'italic',
   },
+  addedText: { fontSize: 11, color: '#4E7A54', fontFamily: 'Jost-SemiBold', marginTop: 2 },
+  newestOn: { backgroundColor: '#3F5645', borderColor: '#3F5645' },
+  newestOnText: { color: '#FFFFFF' },
   libToggle: {
     alignSelf: 'flex-start',
     marginTop: 8,

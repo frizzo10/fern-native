@@ -425,6 +425,7 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
         ...baseSaved,
         {
           id: newId,
+          _addedAt: Date.now(),
           title: previewRecipe.title,
           emoji: previewRecipe.emoji || '🍽️',
           image: previewRecipe.image || null,

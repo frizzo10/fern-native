@@ -157,6 +157,15 @@ export function getRawRecipeId(item, index) {
   return String(pickFirst(item?.id, item?.uuid, item?.recipe_id, `${index}`));
 }
 
+// When a saved recipe was added: its _addedAt stamp, else a millisecond timestamp inside its id
+// (import-<ms>-…, cb_<ms>…), else 0 (unknown).
+function addedAtOf(item) {
+  const n = Number(item?._addedAt);
+  if (n > 1.4e12 && n < 2.2e12) return n;
+  const m = String(item?.id || '').match(/(?:^|\D)(1[4-9]\d{11}|2[01]\d{11})(?:\D|$)/);
+  return m ? Number(m[1]) : 0;
+}
+
 export function normalizeRecipe(item, index) {
   const title = fixTitle(pickFirst(item?.title, item?.name, item?.recipe_name, item?.recipeTitle, 'Untitled recipe'));
   const emoji = sanitizeEmoji(pickFirst(item?.emoji, item?.icon, item?.symbol, '🍽'));
@@ -224,6 +233,7 @@ export function normalizeRecipe(item, index) {
     shared: !!item?._shared || typeof item?._sharedBy === 'string' && item._sharedBy.length > 0,
     sharedBy: typeof item?._sharedBy === 'string' ? item._sharedBy : '',
     addedBy: typeof item?._addedBy === 'string' ? item._addedBy : '',
+    addedAt: addedAtOf(item),
   };
 }
 
