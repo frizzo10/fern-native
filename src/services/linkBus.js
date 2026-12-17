@@ -20,7 +20,7 @@ export function parseFernUrl(url) {
   if (j) return { kind: 'join', id: j[1].toUpperCase(), link: '' };
   let m = u.match(/^fern:\/\/(cookbook|recipe)\/?\?(?:[^#]*&)?id=([a-z0-9]{1,16})/i);
   if (m) return build(m[1].toLowerCase(), m[2]);
-  m = u.match(/^https?:\/\/app\.clickpickandcook\.com\/s\/(c|r)\/([a-z0-9]{1,16})/i);
+  m = u.match(/^https?:\/\/app\.clickpickandcook\.com\/s\/(c|r)\/([a-z0-9]{1,16})/i) || u.match(/^https?:\/\/(?:www\.)?myaifern\.com\/(c|r)\/([a-z0-9]{1,16})/i);
   if (m) return build(m[1].toLowerCase() === 'c' ? 'cookbook' : 'recipe', m[2]);
   m = u.match(/^https?:\/\/app\.clickpickandcook\.com\/(cookbook-share|share)\.html\?(?:[^#]*&)?id=([a-z0-9]{1,16})/i);
   if (m) return build(m[1].toLowerCase() === 'cookbook-share' ? 'cookbook' : 'recipe', m[2]);

@@ -57,7 +57,7 @@ async function postJson(fn, body) {
             'Content-Type': 'application/json',
             'User-Agent': 'FernApp/1.0 (myaifern.com)',
         },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ ...body, short: true }),
     });
 
     const json = await res.json().catch(() => ({}));
@@ -144,7 +144,7 @@ export async function createListShareLink({ title, sub, senderName, style, store
 // → { id, name, recipes: [native raw recipe objects without ids/_bookIds] }
 export function parseCookbookShareId(input) {
     const text = String(input || '');
-    const fromLink = text.match(/[?&#/]id=([a-z0-9]{1,16})/i) || text.match(/\/s\/[rc]\/([a-z0-9]{1,16})/i);
+    const fromLink = text.match(/[?&#/]id=([a-z0-9]{1,16})/i) || text.match(/\/s\/[rc]\/([a-z0-9]{1,16})/i) || text.match(/myaifern\.com\/[rc]\/([a-z0-9]{1,16})/i);
     if (fromLink) return fromLink[1];
     const bare = text.trim().match(/^[a-z0-9]{6,16}$/i);
     return bare ? bare[0] : '';
@@ -200,8 +200,8 @@ export function parseShareLink(input) {
     const text = String(input || '');
     const id = parseCookbookShareId(text);
     if (!id) return { kind: '', id: '' };
-    if (/cookbook-share|\/s\/c\//i.test(text)) return { kind: 'cookbook', id };
-    if (/share\.html|\/s\/r\//i.test(text)) return { kind: 'recipe', id };
+    if (/cookbook-share|\/s\/c\/|myaifern\.com\/c\//i.test(text)) return { kind: 'cookbook', id };
+    if (/share\.html|\/s\/r\/|myaifern\.com\/r\//i.test(text)) return { kind: 'recipe', id };
     return { kind: 'unknown', id }; // bare id: try cookbook first, then recipe
 }
 
