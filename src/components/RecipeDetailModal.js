@@ -34,6 +34,7 @@ import RecipeWinePairingModal from './modals/RecipeWinePairingModal';
 import RecipePlatingCoachModal from './modals/RecipePlatingCoachModal';
 import CookModeModal from './modals/CookModeModal';
 import SaveToCookbookModal from './modals/SaveToCookbookModal';
+import { lastPush } from '../hooks/useSync';
 import IngredientSubstitutionModal from './modals/IngredientSubstitutionModal';
 import UpgradeGateModal from './UpgradeGateModal';
 import { ListAddPreviewBody } from './ListAddPreview';
@@ -388,8 +389,23 @@ export default function RecipeDetailModal({
   const handleConfirmSaveToCookbook = async (selection) => {
     setIsSavingToCookbook(true);
     try {
+      lastPush.status = null; lastPush.error = null;
       await onSaveToCookbook(selection);
       setIsSaveToCookbookVisible(false);
+      // Say where it went (and if the server did not take it), after the sheet has closed: iOS drops
+      // an Alert shown while a Modal is still closing.
+      const bid = selection && selection.bookId ? String(selection.bookId) : '';
+      const row = bid ? (Array.isArray(books) ? books : []).find((b) => String(b?.id ?? b?.uuid ?? b?.book_id) === bid) : null;
+      const bookName = (row && (row.title || row.name || row.book_title)) || t('my_recipes_option');
+      const synced = lastPush.status == null || (lastPush.status >= 200 && lastPush.status < 300);
+      setTimeout(() => {
+        Alert.alert(
+          t('move_cookbook_done_title'),
+          synced
+            ? t('move_cookbook_done', { title: recipe?.title || '', book: bookName })
+            : `${t('move_cookbook_done', { title: recipe?.title || '', book: bookName })}\n\n${t('import_sync_failed')}`,
+        );
+      }, 600);
     } catch (e) {
       console.warn('Save to cookbook failed:', e);
     } finally {

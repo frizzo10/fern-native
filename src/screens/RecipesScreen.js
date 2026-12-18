@@ -542,8 +542,9 @@ export default function RecipesScreen({ user }) {
         const isMatch = itemId === selectedId || (selectedTitle && itemTitle === selectedTitle);
         if (!isMatch) return item;
 
+        const { _bookId: _oldBook, ...rest } = item; // the old one-cookbook field would keep it in the old book
         return {
-          ...item,
+          ...rest,
           cuisine: cuisine || item.cuisine,
           mealType: mealType || item.mealType,
           _bookIds: bookId ? [bookId] : [],
@@ -553,12 +554,13 @@ export default function RecipesScreen({ user }) {
       await AsyncStorage.setItem('rv4_saved', JSON.stringify(updatedSaved));
       await syncRecipeCache(updatedSaved);
 
-      await pushAllFromStorage();
+      // Send the changed list itself, so a refresh that lands in between can't undo the move.
+      await pushChangedFromStorage({ saved: updatedSaved });
       await pull();
 
       setSelectedRecipe((current) => (
         current && String(current.id) === selectedId
-          ? { ...current, category: cuisine || current.category, meal: mealType || current.meal }
+          ? { ...current, category: cuisine || current.category, meal: mealType || current.meal, bookIds: bookId ? [String(bookId)] : [] }
           : current
       ));
     } catch (e) {

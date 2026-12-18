@@ -165,7 +165,7 @@ export function useAiRecipeCollection({ source, data, pushAllFromStorage, pull, 
 
                 await AsyncStorage.setItem('rv4_saved', JSON.stringify(updatedSaved));
                 await syncCache(updatedSaved);
-                await pushAllFromStorage();
+                await pushAllFromStorage({ saved: updatedSaved });
                 await pull();
             } else {
                 await saveToLibrary(selectedRecipe, trimmed);
@@ -201,8 +201,9 @@ export function useAiRecipeCollection({ source, data, pushAllFromStorage, pull, 
                 const updatedSaved = baseSaved.map((item) => {
                     const itemTitle = String(pickFirst(item?.title, item?.name, item?.recipe_name, item?.recipeTitle, '')).trim().toLowerCase();
                     if (itemTitle !== selectedTitle) return item;
+                    const { _bookId: _oldBook, ...rest } = item;
                     return {
-                        ...item,
+                        ...rest,
                         cuisine: cuisine || item.cuisine,
                         mealType: mealType || item.mealType,
                         _bookIds: bookId ? [bookId] : [],
@@ -211,7 +212,7 @@ export function useAiRecipeCollection({ source, data, pushAllFromStorage, pull, 
 
                 await AsyncStorage.setItem('rv4_saved', JSON.stringify(updatedSaved));
                 await syncCache(updatedSaved);
-                await pushAllFromStorage();
+                await pushAllFromStorage({ saved: updatedSaved });
                 await pull();
             } else {
                 await saveToLibrary(selectedRecipe, noteText.trim(), { bookId, cuisine, mealType });
@@ -219,7 +220,7 @@ export function useAiRecipeCollection({ source, data, pushAllFromStorage, pull, 
 
             setSelectedRecipe((current) => (
                 current && current.title === selectedRecipe.title
-                    ? { ...current, category: cuisine || current.category, meal: mealType || current.meal }
+                    ? { ...current, category: cuisine || current.category, meal: mealType || current.meal, bookIds: bookId ? [String(bookId)] : [] }
                     : current
             ));
         } catch (e) {

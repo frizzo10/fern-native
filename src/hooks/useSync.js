@@ -241,6 +241,13 @@ export function useSync(user) {
         tier: dd.tier || 'free',
       };
 
+      // A save may have started while this pull was reading the server. Re-check right before
+      // writing: an older copy must never be written over a change made on this phone.
+      if (genAtStart !== pushGen) {
+        if (!pullRetryRef.current) { pullRetryRef.current = true; setTimeout(() => { pullRetryRef.current = false; pullSelfRef.current?.(); }, 2500); }
+        return;
+      }
+
       setData(next);
       setLastSync(new Date());
 
@@ -249,22 +256,24 @@ export function useSync(user) {
       setGrant({ tier: dd.granted_tier || null, until: dd.granted_until || null });
 
       // Cache locally
-      await AsyncStorage.setItem('fern_sync_cache', JSON.stringify(next));
-      await AsyncStorage.setItem('rv4_saved', JSON.stringify(fixedSaved));
-      await AsyncStorage.setItem('rv4_books', JSON.stringify(dd.books || []));
-      await AsyncStorage.setItem('rv4_meal_plan', JSON.stringify(dd.meal_plan || {}));
-      await AsyncStorage.setItem('rv4_master_shop', JSON.stringify(dd.shopping || []));
-      await AsyncStorage.setItem('remi_explicit', JSON.stringify(dd.remi_explicit || {}));
-      await AsyncStorage.setItem('cpc_followed_bloggers', JSON.stringify(dd.followed_bloggers || []));
-      await AsyncStorage.setItem('cpc_user_stores', JSON.stringify(dd.user_stores || []));
-      await AsyncStorage.setItem('rv4_activities', JSON.stringify(dd.activities || []));
-      // The server's coupon catalog (`available_coupons`) is intentionally not
-      // collected here — the full catalog is fetched live from the `fetch-coupons`
-      // function instead (see couponsService.js), so any `available_coupons` in
-      // the pull response is ignored client-side.
-      await AsyncStorage.setItem('rv4_wallet_coupons', JSON.stringify(dd.coupons || dd.wallet_coupons || []));
-      await AsyncStorage.setItem('rv4_cb_covers', JSON.stringify(dd.cb_covers || {}));
-      await AsyncStorage.setItem('fern_user_tier', JSON.stringify(dd.tier || 'free'));
+      // All in one write (multiSet), so a save made on this phone a moment ago is not overwritten
+      // key by key in the middle of it.
+      if (genAtStart !== pushGen) return;
+      await AsyncStorage.multiSet([
+        ['fern_sync_cache', JSON.stringify(next)],
+        ['rv4_saved', JSON.stringify(fixedSaved)],
+        ['rv4_books', JSON.stringify(dd.books || [])],
+        ['rv4_meal_plan', JSON.stringify(dd.meal_plan || {})],
+        ['rv4_master_shop', JSON.stringify(dd.shopping || [])],
+        ['remi_explicit', JSON.stringify(dd.remi_explicit || {})],
+        ['cpc_followed_bloggers', JSON.stringify(dd.followed_bloggers || [])],
+        ['cpc_user_stores', JSON.stringify(dd.user_stores || [])],
+        ['rv4_activities', JSON.stringify(dd.activities || [])],
+        // The server's coupon catalog (`available_coupons`) is not collected here (see couponsService.js).
+        ['rv4_wallet_coupons', JSON.stringify(dd.coupons || dd.wallet_coupons || [])],
+        ['rv4_cb_covers', JSON.stringify(dd.cb_covers || {})],
+        ['fern_user_tier', JSON.stringify(dd.tier || 'free')],
+      ]);
 
       // Household: remember which shared version this phone now holds (sent with every push so the server can tell
       // what this phone has seen), who the shopper is, and the shared cookbook chapter layouts.
@@ -376,12 +385,13 @@ export function useSync(user) {
         } catch (e) { dev = ''; }
       }
       // In a household: stamp recipes this phone just added with the saver's name (see stampAddedBy).
-      let savedOut = saved;
+      // A screen may pass the list it just changed (changedData.saved); stamp that one, not the stored copy.
+      let savedOut = changedData && Array.isArray(changedData.saved) ? changedData.saved : saved;
       if (hv) {
         const nm = String(remiExplicit?.userName || '').trim().split(/\s+/)[0] || '';
         let cacheRecipes = null;
         try { cacheRecipes = JSON.parse((await AsyncStorage.getItem('fern_sync_cache')) || 'null')?.recipes; } catch (e) { cacheRecipes = null; }
-        savedOut = (await stampAddedBy(saved, nm, cacheRecipes)).saved;
+        savedOut = (await stampAddedBy(savedOut, nm, cacheRecipes)).saved;
       }
       savedOut = await stampAddedAt(savedOut);
       let bookChapters = null;
@@ -408,7 +418,7 @@ export function useSync(user) {
         ...(bookChapters && typeof bookChapters === 'object' ? { book_chapters: bookChapters } : {}),
         ...changedData,
       };
-      if (changedData && Array.isArray(changedData.saved)) dataToPush.saved = await stampAddedAt(changedData.saved);
+      if (changedData && Array.isArray(changedData.saved)) dataToPush.saved = savedOut;
 
       const requestBody = {
         action: 'push',
@@ -458,8 +468,9 @@ export function useSync(user) {
   }
   }, [user]);
 
-  const pushAllFromStorage = useCallback(async () => {
-    await pushChangedFromStorage();
+  // Optional: pass the fields just changed (e.g. { saved }) so they are sent as they are now.
+  const pushAllFromStorage = useCallback(async (changedData) => {
+    await pushChangedFromStorage(changedData && typeof changedData === 'object' && !changedData.nativeEvent ? changedData : {});
   }, [pushChangedFromStorage]);
   pushRef.current = pushAllFromStorage;
 

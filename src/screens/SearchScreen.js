@@ -787,8 +787,9 @@ export default function SearchScreen({ user }) {
             if (existingIndex >= 0) {
                 updatedSaved = baseSaved.map((item, idx) => {
                     if (idx !== existingIndex) return item;
+                    const { _bookId: _oldBook, ...rest } = item;
                     return {
-                        ...item,
+                        ...rest,
                         cuisine: cuisine || item.cuisine,
                         mealType: mealType || item.mealType,
                         _bookIds: bookId ? [bookId] : [],
@@ -819,12 +820,12 @@ export default function SearchScreen({ user }) {
             await AsyncStorage.setItem('rv4_saved', JSON.stringify(updatedSaved));
             await syncRecipeCache(updatedSaved);
 
-            await pushAllFromStorage();
+            await pushChangedFromStorage({ saved: updatedSaved });
             await pull();
 
             setSelectedRecipe((current) => (
                 current && current.title === selectedRecipe.title
-                    ? { ...current, category: cuisine || current.category, meal: mealType || current.meal }
+                    ? { ...current, category: cuisine || current.category, meal: mealType || current.meal, bookIds: bookId ? [String(bookId)] : [] }
                     : current
             ));
         } catch (e) {

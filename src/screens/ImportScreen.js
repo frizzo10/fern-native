@@ -461,7 +461,8 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
         // Push, and only pull if the push worked: pulling after a failed push would replace the
         // phone's list with the server's old one and erase the new recipe.
         for (let attempt = 0; attempt < 2; attempt++) {
-          const pushResult = await pushChangedFromStorage();
+          // Send the new list itself (a refresh landing in between could otherwise drop the cookbook choice).
+          const pushResult = await pushChangedFromStorage({ saved: updatedSaved });
           if (pushResult && !pushResult.error) {
             tr('server accepted');
             setSyncState('ok');
