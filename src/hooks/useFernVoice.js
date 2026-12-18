@@ -35,6 +35,7 @@ import useLanguage from '../hooks/useLanguage';
 
 import useEntitlement from './useEntitlement';
 import { TIERS } from '../constants/tiers';
+import { fernVoiceFields } from '../services/voiceStyle';
 
 const GROQ_AI = 'https://app.clickpickandcook.com/.netlify/functions/ai';
 const GROQ_SPEAK = 'https://app.clickpickandcook.com/.netlify/functions/fern-speak';
@@ -149,6 +150,7 @@ export function useFernVoice({ onError, token, enabled = true, allowFree = false
         if (!voiceOn) { onError?.('voice is turned off in Account'); return null; }
 
         try {
+            const styleFields = opts && opts.voice ? {} : await fernVoiceFields(locale); // the British voice, if chosen in Profile
             // A stalled connection (weak signal in a store) must not hang the caller forever: give up after 25 s.
             const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
             const abortTimer = controller ? setTimeout(() => controller.abort(), 25000) : null;
@@ -161,7 +163,7 @@ export function useFernVoice({ onError, token, enabled = true, allowFree = false
                     },
                     body: JSON.stringify(opts && opts.voice
                         ? { text: cleanText, locale, token, voice: opts.voice, provider: opts.provider || 'deepinfra', ...(opts.pitch ? { pitch: opts.pitch } : {}), ...(opts.rate ? { rate: opts.rate } : {}) } // another stock voice (chef tips, the puppet)
-                        : { text: cleanText, locale, token }),
+                        : { text: cleanText, locale, token, ...styleFields }),
                     ...(controller ? { signal: controller.signal } : {}),
                 });
             } finally {

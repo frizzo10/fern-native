@@ -26,6 +26,7 @@ import { getNotes, addNote, removeNote, MAX_NOTES } from '../services/fernNotes'
 import HouseholdCard from '../components/HouseholdCard';
 import GlassesCard from '../components/GlassesCard';
 import { householdCall, getCachedHousehold } from '../services/householdService';
+import VoiceStylePicker from '../components/VoiceStylePicker';
 
 const TIER_BY_TOUR_KEY = TOUR_LIST.reduce((acc, entry) => {
     acc[entry.key] = entry.tier;
@@ -535,6 +536,8 @@ export default function AccountScreen({ visible, onClose, user, signOut, deleteA
                                 </Text>
                             </TouchableOpacity>
                         </View>
+
+                        {fernVoiceEnabled ? <VoiceStylePicker token={user?.token} /> : null}
 
                         <View style={styles.settingCard}>
                             <View style={styles.settingTextWrap}>

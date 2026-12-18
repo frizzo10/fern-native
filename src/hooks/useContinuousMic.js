@@ -6,6 +6,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { registerFernAudioStop } from '../utils/fernAudioBus';
 import useEntitlement from './useEntitlement';
 import { TIERS } from '../constants/tiers';
+import { fernVoiceFields } from '../services/voiceStyle';
 const GROQ_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
 const GROQ_AI = 'https://app.clickpickandcook.com/.netlify/functions/ai';
 const GROQ_SPEAK = 'https://app.clickpickandcook.com/.netlify/functions/fern-speak';
@@ -123,6 +124,7 @@ export function useContinuousMic({ onTranscript, onError, onEmpty, noSpeechMs = 
           text: fernReply,
           locale,
           token,
+          ...(await fernVoiceFields(locale)), // the British voice, if chosen in Profile
         }),
       });
       const arrayBuffer = await speechResponse.arrayBuffer();
