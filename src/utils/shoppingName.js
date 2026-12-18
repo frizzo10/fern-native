@@ -23,7 +23,8 @@ function keepNoun(str) {
 export function toShoppingName(line) {
     const original = String(line || '').trim();
     if (!original) return '';
-    let s = original;
+    // AI text often uses a non-breaking or en dash ("bone\u2011in"), which split "bone-in, skin-on chicken thighs" down to "Bone-in".
+    let s = original.replace(/[\u2010-\u2015\u2212]/g, '-');
     s = s.replace(/\([^)]*\)/g, ' ');                 // (14 oz), (about 2 cups)
     s = s.replace(FILLER, ' ');
     s = s.replace(new RegExp(`^\\s*(?:a|an|one)?\\s*(?:${NUM})?\\s*(?:${UNITS})\\b\\.?\\s*(?:of\\s+)?`, 'i'), ' ');
