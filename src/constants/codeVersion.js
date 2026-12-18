@@ -1,1 +1,1 @@
-export const CODE_VERSION = '12-16 a: short share links';
+export const CODE_VERSION = '12-17 a: daily dinner pick';

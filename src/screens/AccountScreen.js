@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AutopilotModePicker } from '../components/home/AutopilotCard';
+import { TonightPickSetting } from '../components/home/TonightPickCard';
 import { Alert, AppState, Linking, Modal, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -599,6 +600,7 @@ export default function AccountScreen({ visible, onClose, user, signOut, deleteA
                         </TouchableOpacity>
 
                         <AutopilotModePicker />
+                        <TonightPickSetting />
 
                         <View onLayout={(e) => { toursY.current = e.nativeEvent.layout.y; }} style={styles.toursHeadBlock}>
                             <Text style={styles.toursTitle}>{t('tours_title')}</Text>

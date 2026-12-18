@@ -479,7 +479,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
   useEffect(() => {
     const open = (response, coldStart = false) => {
       const content = response?.notification?.request?.content;
-      if (!content?.data || !['store_arrival', 'store_exit', 'everyday_nudge', 'deals_alert', 'list_done', 'menu_paper'].includes(content.data.type)) return;
+      if (!content?.data || !['store_arrival', 'store_exit', 'everyday_nudge', 'deals_alert', 'list_done', 'menu_paper', 'tonight_pick'].includes(content.data.type)) return;
       const isExit = content.data.type === 'store_exit';
       const id = response.notification.request.identifier;
       if (handledArrivalTaps.has(id)) return;
@@ -502,6 +502,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
         setIsChatOpen(false); // the Ask Fern card must not sit on top of the screen the tap opens
         // Arrival: Home starts that store's flyer scan (same as tapping the store on Home). Leaving a store lands on the
         // Shopping savings card, and the everyday nudge on Shopping's Everyday card.
+        if (content.data.type === 'tonight_pick') { nav.navigate('Home'); return; } // Fern's dinner pick for tonight is on Home
         if (content.data.type === 'menu_paper') { openMenuPaper(String(content.data.url || '')); return; } // someone made a menu paper
         if (content.data.type === 'everyday_nudge') nav.navigate('Shopping', { everyday: Date.now() });
         else if (content.data.type === 'list_done') nav.navigate('Shopping', { listOnly: Date.now() }); // someone in the household finished the shopping

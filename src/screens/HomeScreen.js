@@ -100,6 +100,7 @@ import useEntitlement from '../hooks/useEntitlement';
 import { TIERS } from '../constants/tiers';
 import { FEATURE_TIERS } from '../constants/featureAccess';
 import AlwaysLocationReminder from '../components/home/AlwaysLocationReminder';
+import TonightPickCard from '../components/home/TonightPickCard';
 import AutopilotCard from '../components/home/AutopilotCard';
 import AlexaCard from '../components/home/AlexaCard';
 import HouseholdHomeCard from '../components/home/HouseholdHomeCard';
@@ -2859,7 +2860,7 @@ export default function HomeScreen({ user, route }) {
                 onEditActivity={setHomeEditActivity}
                 tools={newHomeTools}
                 libraryItems={newHomeLibrary}
-                notice={<><GameCard user={user} /><HouseholdHomeCard user={user} pull={pull} onOpenAccount={openAccount} /><AutopilotCard user={user} ready={!loading} pushChangedFromStorage={pushChangedFromStorage} pull={pull} /><AlwaysLocationReminder /><AlexaCard shopCount={(storedShop || data.shopping || []).filter((it) => !it.checked).length} onSetup={() => setIsAlexaModalOpen(true)} /></>}
+                notice={<><GameCard user={user} /><HouseholdHomeCard user={user} pull={pull} onOpenAccount={openAccount} /><TonightPickCard user={user} ready={!loading} pushChangedFromStorage={pushChangedFromStorage} pull={pull} /><AutopilotCard user={user} ready={!loading} pushChangedFromStorage={pushChangedFromStorage} pull={pull} /><AlwaysLocationReminder /><AlexaCard shopCount={(storedShop || data.shopping || []).filter((it) => !it.checked).length} onSetup={() => setIsAlexaModalOpen(true)} /></>}
               />
             ) : (
               <>
