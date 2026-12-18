@@ -255,13 +255,13 @@ function salvageObjects(raw, key) {
   const from = text.indexOf('[', Math.max(0, k));
   return from < 0 ? [] : scanObjects(text, from);
 }
-function salvageOptions(raw) {
+export function salvageOptions(raw) {
   const text = String(raw || '');
   try { const whole = JSON.parse(text.trim()); if (Array.isArray(whole?.options)) return whole.options; } catch (e) { /* salvage below */ }
   return scanObjects(text, Math.max(0, text.indexOf('[')));
 }
 
-async function askOptionsRaw(system, content, user, locale, feature) {
+export async function askOptionsRaw(system, content, user, locale, feature) {
   const res = await fetch(AI_URL, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ system, feature, messages: [{ role: 'user', content: JSON.stringify(content) }], locale, userId: user?.id, token: user?.token }),

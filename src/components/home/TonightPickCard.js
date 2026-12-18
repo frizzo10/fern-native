@@ -25,7 +25,7 @@ export default function TonightPickCard({ user, ready, pushChangedFromStorage, p
   const phaseRef = useRef('hidden');
   phaseRef.current = phase;
 
-  const copy = useCallback(() => ({ title: t('tonight_notice_title'), body: t('tonight_notice_body'), bodyTitle: t('tonight_notice_body_title') }), [t]);
+  const copy = useCallback(() => ({ title: t('tonight_notice_title'), body: t('tonight_notice_body'), bodyTitle: t('tonight_notice_body_title'), bodySale: t('tonight_notice_body_sale') }), [t]);
 
   const show = useCallback(async (opt) => {
     setOption(opt);
@@ -46,7 +46,7 @@ export default function TonightPickCard({ user, ready, pushChangedFromStorage, p
     if (state?.options?.length && !force) {
       await show(state.options[state.idx || 0] || state.options[0]);
       setPhase('pick');
-      scheduleTonightNotices({ copy: copy(), todayTitle: state.options[state.idx || 0]?.title });
+      scheduleTonightNotices({ copy: copy(), todayTitle: state.options[state.idx || 0]?.title, todaySale: state.options[state.idx || 0]?.sale });
       return;
     }
     running.current = true;
@@ -57,7 +57,7 @@ export default function TonightPickCard({ user, ready, pushChangedFromStorage, p
       await saveTodayState({ options: opts, idx: 0, answer: null });
       await show(opts[0]);
       setPhase('pick');
-      scheduleTonightNotices({ copy: copy(), todayTitle: opts[0].title });
+      scheduleTonightNotices({ copy: copy(), todayTitle: opts[0].title, todaySale: opts[0].sale });
     } catch (e) {
       console.warn('[tonightPick]', e?.message || e);
       setPhase('failed');
@@ -108,7 +108,7 @@ export default function TonightPickCard({ user, ready, pushChangedFromStorage, p
     if (next < opts.length) {
       await saveTodayState({ idx: next });
       await show(opts[next]);
-      scheduleTonightNotices({ copy: copy(), todayTitle: opts[next].title });
+      scheduleTonightNotices({ copy: copy(), todayTitle: opts[next].title, todaySale: opts[next].sale });
       return;
     }
     setBusy(true);
@@ -185,6 +185,11 @@ export default function TonightPickCard({ user, ready, pushChangedFromStorage, p
           {option?.sides?.length ? <Text style={s.sides}>{t('tonight_with', { sides: option.sides.join(', ') })}</Text> : null}
         </View>
       </View>
+      {option?.sale ? (
+        <View style={s.saleTag}>
+          <Text style={s.saleText}>🏷 {t('tonight_on_sale', { item: option.sale.item, store: option.sale.store })}{option.sale.bogo ? ` · ${t('deal_bogo')}` : (option.sale.price ? ` · ${option.sale.price}` : '')}</Text>
+        </View>
+      ) : null}
       {option?.why ? <Text style={s.body}>{option.why}</Text> : null}
       <View style={s.row}>
         <TouchableOpacity style={s.primary} onPress={yes} disabled={busy} accessibilityRole="button">
@@ -226,6 +231,8 @@ const s = StyleSheet.create({
   badge: { alignSelf: 'flex-start', fontSize: 12, fontFamily: 'Jost-SemiBold', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2, marginTop: 4, overflow: 'hidden' },
   badgeSaved: { backgroundColor: '#DDE7D5', color: '#2F4535' },
   badgeNew: { backgroundColor: '#FFF3C4', color: '#6B5A10' },
+  saleTag: { alignSelf: 'flex-start', backgroundColor: '#FFF3C4', borderRadius: 10, borderWidth: 1, borderColor: '#E8D27A', paddingVertical: 6, paddingHorizontal: 10, marginTop: 10 },
+  saleText: { fontSize: 14, fontFamily: 'Jost-SemiBold', color: '#5E4A06' },
   sides: { fontSize: 13, fontFamily: 'Jost-Regular', color: '#5C7262', marginTop: 3 },
   body: { fontSize: 14, fontFamily: 'Jost-Regular', color: '#5C7262', marginTop: 8, lineHeight: 20 },
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: 10 },
