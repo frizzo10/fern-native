@@ -83,7 +83,8 @@ import {
   weekLabel,
 } from '../utils/savings';
 import { logGame } from '../utils/fernGame';
-import { resetStorePages } from '../utils/scanStats';
+import { resetStorePages, loadScanStats } from '../utils/scanStats';
+import ScanBoardModal from '../components/modals/ScanBoardModal';
 import { addToSlot } from '../utils/onePerSlot';
 import AlexaHint from '../components/AlexaHint';
 import AlexaSkillModal from '../components/modals/AlexaSkillModal';
@@ -143,6 +144,9 @@ export default function ShoppingScreen({ user }) {
   const { t, locale } = useLanguage();
   const [voiceErr, setVoiceErr] = useState('');
   const [glassGo, setGlassGo] = useState(null); // { at, greeting }: hands-free glasses circular scan on arrival
+  // Scan stats and the Top scanners board moved here from Home (Simple Home, 2026-12-18).
+  const [scanStatsS, setScanStatsS] = useState(null);
+  const [scanBoardOpen, setScanBoardOpen] = useState(false);
   const { speakText, prepareSpeech, playPrepared, isSpeaking, stopSpeaking } = useFernVoice({ onError: (m) => { console.warn('[Shopping] voice error:', m); setVoiceErr(String(m || '').slice(0, 120)); }, token: user?.token, enabled: true });
   const { maybeAutoStart, tourKey: activeTourKey, stepIndex: activeTourStepIndex } = useTour();
   const { data, pull, pushChangedFromStorage } = useSync(user);
@@ -196,6 +200,7 @@ export default function ShoppingScreen({ user }) {
   const circularSeenChecked = useRef(false);
   const [shoppingDay, setShoppingDay] = useState(null);
   useEffect(() => { getShoppingDay().then(setShoppingDay); }, []);
+  useEffect(() => { loadScanStats().then(setScanStatsS).catch(() => {}); }, [weekDeals.length]);
   const pickShoppingDay = async (day) => {
     setShoppingDay(day);
     await saveShoppingDay(day, { title: t('everyday_nudge_title'), body: t('everyday_nudge_body') });
@@ -1377,6 +1382,14 @@ export default function ShoppingScreen({ user }) {
                   <TouchableOpacity onPress={clearStoreDeals} activeOpacity={0.8} style={{ marginTop: 8 }}>
                     <Text style={{ color: '#C0392B', fontSize: 13, fontFamily: 'Jost-Regular' }}>{t('trip_clear_store_btn', { store: String(guideStoreName || '').split(/ - |#/)[0].trim() || t('trip_flyer_unknown_store') })}</Text>
                   </TouchableOpacity>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 10 }}>
+                    {scanStatsS && scanStatsS.total > 0 ? (
+                      <Text style={{ fontFamily: 'Jost-SemiBold', fontSize: 13, color: '#B8741F', flexShrink: 1 }}>{`📷 ${t('scan_game_stats', { pages: scanStatsS.total, items: scanStatsS.items })}`}</Text>
+                    ) : null}
+                    <TouchableOpacity onPress={() => setScanBoardOpen(true)} activeOpacity={0.8} accessibilityRole="button" style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: '#B8741F', justifyContent: 'center' }}>
+                      <Text style={{ fontFamily: 'Jost-SemiBold', fontSize: 13, color: '#B8741F' }}>{`🏆 ${t('scan_board_btn')}`}</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               )}              deals={weekDeals}
               collapsed={!showSales}
@@ -1757,6 +1770,7 @@ export default function ShoppingScreen({ user }) {
         ) : null}
       </ScrollView>
       <AlexaSkillModal visible={alexaOpen} onClose={() => setAlexaOpen(false)} />
+      <ScanBoardModal visible={scanBoardOpen} onClose={() => setScanBoardOpen(false)} user={user} />
 
       {celebration ? (
         <>

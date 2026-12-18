@@ -12,7 +12,7 @@ import {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-export default function AlexaCard({ shopCount, onSetup }) {
+export default function AlexaCard({ shopCount, onSetup, hidden, onVisible }) {
   const { t } = useLanguage();
   const { hasAccess } = useEntitlement();
   const allowed = hasAccess(FEATURE_TIERS.alexa_skill);
@@ -36,7 +36,9 @@ export default function AlexaCard({ shopCount, onSetup }) {
     return () => { alive = false; };
   }, [allowed, shopCount]);
 
-  if (!show) return null;
+  useEffect(() => { onVisible?.(show); }, [show]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!show || hidden) return null;
 
   const setup = () => {
     setShow(false);

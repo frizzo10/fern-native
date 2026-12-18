@@ -104,6 +104,7 @@ import TonightPickCard from '../components/home/TonightPickCard';
 import AutopilotCard from '../components/home/AutopilotCard';
 import AlexaCard from '../components/home/AlexaCard';
 import HouseholdHomeCard from '../components/home/HouseholdHomeCard';
+import SimpleHome from '../components/home/SimpleHome';
 import { FREE_RECIPE_LIMIT } from '../utils/freeLimits';
 
 const FRIDGE_CHALLENGE_LAST_PLAYED_KEY = 'fern_fridge_challenge_last_played';
@@ -119,6 +120,8 @@ const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
 // Set to false to bring back the previous Home layout (kept below, untouched).
 const USE_NEW_HOME = true;
+// Simple Home (2026-12-18): one store card, the list, tonight, one nudge. Set to false for the busier NewHome layout.
+const SIMPLE_HOME = true;
 
 function getGreeting(t) {
   const h = new Date().getHours();
@@ -184,7 +187,7 @@ export default function HomeScreen({ user, route }) {
   // visible regardless of scroll position, so they just reset to top.
   const homeScrollRef = useRef(null);
   const homeSectionY = useRef({});
-  const HOME_TOUR_STEP_TARGETS = ['top', 'top', 'weekPanel', 'top', 'top', 'top', 'top', 'top', 'top'];
+  const HOME_TOUR_STEP_TARGETS = ['top', 'top']; // one per Home tour step (2 since the Simple Home, 2026-12-18)
 
   useEffect(() => {
     if (activeTourKey !== 'home') return;
@@ -224,6 +227,9 @@ export default function HomeScreen({ user, route }) {
   }, []);
   const [sharedChains, setSharedChains] = useState(null); // null = not known yet
   const [scanStatsState, setScanStatsState] = useState(null);
+  // Simple Home: sale items on hand per store chain this week ({ chain: n }), and the store the phone says you are in.
+  const [circularCounts, setCircularCounts] = useState(null);
+  const [hereStore, setHereStore] = useState(null);
   const [isAddStoreModalOpen, setIsAddStoreModalOpen] = useState(false);
   const [storeNameInput, setStoreNameInput] = useState('');
   const [zipCodeInput, setZipCodeInput] = useState('');
@@ -859,14 +865,29 @@ export default function HomeScreen({ user, route }) {
         for (const st0 of userStoresLocal) { if (await isStoreCleared(st0?.name)) await resetStorePages(st0?.name); }
         const st = await loadScanStats(); if (live) setScanStatsState(st);
       } catch (e) { /* ignore */ }
-      if (!user?.token || !userStoresLocal.length) return;
+      // Simple Home: re-read the tap counts, the store you arrived at (last 3 hours) and this week's sale items on the phone.
+      const counts = {};
+      try {
+        const taps = JSON.parse((await AsyncStorage.getItem('fern_store_taps')) || '{}');
+        if (live && taps && typeof taps === 'object') setStoreTaps(taps);
+        const trip = JSON.parse((await AsyncStorage.getItem('fern_trip_started')) || 'null');
+        if (live) setHereStore(trip && trip.store && Date.now() - Number(trip.at || 0) < 3 * 3600 * 1000 ? trip.store : null);
+        const deals = await loadWeekDeals();
+        for (const st0 of userStoresLocal) {
+          const k = chainKey(st0?.name);
+          if (k && !(await isStoreCleared(st0?.name))) counts[k] = Math.max(counts[k] || 0, dealsForStore(deals, st0?.name).length);
+        }
+      } catch (e) { /* ignore */ }
+      if (!user?.token || !userStoresLocal.length) { if (live) setCircularCounts(counts); return; }
       try {
         const zip = Object.values(zipsByStoreName(userStoresLocal))[0] || '';
         const list = await fetchCircularStores({ token: user.token, zip });
         const keep = [];
         for (const x of list) { if (!(await isStoreCleared(x.store))) keep.push(x); }
+        for (const x of keep) { const k = chainKey(x.store); if (k) counts[k] = Math.max(counts[k] || 0, Number(x.itemCount) || 0); }
         if (live) setSharedChains(new Set(keep.map((x) => chainKey(x.store)).filter(Boolean)));
       } catch (e) { /* offline: no badges */ }
+      if (live) setCircularCounts(counts);
     })();
     return () => { live = false; };
   }, [user?.token, userStoresLocal.length, scanTick]);
@@ -2811,7 +2832,45 @@ export default function HomeScreen({ user, route }) {
           />
         ) : (
           <>
-            {USE_NEW_HOME ? (
+            {USE_NEW_HOME && SIMPLE_HOME ? (
+              <SimpleHome
+                t={t}
+                user={user}
+                localeLabel={locale.toUpperCase()}
+                tierBadgeLabel={tierBadgeLabel}
+                onOpenAccount={openAccount}
+                onOpenLanguage={() => setIsLanguageModalOpen(true)}
+                greeting={userName ? `${getGreeting(t)}, ${userName}` : getGreeting(t)}
+                shopCount={(storedShop || data.shopping || []).filter((it) => !it.checked).length}
+                onOpenList={() => navigation.navigate('Shopping', { listOnly: Date.now() })}
+                stores={userStoresLocal}
+                storeTaps={storeTaps}
+                hereStore={hereStore}
+                circularCounts={circularCounts}
+                sharedChains={sharedChains}
+                scanStats={scanStatsState}
+                onStorePress={chooseFlyerStore}
+                onFixStoreLocation={handleFixStoreLocation}
+                onRemoveStore={confirmDeleteStore}
+                onAddStore={openAddStoreModal}
+                weekDays={weekDays}
+                onOpenFamily={() => navigation.navigate('Family')}
+                onPlanTonight={() => navigation.navigate('Family')}
+                onOpenMeal={handleOpenHomeMeal}
+                onMealMenu={handleHomeMealMenu}
+                mealOpening={mealOpening}
+                onEditActivity={setHomeEditActivity}
+                tools={newHomeTools}
+                libraryItems={newHomeLibrary}
+                renderTonightPick={({ onVisible }) => <TonightPickCard user={user} ready={!loading} pushChangedFromStorage={pushChangedFromStorage} pull={pull} onVisible={onVisible} />}
+                nudges={[
+                  { key: 'autopilot', render: (p) => <AutopilotCard user={user} ready={!loading} pushChangedFromStorage={pushChangedFromStorage} pull={pull} {...p} /> },
+                  { key: 'location', render: (p) => <AlwaysLocationReminder {...p} /> },
+                  { key: 'household', render: (p) => <HouseholdHomeCard user={user} pull={pull} onOpenAccount={openAccount} inviteOnly {...p} /> },
+                  { key: 'alexa', render: (p) => <AlexaCard shopCount={(storedShop || data.shopping || []).filter((it) => !it.checked).length} onSetup={() => setIsAlexaModalOpen(true)} {...p} /> },
+                ]}
+              />
+            ) : USE_NEW_HOME ? (
               <NewHome
                 t={t}
                 user={user}

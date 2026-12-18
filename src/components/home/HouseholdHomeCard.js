@@ -7,8 +7,11 @@ import useLanguage from '../../hooks/useLanguage';
 import { householdCall, saveHouseholdLocally, getCachedHousehold } from '../../services/householdService';
 import { startJoin, JOIN_SITE } from '../../services/householdJoin';
 import { discardPendingPull } from '../../hooks/useSync';
+import { loadGameWeeks } from '../../utils/fernGame';
 
-export default function HouseholdHomeCard({ user, pull, onOpenAccount }) {
+// Simple Home passes inviteOnly: no card for people already in a household (Profile has it), and the invite only shows
+// once they have finished a shopping list. hidden/onVisible let the nudge slot show one card at a time.
+export default function HouseholdHomeCard({ user, pull, onOpenAccount, inviteOnly, hidden, onVisible }) {
   const { t } = useLanguage();
   const [hh, setHh] = useState(undefined);
   const [busy, setBusy] = useState(false);
@@ -57,7 +60,15 @@ export default function HouseholdHomeCard({ user, pull, onOpenAccount }) {
     startJoin({ token: user?.token, code: c, t, onJoined: async (h) => { setHh(h || null); try { await pull?.(); } catch (e) { /* ignore */ } } });
   };
 
-  if (hh === undefined || !user?.token) return null;
+  const [listsDone, setListsDone] = useState(0);
+  useEffect(() => {
+    if (!inviteOnly) return;
+    loadGameWeeks().then((w) => setListsDone(Object.values(w || {}).reduce((a, x) => a + (Number(x?.listDone) || 0), 0))).catch(() => {});
+  }, [inviteOnly, hh]);
+  const wants = hh !== undefined && !!user?.token && (!inviteOnly || (!hh && listsDone > 0));
+  useEffect(() => { onVisible?.(wants); }, [wants]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!wants || hidden) return null;
 
   if (hh) {
     const others = (Array.isArray(hh.members) ? hh.members : []).filter((m) => !m.isMe).map((m) => m.name || t('hh_someone'));

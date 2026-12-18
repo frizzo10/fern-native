@@ -13,7 +13,7 @@ import {
   scheduleTonightNotices, cancelTonightNotices,
 } from '../../services/tonightPick';
 
-export default function TonightPickCard({ user, ready, pushChangedFromStorage, pull }) {
+export default function TonightPickCard({ user, ready, pushChangedFromStorage, pull, onVisible }) {
   const { t, locale } = useLanguage();
   const navigation = useNavigation();
   const [phase, setPhase] = useState('hidden'); // hidden | loading | pick | planned | failed
@@ -128,6 +128,9 @@ export default function TonightPickCard({ user, ready, pushChangedFromStorage, p
     await cancelTonightNotices(true);
     setPhase('hidden');
   };
+
+  // Simple Home: tell the screen whether this card is showing (it takes the Tonight spot while it is).
+  useEffect(() => { onVisible?.(phase !== 'hidden'); }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const turnOff = async () => {
     await setTonightPickOff(true);

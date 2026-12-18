@@ -14,7 +14,7 @@ import { dateToKey } from '../../utils/familyDates';
 
 const DISMISSED_KEY = 'fern_always_reminder_last'; // local date key of the last "Not now" (device-only)
 
-export default function AlwaysLocationReminder() {
+export default function AlwaysLocationReminder({ hidden, onVisible } = {}) {
   const { t } = useLanguage();
   const { hasAccess } = useEntitlement();
   const eligible = needsAlways && hasAccess(FEATURE_TIERS.personal_shopper);
@@ -36,7 +36,9 @@ export default function AlwaysLocationReminder() {
     return () => sub.remove();
   }, [check]);
 
-  if (!show) return null;
+  useEffect(() => { onVisible?.(show); }, [show]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!show || hidden) return null;
 
   const dismiss = async () => {
     setShow(false);

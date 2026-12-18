@@ -16,26 +16,11 @@ export const TOURS = {
     titleKey: 'tour_home_title',
     steps: [
       // `target` = name registered with tourTargetRef/setTourStaticRect (src/services/tourTargets.js); TourModal dims the rest and rings it.
-      // Order follows the Home screen top to bottom; HOME_TOUR_STEP_TARGETS in HomeScreen has one scroll position per step (keep the lengths equal).
-      { textKey: 'tour_home_scan', target: 'stores' }, // the flyer scanner: paper ad -> digital circular (patent pending); the Home 'Scan a flyer' tile is gone, so this points at the stores list
-      { textKey: 'tour_home_stores', target: 'stores' }, // tap a store -> its circular; location; add/remove; arrival alerts
-      { textKey: 'tour_home_step1', target: 'week' }, // the week strip + add a meal / activity
-      { textKey: 'tour_home_tools', target: 'tools' }, // the grid button: every tool incl. Store Circulars
-      { textKey: 'tour_home_help', target: 'help' }, // the ? button: replay the tour, or ask Fern any question about the app
-      { textKey: 'tour_home_alexa', target: 'tools' }, // Alexa skill lives in the tools menu
-      { textKey: 'tour_home_step2', pointer: 'leaf' }, // TourModal shows the real leaf button's spot
-      { // The most important step: Fern names each bottom tab in turn and that tab is lit up while she says it (TourModal `parts`; tab = 0-based position in the bar).
-        textKey: 'tour_home_step3',
-        target: 'tabs',
-        parts: [
-          { textKey: 'tour_tab_home', tab: 0 },
-          { textKey: 'tour_tab_find', tab: 1 },
-          { textKey: 'tour_tab_family', tab: 2 },
-          { textKey: 'tour_tab_recipes', tab: 3 },
-          { textKey: 'tour_tab_more', tab: 4 },
-        ],
-      },
-      { textKey: 'tour_home_step4', target: 'profile' },
+      // Cut to 2 steps with the Simple Home (2026-12-18): the store card, then the leaf. Other features introduce themselves
+      // when they become useful. HOME_TOUR_STEP_TARGETS in HomeScreen has one scroll position per step (keep the lengths equal).
+      // The old step keys (tour_home_stores, _step1, _tools, _help, _alexa, _step3 + tour_tab_*, _step4) are kept in translations, unused here.
+      { textKey: 'tour_home_simple_1', target: 'stores' }, // the store card: tap it, photograph the circular
+      { textKey: 'tour_home_simple_2', pointer: 'leaf' }, // TourModal shows the real leaf button's spot
     ],
   },
   find: {

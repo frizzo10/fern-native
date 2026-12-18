@@ -10,7 +10,7 @@ import {
   getAutopilotMode, setAutopilotMode, autopilotRanToday, markAutopilotRan, draftWeek, applyWeek, undoWeek, subscribeAutopilotMode,
 } from '../../services/autopilot';
 
-export default function AutopilotCard({ user, ready, pushChangedFromStorage, pull }) {
+export default function AutopilotCard({ user, ready, pushChangedFromStorage, pull, hidden, onVisible }) {
   const { t, locale } = useLanguage();
   const navigation = useNavigation();
   const [tourOpen, setTourOpen] = useState(false);
@@ -108,6 +108,9 @@ export default function AutopilotCard({ user, ready, pushChangedFromStorage, pul
     setPhase('idle');
   };
 
+  // Simple Home's nudge slot: report whether there is something to show (the tour sheet always stays mounted).
+  useEffect(() => { onVisible?.(phase !== 'idle'); }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const tour = (
     <AutopilotTourModal
       visible={tourOpen}
@@ -120,7 +123,7 @@ export default function AutopilotCard({ user, ready, pushChangedFromStorage, pul
     />
   );
 
-  if (phase === 'idle') return tour;
+  if (phase === 'idle' || hidden) return tour;
 
   return (
     <>
