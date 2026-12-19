@@ -1235,6 +1235,7 @@ export default function RecipeDetailModal({
           isSaving={isSavingToCookbook}
           onCancel={() => setIsSaveToCookbookVisible(false)}
           onSave={handleConfirmSaveToCookbook}
+          inline
         />
 
         <UpgradeGateModal

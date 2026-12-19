@@ -1,1 +1,1 @@
-export const CODE_VERSION = '12-18 d: British voice choice';
+export const CODE_VERSION = '12-18 e: move to cookbook sheet inline';
