@@ -148,10 +148,19 @@ export default function FlyerSection({ user, stores, t, weekDeals, onDealsChange
     );
   }
 
+  // No sale ad for this store yet: say so loudly, it is the first thing to do here.
+  const needScan = !embedded && !weekDeals.length && !shared.length && !busy && !glassStep;
+  const hereName = hereKeys.length === 1 ? String((stores || []).find((x) => chainOf(x?.name) === hereKeys[0])?.name || '').split(/ - |#/)[0].trim() : '';
   return (
-    <View style={embedded ? styles.embedded : [styles.card, shadow.card]}>
+    <View style={embedded ? styles.embedded : needScan ? [styles.card, styles.cardBold, shadow.card] : [styles.card, shadow.card]}>
       {embedded ? (
         <Text style={styles.moreTitle}>{`📷 ${t('trip_flyer_more')}`}</Text>
+      ) : needScan ? (
+        <>
+          <Text style={styles.boldKicker}>{t('trip_flyer_need_kicker')}</Text>
+          <Text style={styles.boldTitle}>{hereName ? t('trip_flyer_need_title', { store: hereName }) : t('trip_flyer_need_title_any')}</Text>
+          <Text style={styles.boldSub}>{t('trip_flyer_need_sub')}</Text>
+        </>
       ) : (
         <>
           <Text style={styles.title}>{`📰 ${t('trip_flyer_title')}`}</Text>
@@ -185,8 +194,8 @@ export default function FlyerSection({ user, stores, t, weekDeals, onDealsChange
         </View>
       ) : (
         <View style={styles.btnRow}>
-          <TouchableOpacity style={styles.ghost} activeOpacity={0.88} onPress={() => scan(true)}>
-            <Text style={styles.ghostText}>{t('trip_flyer_camera')}</Text>
+          <TouchableOpacity style={needScan ? styles.solid : styles.ghost} activeOpacity={0.88} onPress={() => scan(true)}>
+            <Text style={needScan ? styles.solidText : styles.ghostText}>{t('trip_flyer_camera')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.ghost} activeOpacity={0.88} onPress={() => scan(false)}>
             <Text style={styles.ghostText}>{t('trip_flyer_library')}</Text>
@@ -219,6 +228,12 @@ const styles = StyleSheet.create({
   embedded: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#C8D6BE' },
   moreTitle: { fontSize: 14, fontWeight: '800', color: '#2F4535' },
   title: { fontSize: 16, fontWeight: '800', color: '#2F4535' },
+  cardBold: { backgroundColor: '#ECF2E6', borderWidth: 2, borderColor: '#4E7A54' },
+  boldKicker: { fontSize: 12, fontWeight: '800', color: '#3F6845', letterSpacing: 1.2 },
+  boldTitle: { fontSize: 22, fontWeight: '900', color: '#2F4535', marginTop: 4, lineHeight: 27 },
+  boldSub: { fontSize: 15, color: '#3F5645', marginTop: 6, lineHeight: 21 },
+  solid: { flex: 1, backgroundColor: '#4E7A54', borderRadius: 999, paddingVertical: 12, alignItems: 'center' },
+  solidText: { color: '#fff', fontWeight: '800', fontSize: 15 },
   sub: { fontSize: 13, color: '#6B7F66', marginTop: 3 },
   sharedBox: { backgroundColor: '#DDE7D5', borderRadius: 12, padding: 12, marginTop: 10, gap: 8 },
   sharedText: { fontSize: 13, color: '#3F5645', lineHeight: 18 },

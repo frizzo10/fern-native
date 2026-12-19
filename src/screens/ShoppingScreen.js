@@ -238,6 +238,7 @@ export default function ShoppingScreen({ user }) {
   const [whyGo, setWhyGo] = useState(false); // the walkthrough ended: scroll to the dinners and explain them
   const [mealsKey, setMealsKey] = useState(0); // bumped when the sale items are cleared, so the dinners built from them reset too
   const [mealCards, setMealCards] = useState(null); // the dinner ideas WeekMealsSection built, with the sale item behind each
+  useEffect(() => { setMealCards(null); }, [guideStoreName]); // another store's dinners must not carry over
   const [listChat, setListChat] = useState(false); // the leaf button: talk to Fern about the list
   const [tripChatMode, setTripChatMode] = useState(null); // null | 'choose' | 'voice' | 'text'
   const tripChatOpen = tripChatMode === 'voice' || tripChatMode === 'text';
@@ -1421,7 +1422,7 @@ export default function ShoppingScreen({ user }) {
         {(!guideStep || guideStep === 'meals' || guideStep === 'list') && !listOnly ? (
         <View onLayout={(e) => { sectionY.current.meals = e.nativeEvent.layout.y; }}>
           <WeekMealsSection
-            key={`meals-${mealsKey}`}
+            key={`meals-${mealsKey}-${chainKey(guideStoreName) || 'all'}`}
             autoStart={guideStep === 'list' || !!dinnerMood}
             moodLabel={dinnerMood ? t('mood_' + dinnerMood) : ''}
             moodHint={dinnerMood ? (DINNER_MOODS.find((m) => m[0] === dinnerMood)?.[2] || '') : ''}
