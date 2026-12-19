@@ -8,7 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LAUNCH_ALL_FREE } from '../../constants/launch';
-import { WHEEL_DISC, WHEEL_ICONS } from '../../constants/wheelIcons';
+import { WHEEL_DISC, WHEEL_ICONS, WHEEL_WEDGES } from '../../constants/wheelIcons';
 import { tourTargetRef } from '../../services/tourTargets';
 import { openHelp } from '../../services/helpBus';
 import { chainKey } from '../../utils/flyerStore';
@@ -67,6 +67,7 @@ export default function WheelHome({
   onOpenTonightDinner,
   hiddenCards,
   onScrollLock,
+  previews,
 }) {
   const { width: winW, height: winH } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -151,6 +152,31 @@ export default function WheelHome({
   const sizeRef = useRef({ C, hubR });
   sizeRef.current = { C, hubR };
 
+  // ---- Touch a wedge: it pops out of the wheel and a preview shows in the middle ----
+  const [pressIdx, setPressIdx] = useState(null);
+  const pop = useRef(new Animated.Value(0)).current;
+  const pressTimer = useRef(null);
+  const pressShown = useRef(false);
+  const showPress = (idx) => {
+    pressShown.current = true;
+    setPressIdx(idx);
+    pop.setValue(0);
+    Animated.spring(pop, { toValue: 1, friction: 5, tension: 140, useNativeDriver: false }).start();
+  };
+  const clearPress = () => {
+    if (pressTimer.current) { clearTimeout(pressTimer.current); pressTimer.current = null; }
+    if (!pressShown.current) return;
+    pressShown.current = false;
+    Animated.timing(pop, { toValue: 0, duration: 140, useNativeDriver: false }).start(() => { if (!pressShown.current) setPressIdx(null); });
+  };
+  const pressRef = useRef({ showPress, clearPress });
+  pressRef.current = { showPress, clearPress };
+  useEffect(() => () => { if (pressTimer.current) clearTimeout(pressTimer.current); }, []);
+  const sliceAt = (pt) => {
+    const theta = angleAt(pt);
+    return ((Math.round((theta - rotNow.current + 90) / STEP) % SLICES.length) + SLICES.length) % SLICES.length;
+  };
+
   useEffect(() => {
     const id = rot.addListener(({ value }) => { rotNow.current = value; });
     return () => rot.removeListener(id);
@@ -181,6 +207,12 @@ export default function WheelHome({
       rot.stopAnimation((v) => { rotNow.current = v; });
       const p = local(e);
       Object.assign(g.current, { a: angleAt(p), t: Date.now(), v: 0, moved: 0, x0: p.x, y0: p.y, x: p.x, y: p.y });
+      const idx = sliceAt(p);
+      if (pressTimer.current) clearTimeout(pressTimer.current);
+      pressTimer.current = setTimeout(() => {
+        pressTimer.current = null;
+        if (g.current.moved < 5) pressRef.current.showPress(idx);
+      }, 90);
     },
     onPanResponderMove: (e) => {
       const p = local(e);
@@ -193,17 +225,24 @@ export default function WheelHome({
       g.current.v = g.current.v * 0.6 + (d / dt) * 0.4;
       g.current.moved += Math.abs(d);
       Object.assign(g.current, { a, t: now, x: p.x, y: p.y });
+      if (g.current.moved >= 5 || Math.hypot(p.x - g.current.x0, p.y - g.current.y0) >= 12) pressRef.current.clearPress();
     },
+    onPanResponderTerminate: () => pressRef.current.clearPress(),
     onPanResponderRelease: () => {
       const st = g.current;
       const dist = Math.hypot(st.x - st.x0, st.y - st.y0);
       if (st.moved < 5 && dist < 12) {
-        // A tap: which slice is under the finger right now?
-        const theta = angleAt({ x: st.x0, y: st.y0 });
-        const idx = ((Math.round((theta - rotNow.current + 90) / STEP) % SLICES.length) + SLICES.length) % SLICES.length;
-        onSliceRef.current && onSliceRef.current(SLICES[idx].key);
+        // A tap: which slice is under the finger right now? Let the wedge pop out for a moment, then open it.
+        const idx = sliceAt({ x: st.x0, y: st.y0 });
+        if (pressTimer.current) { clearTimeout(pressTimer.current); pressTimer.current = null; }
+        if (!pressShown.current) pressRef.current.showPress(idx);
+        setTimeout(() => {
+          pressRef.current.clearPress();
+          onSliceRef.current && onSliceRef.current(SLICES[idx].key);
+        }, 300);
         return;
       }
+      pressRef.current.clearPress();
       const v = Math.max(-2.5, Math.min(2.5, Date.now() - st.t > 120 ? 0 : st.v));
       if (Math.abs(v) > 0.02) Animated.decay(rot, { velocity: v, deceleration: 0.996, useNativeDriver: false }).start();
     },
@@ -255,6 +294,21 @@ export default function WheelHome({
     onSlice && onSlice(key);
   };
   onSliceRef.current = tapSlice;
+
+  const renderItem = (s, i) => {
+    const a = (-90 + i * STEP) * Math.PI / 180;
+    const cx = C + itemR * Math.cos(a);
+    const cy = C + itemR * Math.sin(a);
+    const h = badge + 2 + labelSize * 2.35;
+    return (
+      <Animated.View key={s.key} style={{ position: 'absolute', left: cx - itemW / 2, top: cy - h / 2, width: itemW, height: h, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: unspin }] }}>
+        <View style={[styles.iconBadge, { width: badge, height: badge, borderRadius: badge / 2 }]}>
+          <Image source={WHEEL_ICONS[s.key]} style={{ width: iconS, height: iconS }} resizeMode="contain" />
+        </View>
+        <Text style={[styles.sliceLabel, { fontSize: labelSize, lineHeight: Math.round(labelSize * 1.15) }, s.dark ? { color: '#FFFFFF' } : null]} numberOfLines={Math.min(2, String(t(s.label)).trim().split(/\s+/).length)} adjustsFontSizeToFit minimumFontScale={0.7}>{t(s.label)}</Text>
+      </Animated.View>
+    );
+  };
 
   return (
     <View style={styles.root} onLayout={() => setTimeout(measure, 100)}>
@@ -312,20 +366,26 @@ export default function WheelHome({
         >
           <Animated.View pointerEvents="none" style={{ width: D, height: D, transform: [{ rotate: spin }] }}>
             <Image source={WHEEL_DISC} style={{ position: 'absolute', width: D, height: D }} resizeMode="contain" />
-            {SLICES.map((s, i) => {
-              const a = (-90 + i * STEP) * Math.PI / 180;
-              const cx = C + itemR * Math.cos(a);
-              const cy = C + itemR * Math.sin(a);
-              const h = badge + 2 + labelSize * 2.35;
+            {SLICES.map((s, i) => renderItem(s, i))}
+            {pressIdx != null ? (() => {
+              const ps = SLICES[pressIdx];
+              const a = (-90 + pressIdx * STEP) * Math.PI / 180;
+              const off = D * 0.045;
               return (
-                <Animated.View key={s.key} style={{ position: 'absolute', left: cx - itemW / 2, top: cy - h / 2, width: itemW, height: h, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: unspin }] }}>
-                  <View style={[styles.iconBadge, { width: badge, height: badge, borderRadius: badge / 2 }]}>
-                    <Image source={WHEEL_ICONS[s.key]} style={{ width: iconS, height: iconS }} resizeMode="contain" />
-                  </View>
-                  <Text style={[styles.sliceLabel, { fontSize: labelSize, lineHeight: Math.round(labelSize * 1.15) }, s.dark ? { color: '#FFFFFF' } : null]} numberOfLines={Math.min(2, String(t(s.label)).trim().split(/\s+/).length)} adjustsFontSizeToFit minimumFontScale={0.7}>{t(s.label)}</Text>
-                </Animated.View>
+                <>
+                  {/* the gap the wedge leaves behind */}
+                  <Animated.Image source={WHEEL_WEDGES[ps.key]} style={{ position: 'absolute', width: D, height: D, tintColor: '#1E3224', opacity: pop.interpolate({ inputRange: [0, 1], outputRange: [0, 0.45] }) }} resizeMode="contain" />
+                  <Animated.View style={{ position: 'absolute', left: 0, top: 0, width: D, height: D, shadowColor: '#1E3224', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, transform: [
+                    { translateX: pop.interpolate({ inputRange: [0, 1], outputRange: [0, off * Math.cos(a)] }) },
+                    { translateY: pop.interpolate({ inputRange: [0, 1], outputRange: [0, off * Math.sin(a)] }) },
+                    { scale: pop.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) },
+                  ] }}>
+                    <Image source={WHEEL_WEDGES[ps.key]} style={{ position: 'absolute', width: D, height: D }} resizeMode="contain" />
+                    {renderItem(ps, pressIdx)}
+                  </Animated.View>
+                </>
               );
-            })}
+            })() : null}
           </Animated.View>
 
           {/* Invisible tap targets, one per slice, so screen readers and the test robot can reach every slice */}
@@ -346,6 +406,16 @@ export default function WheelHome({
             <Text style={[styles.hubTitle, { fontSize: Math.round(hubR * 0.19), lineHeight: Math.round(hubR * 0.22) }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>{hubTitle}</Text>
             {hubSub ? <Text style={[styles.hubSub, { fontSize: Math.max(9, Math.round(hubR * 0.11)), maxWidth: hubR * 1.6 }]} numberOfLines={1} adjustsFontSizeToFit>{hubSub}</Text> : null}
           </TouchableOpacity>
+
+          {/* Preview of the touched wedge, over the middle */}
+          {pressIdx != null ? (
+            <Animated.View pointerEvents="none" style={[styles.preview, { width: hubR * 3.1, left: C - hubR * 1.55, top: C - hubR * 1.25, minHeight: hubR * 2.5, opacity: pop, transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }]}>
+              <Image source={WHEEL_ICONS[SLICES[pressIdx].key]} style={{ width: hubR * 0.62, height: hubR * 0.62 }} resizeMode="contain" />
+              <Text style={styles.previewTitle} numberOfLines={1} adjustsFontSizeToFit>{t(SLICES[pressIdx].label)}</Text>
+              {previews && previews[SLICES[pressIdx].key] ? <Text style={styles.previewText} numberOfLines={3}>{previews[SLICES[pressIdx].key]}</Text> : null}
+              <Text style={styles.previewHint}>{t('wheel_prev_release')}</Text>
+            </Animated.View>
+          ) : null}
         </View>
       </View>
 
@@ -410,6 +480,10 @@ const styles = StyleSheet.create({
   spinText: { fontFamily: 'Jost-SemiBold', fontSize: 13, color: MUTE },
   sliceLabel: { fontFamily: 'Jost-SemiBold', color: DEEP, textAlign: 'center', marginTop: 2 },
   iconBadge: { backgroundColor: 'rgba(250,252,247,0.92)', borderWidth: 1, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  preview: { position: 'absolute', backgroundColor: '#FFFFFF', borderRadius: 22, borderWidth: 2, borderColor: '#4E7A54', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10, shadowColor: '#1E3224', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
+  previewTitle: { fontFamily: 'Jost-SemiBold', fontSize: 18, color: DEEP, marginTop: 4, textAlign: 'center' },
+  previewText: { fontFamily: 'Jost-Regular', fontSize: 14, color: '#3F5645', textAlign: 'center', marginTop: 2, lineHeight: 18 },
+  previewHint: { fontFamily: 'Jost-Regular', fontSize: 11, color: MUTE, marginTop: 4 },
   a11yDot: { position: 'absolute', width: 3, height: 3, top: 2, opacity: 0.02 },
   hub: { position: 'absolute', backgroundColor: HUB, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, shadowColor: '#1E3224', shadowOpacity: 0.28, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
   hubTitle: { fontFamily: 'Jost-Bold', color: '#FFFFFF', textAlign: 'center' },

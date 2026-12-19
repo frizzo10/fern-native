@@ -2864,6 +2864,23 @@ export default function HomeScreen({ user, route }) {
                 onRemoveStore={confirmDeleteStore}
                 onAddStore={openAddStoreModal}
                 onScrollLock={setWheelScrollLock}
+                previews={(() => {
+                  const shopN = (storedShop || data.shopping || []).filter((it) => !it.checked).length;
+                  const today = weekDays[0] || {};
+                  const meals = Array.isArray(today.mealList) ? today.mealList : [];
+                  const dinner = meals.find((m) => m.slot === 'dinner') || (today.meals?.dinner ? { title: today.meals.dinner } : null);
+                  const acts = Array.isArray(today.activities) ? today.activities.length : 0;
+                  const recipesN = (data.recipes || []).length;
+                  return {
+                    shopping: shopN ? t('wheel_prev_shopping', { n: shopN }) : t('wheel_prev_shopping_none'),
+                    tonight: dinner?.title ? t('wheel_prev_tonight', { title: dinner.title }) : t('wheel_prev_tonight_none'),
+                    family: (meals.length || acts) ? t('wheel_prev_family', { meals: meals.length, acts }) : t('wheel_prev_family_none'),
+                    recipes: t('wheel_prev_recipes', { n: recipesN }),
+                    coupons: couponsCount ? t('wheel_prev_coupons', { n: couponsCount }) : t('wheel_prev_coupons_none'),
+                    find: t('wheel_prev_find'),
+                    fern: t('wheel_prev_fern'),
+                  };
+                })()}
                 onSlice={(key) => {
                   if (key === 'shopping') navigation.navigate('Shopping', { listOnly: Date.now() });
                   else if (key === 'family') navigation.navigate('Family');

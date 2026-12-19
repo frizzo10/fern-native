@@ -20,3 +20,14 @@ export const TAB_ICONS = {
 };
 
 export const WHEEL_DISC = require('../../assets/wheel/wheel-disc.png');
+
+// One wedge each, cut from wheel-disc.png at the same size (transparent elsewhere), for the "explode" on touch (2026-12-19).
+export const WHEEL_WEDGES = {
+  shopping: require('../../assets/wheel/wedge-shopping.png'),
+  tonight: require('../../assets/wheel/wedge-tonight.png'),
+  family: require('../../assets/wheel/wedge-family.png'),
+  recipes: require('../../assets/wheel/wedge-recipes.png'),
+  coupons: require('../../assets/wheel/wedge-coupons.png'),
+  find: require('../../assets/wheel/wedge-find.png'),
+  fern: require('../../assets/wheel/wedge-fern.png'),
+};
