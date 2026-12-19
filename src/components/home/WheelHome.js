@@ -137,7 +137,7 @@ export default function WheelHome({
   const itemR = D * 0.295;
   const iconS = D * 0.1;
   const badge = iconS * 1.24;
-  const itemW = D * 0.17;
+  const itemW = D * 0.22;
   const labelSize = Math.max(11, Math.round(D * 0.034));
 
   // ---- Spinning ----
@@ -322,7 +322,7 @@ export default function WheelHome({
                   <View style={[styles.iconBadge, { width: badge, height: badge, borderRadius: badge / 2 }]}>
                     <Image source={WHEEL_ICONS[s.key]} style={{ width: iconS, height: iconS }} resizeMode="contain" />
                   </View>
-                  <Text style={[styles.sliceLabel, { fontSize: labelSize, lineHeight: Math.round(labelSize * 1.15) }, s.dark ? { color: '#FFFFFF' } : null]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>{t(s.label)}</Text>
+                  <Text style={[styles.sliceLabel, { fontSize: labelSize, lineHeight: Math.round(labelSize * 1.15) }, s.dark ? { color: '#FFFFFF' } : null]} numberOfLines={Math.min(2, String(t(s.label)).trim().split(/\s+/).length)} adjustsFontSizeToFit minimumFontScale={0.7}>{t(s.label)}</Text>
                 </Animated.View>
               );
             })}
