@@ -128,8 +128,8 @@ export default function WheelHome({
   };
 
   // ---- Size: the wheel fills what is left of the screen ----
-  const avail = winH - insets.top - insets.bottom - 100 /* header */ - 70 /* tab bar */ - 128 /* top bar + greeting */ - 76 /* spin + swipe pill */ - 26 /* padding */;
-  const D = Math.round(Math.max(250, Math.min(winW - 24, avail, 520)));
+  const avail = winH - insets.top - insets.bottom - 100 /* header */ - 70 /* tab bar */ - 116 /* top bar + greeting */ - 68 /* spin + swipe pill */ - 12 /* padding */;
+  const D = Math.round(Math.max(260, Math.min(winW - 6, avail, 600))); // nearly edge to edge
   const C = D / 2;
   const hubR = D * 0.155;
   // Slices run from 0.185 D to 0.42 D across; everything in a slice fits a circle about 0.24 D wide centred at 0.295 D,
@@ -300,8 +300,8 @@ export default function WheelHome({
         <Ionicons name="arrow-redo-outline" size={14} color={MUTE} />
       </View>
 
-      {/* The wheel */}
-      <View style={{ alignItems: 'center' }}>
+      {/* The wheel (reaches past the page's side padding, nearly edge to edge) */}
+      <View style={{ alignItems: 'center', marginHorizontal: -12 }}>
         <View
           ref={(r) => { wrapRef.current = r; tourTargetRef('stores')(r); }}
           collapsable={false}
