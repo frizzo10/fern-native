@@ -168,13 +168,24 @@ export default function ShoppingScreen({ user }) {
   const [allWeekDeals, setWeekDeals] = useState([]);
   // Arriving at / choosing a store: show only THAT store's flyer, never another store's (Publix must not show Lowes' circular).
   const guideStoreName = String(route?.params?.guideStore || '').trim();
+  // Store shown on the title and bag: the trip's store, else the last one used, else the first saved store.
+  const [lastTripStore, setLastTripStore] = useState('');
+  useEffect(() => {
+    AsyncStorage.getItem('fern_last_trip_store').then((v) => { if (v) setLastTripStore(v); }).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (guideStoreName) { setLastTripStore(guideStoreName); AsyncStorage.setItem('fern_last_trip_store', guideStoreName).catch(() => {}); }
+  }, [guideStoreName]);
+  const displayStoreName = guideStoreName || lastTripStore || String((data.userStores || [])[0]?.name || '');
+  // Sale items shown here are only the named store's (never another store's ad).
+  const dealStore = displayStoreName;
   const weekDeals = useMemo(
-    () => (guideStoreName && chainKey(guideStoreName) ? dealsForStore(allWeekDeals, guideStoreName) : allWeekDeals),
-    [allWeekDeals, guideStoreName]
+    () => (dealStore && chainKey(dealStore) ? dealsForStore(allWeekDeals, dealStore) : allWeekDeals),
+    [allWeekDeals, dealStore]
   );
   const guideStores = useMemo(
-    () => (guideStoreName ? (data.userStores || []).filter((st) => chainKey(st?.name) && chainKey(st.name) === chainKey(guideStoreName)) : (data.userStores || [])),
-    [data.userStores, guideStoreName]
+    () => (dealStore ? (data.userStores || []).filter((st) => chainKey(st?.name) && chainKey(st.name) === chainKey(dealStore)) : (data.userStores || [])),
+    [data.userStores, dealStore]
   );
   const [catalog, setCatalog] = useState([]);
   const [ledger, setLedger] = useState({});
@@ -238,7 +249,7 @@ export default function ShoppingScreen({ user }) {
   const [whyGo, setWhyGo] = useState(false); // the walkthrough ended: scroll to the dinners and explain them
   const [mealsKey, setMealsKey] = useState(0); // bumped when the sale items are cleared, so the dinners built from them reset too
   const [mealCards, setMealCards] = useState(null); // the dinner ideas WeekMealsSection built, with the sale item behind each
-  useEffect(() => { setMealCards(null); }, [guideStoreName]); // another store's dinners must not carry over
+  useEffect(() => { setMealCards(null); }, [dealStore]); // another store's dinners must not carry over
   const [listChat, setListChat] = useState(false); // the leaf button: talk to Fern about the list
   const [tripChatMode, setTripChatMode] = useState(null); // null | 'choose' | 'voice' | 'text'
   const tripChatOpen = tripChatMode === 'voice' || tripChatMode === 'text';
@@ -543,7 +554,7 @@ export default function ShoppingScreen({ user }) {
   const reloadDeals = () => loadWeekDeals().then(setWeekDeals);
   // Remove this store's sale items from the phone (wrong-store mix-ups); other stores' items stay.
   const clearStoreDeals = () => {
-    const label = String(guideStoreName || '').split(/ - |#/)[0].trim() || t('trip_flyer_unknown_store');
+    const label = String(dealStore || '').split(/ - |#/)[0].trim() || t('trip_flyer_unknown_store');
     Alert.alert(t('trip_clear_store_title'), t('trip_clear_store_desc', { store: label }), [
       { text: t('cancel_btn'), style: 'cancel' },
       {
@@ -551,10 +562,10 @@ export default function ShoppingScreen({ user }) {
         style: 'destructive',
         onPress: async () => {
           const all = await loadWeekDeals();
-          const gone = new Set(guideStoreName && chainKey(guideStoreName) ? dealsForStore(all, guideStoreName) : all);
+          const gone = new Set(dealStore && chainKey(dealStore) ? dealsForStore(all, dealStore) : all);
           await replaceWeekDeals(all.filter((d) => !gone.has(d)));
-          await markStoreCleared(guideStoreName);
-          await resetStorePages(guideStoreName);
+          await markStoreCleared(dealStore);
+          await resetStorePages(dealStore);
           reloadDeals();
           setMealCards(null);
           setMealsKey((k) => k + 1);
@@ -821,15 +832,6 @@ export default function ShoppingScreen({ user }) {
 
   const remainingCount = useMemo(() => items.filter((item) => !item.checked).length, [items]);
   const showBag = !listOnly && (!guideStep || guideStep === 'list');
-  // Store shown on the title and bag: the trip's store, else the last one used, else the first saved store.
-  const [lastTripStore, setLastTripStore] = useState('');
-  useEffect(() => {
-    AsyncStorage.getItem('fern_last_trip_store').then((v) => { if (v) setLastTripStore(v); }).catch(() => {});
-  }, []);
-  useEffect(() => {
-    if (guideStoreName) AsyncStorage.setItem('fern_last_trip_store', guideStoreName).catch(() => {});
-  }, [guideStoreName]);
-  const displayStoreName = guideStoreName || lastTripStore || String((data.userStores || [])[0]?.name || '');
   const bagStore = displayStoreName ? displayStoreName.split(/ - |#/)[0].trim() : '';
   // This store's section order (Store layout, utils/aisleOrder): every store is laid out differently.
   const layoutStore = tripStore || displayStoreName;
@@ -1382,7 +1384,7 @@ export default function ShoppingScreen({ user }) {
                   <Text style={styles.checkoutSub}>{t('sale_list_week_sub', { n: weekDeals.length })}</Text>
                   <FlyerSection onGlassesVoice={() => setGlassGo({ at: Date.now(), greeting: '' })} embedded user={user} stores={guideStores.length ? guideStores : data.userStores} t={t} weekDeals={weekDeals} onDealsChanged={reloadDeals} onScanned={() => {}} onOpenStore={(name) => navigation.navigate('Shopping', { guide: Date.now(), guideStore: name })} />
                   <TouchableOpacity onPress={clearStoreDeals} activeOpacity={0.8} style={{ marginTop: 8 }}>
-                    <Text style={{ color: '#C0392B', fontSize: 13, fontFamily: 'Jost-Regular' }}>{t('trip_clear_store_btn', { store: String(guideStoreName || '').split(/ - |#/)[0].trim() || t('trip_flyer_unknown_store') })}</Text>
+                    <Text style={{ color: '#C0392B', fontSize: 13, fontFamily: 'Jost-Regular' }}>{t('trip_clear_store_btn', { store: String(dealStore || '').split(/ - |#/)[0].trim() || t('trip_flyer_unknown_store') })}</Text>
                   </TouchableOpacity>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 10 }}>
                     {scanStatsS && scanStatsS.total > 0 ? (
@@ -1422,7 +1424,7 @@ export default function ShoppingScreen({ user }) {
         {(!guideStep || guideStep === 'meals' || guideStep === 'list') && !listOnly ? (
         <View onLayout={(e) => { sectionY.current.meals = e.nativeEvent.layout.y; }}>
           <WeekMealsSection
-            key={`meals-${mealsKey}-${chainKey(guideStoreName) || 'all'}`}
+            key={`meals-${mealsKey}-${chainKey(dealStore) || 'all'}`}
             autoStart={guideStep === 'list' || !!dinnerMood}
             moodLabel={dinnerMood ? t('mood_' + dinnerMood) : ''}
             moodHint={dinnerMood ? (DINNER_MOODS.find((m) => m[0] === dinnerMood)?.[2] || '') : ''}
