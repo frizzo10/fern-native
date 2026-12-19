@@ -337,8 +337,8 @@ export default function WheelHome({
             accessibilityLabel={hubTitle}
             testID="home-store-card"
           >
-            {main ? <Image source={hubIcon} style={{ width: hubR * 0.42, height: hubR * 0.42, marginBottom: 2 }} resizeMode="contain" /> : <Ionicons name="add-circle-outline" size={hubR * 0.4} color={CREAM} />}
-            <Text style={[styles.hubTitle, { fontSize: Math.round(hubR * 0.25), lineHeight: Math.round(hubR * 0.29) }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>{hubTitle}</Text>
+            {main ? <Image source={hubIcon} style={{ width: hubR * 0.66, height: hubR * 0.66, marginBottom: 1 }} resizeMode="contain" /> : <Ionicons name="add-circle-outline" size={hubR * 0.4} color={CREAM} />}
+            <Text style={[styles.hubTitle, { fontSize: Math.round(hubR * 0.21), lineHeight: Math.round(hubR * 0.25) }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>{hubTitle}</Text>
             {hubSub ? <Text style={[styles.hubSub, { fontSize: Math.max(9, Math.round(hubR * 0.12)) }]} numberOfLines={1} adjustsFontSizeToFit>{hubSub}</Text> : null}
           </TouchableOpacity>
         </View>

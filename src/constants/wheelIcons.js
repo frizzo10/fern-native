@@ -10,4 +10,13 @@ export const WHEEL_ICONS = {
   scan: require('../../assets/wheel/icon-scan.png'),
 };
 
+// Bottom bar icons, made separately by Frank (2026-12-19).
+export const TAB_ICONS = {
+  home: require('../../assets/wheel/tab-home.png'),
+  alerts: require('../../assets/wheel/tab-alerts.png'),
+  history: require('../../assets/wheel/tab-history.png'),
+  settings: require('../../assets/wheel/tab-settings.png'),
+  account: require('../../assets/wheel/tab-account.png'),
+};
+
 export const WHEEL_DISC = require('../../assets/wheel/wheel-disc.png');

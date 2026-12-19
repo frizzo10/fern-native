@@ -4,6 +4,12 @@ import { translations } from './src/constants/translations';
 import { getShoppingDay, scheduleEverydayNudge } from './src/utils/staples';
 import ShoppingDayPrompt from './src/components/ShoppingDayPrompt';
 import { Ionicons } from '@expo/vector-icons';
+import { TAB_ICONS } from './src/constants/wheelIcons';
+
+// Bottom bar picture icon: full colour when the tab is open, faded otherwise.
+function PicTabIcon({ name, focused }) {
+  return <Image source={TAB_ICONS[name]} style={{ width: focused ? 30 : 27, height: focused ? 30 : 27, opacity: focused ? 1 : 0.6 }} resizeMode="contain" />;
+}
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
@@ -788,7 +794,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
           options={{
             tabBarLabel: t('nav_home'),
             tabBarButtonTestID: 'tab-home',
-            tabBarIcon: ({ focused }) => <Ionicons name={focused ? 'home' : 'home-outline'} size={24} color={focused ? '#4E7A54' : '#66795F'} />
+            tabBarIcon: ({ focused }) => <PicTabIcon name="home" focused={focused} />
           }}
         >
           {({ route }) => <HomeScreen user={user} route={route} />}
@@ -800,7 +806,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
           options={{
             tabBarLabel: t('nav_alerts'),
             tabBarButtonTestID: 'tab-alerts',
-            tabBarIcon: ({ focused }) => <Ionicons name={focused ? 'notifications' : 'notifications-outline'} size={24} color={focused ? '#4E7A54' : '#66795F'} />
+            tabBarIcon: ({ focused }) => <PicTabIcon name="alerts" focused={focused} />
           }}
         >
           {() => <AlertsScreen user={user} />}
@@ -810,7 +816,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
           options={{
             tabBarLabel: t('nav_history'),
             tabBarButtonTestID: 'tab-history',
-            tabBarIcon: ({ focused }) => <Ionicons name={focused ? 'time' : 'time-outline'} size={24} color={focused ? '#4E7A54' : '#66795F'} />
+            tabBarIcon: ({ focused }) => <PicTabIcon name="history" focused={focused} />
           }}
         >
           {() => <HistoryScreen user={user} />}
@@ -867,7 +873,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
           options={{
             tabBarLabel: t('nav_settings'),
             tabBarButtonTestID: 'tab-settings',
-            tabBarIcon: () => <Ionicons name="settings-outline" size={24} color="#66795F" />,
+            tabBarIcon: () => <PicTabIcon name="settings" />,
           }}
         >
           {() => null}
@@ -884,7 +890,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
           options={{
             tabBarLabel: t('nav_account'),
             tabBarButtonTestID: 'tab-account',
-            tabBarIcon: () => <Ionicons name="person-circle-outline" size={26} color="#66795F" />,
+            tabBarIcon: () => <PicTabIcon name="account" />,
           }}
         >
           {() => null}
