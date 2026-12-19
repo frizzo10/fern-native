@@ -132,10 +132,13 @@ export default function WheelHome({
   const D = Math.round(Math.max(250, Math.min(winW - 24, avail, 520)));
   const C = D / 2;
   const hubR = D * 0.155;
-  const itemR = D * 0.318;
-  const iconS = D * 0.13;
-  const itemW = D * 0.27;
-  const labelSize = Math.max(11, Math.round(D * 0.037));
+  // Slices run from 0.185 D to 0.42 D across; everything in a slice fits a circle about 0.24 D wide centred at 0.295 D,
+  // so icons and words stay inside their slice at any angle while the wheel turns.
+  const itemR = D * 0.295;
+  const iconS = D * 0.1;
+  const badge = iconS * 1.24;
+  const itemW = D * 0.17;
+  const labelSize = Math.max(11, Math.round(D * 0.034));
 
   // ---- Spinning ----
   const rot = useRef(new Animated.Value(0)).current;
@@ -313,11 +316,13 @@ export default function WheelHome({
               const a = (-90 + i * STEP) * Math.PI / 180;
               const cx = C + itemR * Math.cos(a);
               const cy = C + itemR * Math.sin(a);
-              const h = iconS + labelSize * 2.6;
+              const h = badge + 2 + labelSize * 2.35;
               return (
-                <Animated.View key={s.key} style={{ position: 'absolute', left: cx - itemW / 2, top: cy - h / 2, width: itemW, height: h, alignItems: 'center', transform: [{ rotate: unspin }] }}>
-                  <Image source={WHEEL_ICONS[s.key]} style={{ width: iconS, height: iconS }} resizeMode="contain" />
-                  <Text style={[styles.sliceLabel, { fontSize: labelSize }, s.dark ? { color: '#FFFFFF' } : null]} numberOfLines={2}>{t(s.label)}</Text>
+                <Animated.View key={s.key} style={{ position: 'absolute', left: cx - itemW / 2, top: cy - h / 2, width: itemW, height: h, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: unspin }] }}>
+                  <View style={[styles.iconBadge, { width: badge, height: badge, borderRadius: badge / 2 }]}>
+                    <Image source={WHEEL_ICONS[s.key]} style={{ width: iconS, height: iconS }} resizeMode="contain" />
+                  </View>
+                  <Text style={[styles.sliceLabel, { fontSize: labelSize, lineHeight: Math.round(labelSize * 1.15) }, s.dark ? { color: '#FFFFFF' } : null]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>{t(s.label)}</Text>
                 </Animated.View>
               );
             })}
@@ -337,9 +342,9 @@ export default function WheelHome({
             accessibilityLabel={hubTitle}
             testID="home-store-card"
           >
-            {main ? <Image source={hubIcon} style={{ width: hubR * 0.66, height: hubR * 0.66, marginBottom: 1 }} resizeMode="contain" /> : <Ionicons name="add-circle-outline" size={hubR * 0.4} color={CREAM} />}
-            <Text style={[styles.hubTitle, { fontSize: Math.round(hubR * 0.21), lineHeight: Math.round(hubR * 0.25) }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>{hubTitle}</Text>
-            {hubSub ? <Text style={[styles.hubSub, { fontSize: Math.max(9, Math.round(hubR * 0.12)) }]} numberOfLines={1} adjustsFontSizeToFit>{hubSub}</Text> : null}
+            {main ? <Image source={hubIcon} style={{ width: hubR * 0.58, height: hubR * 0.58, marginBottom: 1 }} resizeMode="contain" /> : <Ionicons name="add-circle-outline" size={hubR * 0.4} color={CREAM} />}
+            <Text style={[styles.hubTitle, { fontSize: Math.round(hubR * 0.19), lineHeight: Math.round(hubR * 0.22) }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>{hubTitle}</Text>
+            {hubSub ? <Text style={[styles.hubSub, { fontSize: Math.max(9, Math.round(hubR * 0.11)), maxWidth: hubR * 1.6 }]} numberOfLines={1} adjustsFontSizeToFit>{hubSub}</Text> : null}
           </TouchableOpacity>
         </View>
       </View>
@@ -404,6 +409,7 @@ const styles = StyleSheet.create({
   spinRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 6, marginBottom: 2 },
   spinText: { fontFamily: 'Jost-SemiBold', fontSize: 13, color: MUTE },
   sliceLabel: { fontFamily: 'Jost-SemiBold', color: DEEP, textAlign: 'center', marginTop: 2 },
+  iconBadge: { backgroundColor: 'rgba(250,252,247,0.92)', borderWidth: 1, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   a11yDot: { position: 'absolute', width: 3, height: 3, top: 2, opacity: 0.02 },
   hub: { position: 'absolute', backgroundColor: HUB, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, shadowColor: '#1E3224', shadowOpacity: 0.28, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
   hubTitle: { fontFamily: 'Jost-Bold', color: '#FFFFFF', textAlign: 'center' },
