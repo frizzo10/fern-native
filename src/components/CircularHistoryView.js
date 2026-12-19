@@ -12,7 +12,7 @@ function formatDate(value, locale) {
 // Scan history rendered inside the Scan Circular sheet (not a nested <Modal>,
 // which breaks the native modal stack on iOS). Mirrors the web app's
 // renderCircularHistoryList / openCircularHistoryDetail.
-export default function CircularHistoryView({ onBack }) {
+export default function CircularHistoryView({ onBack, hideBack = false }) {
     const { t, locale } = useLanguage();
     const [history, setHistory] = useState(null); // null = loading
     const [openKey, setOpenKey] = useState(null);
@@ -64,10 +64,14 @@ export default function CircularHistoryView({ onBack }) {
 
     return (
         <View>
-            <TouchableOpacity activeOpacity={0.7} onPress={onBack}>
-                <Text style={styles.backLink}>{`← ${t('scan_history_back_to_scan')}`}</Text>
-            </TouchableOpacity>
-            <Text style={styles.heading}>{`📜 ${t('scan_history_title')}`}</Text>
+            {!hideBack ? (
+                <>
+                    <TouchableOpacity activeOpacity={0.7} onPress={onBack}>
+                        <Text style={styles.backLink}>{`← ${t('scan_history_back_to_scan')}`}</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.heading}>{`📜 ${t('scan_history_title')}`}</Text>
+                </>
+            ) : null}
 
             {!groups.length ? (
                 <View style={styles.emptyWrap}>

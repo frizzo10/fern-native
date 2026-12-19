@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import TitleIcon from './TitleIcon';
 import { ActivityIndicator, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import useLanguage from '../hooks/useLanguage';
 import { groupCouponsByCategory, groupCouponsByStore } from '../utils/couponNormalize';
@@ -160,7 +161,7 @@ export default function CouponWalletScreen({ onBack, availableCoupons, isLoading
                 <Text style={styles.backLinkText}>{t('back_btn')}</Text>
             </TouchableOpacity>
 
-            <Text style={styles.title}>{`🎟️ ${t('coupon_wallet_title')}`}</Text>
+            <TitleIcon name="coupons" size={38} textStyle={styles.title}>{t('coupon_wallet_title')}</TitleIcon>
             <Text style={styles.subtitle}>{t('coupon_wallet_subtitle')}</Text>
 
             <View style={styles.tabRow}>

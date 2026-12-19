@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { WHEEL_ICONS } from '../constants/wheelIcons';
 import { useRecipePhoto } from '../components/RecipePhoto';
 import {
     ActivityIndicator,
@@ -1236,7 +1237,7 @@ export default function SearchScreen({ user }) {
                         <>
                             <View style={styles.hero}>
                                 <View style={styles.wordmarkRow}>
-                                    <Image source={require('../../assets/icon.png')} style={styles.heroIcon} resizeMode="contain" />
+                                    <Image source={WHEEL_ICONS.find} style={styles.heroIcon} resizeMode="contain" />
                                     <Text style={styles.wordmark}>fern</Text>
                                 </View>
                                 <Text style={styles.tagline}>{t('tagline')}</Text>
@@ -1644,9 +1645,9 @@ const styles = StyleSheet.create({
         gap: 12,
     },
     heroIcon: {
-        width: 0,
-        height: 0,
-        tintColor: '#4D823D',
+        width: 56,
+        height: 56,
+        marginRight: 8,
     },
     wordmark: {
         fontFamily: 'PlayfairDisplay-Regular',

@@ -105,6 +105,7 @@ import AutopilotCard from '../components/home/AutopilotCard';
 import AlexaCard from '../components/home/AlexaCard';
 import HouseholdHomeCard from '../components/home/HouseholdHomeCard';
 import SimpleHome from '../components/home/SimpleHome';
+import WheelHome from '../components/home/WheelHome';
 import { FREE_RECIPE_LIMIT } from '../utils/freeLimits';
 
 const FRIDGE_CHALLENGE_LAST_PLAYED_KEY = 'fern_fridge_challenge_last_played';
@@ -122,6 +123,8 @@ const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const USE_NEW_HOME = true;
 // Simple Home (2026-12-18): one store card, the list, tonight, one nudge. Set to false for the busier NewHome layout.
 const SIMPLE_HOME = true;
+// Wheel Home (2026-12-18): the whole Home is one spinning wheel (Frank's mockup). Set to false for Simple Home.
+const WHEEL_HOME = true;
 
 function getGreeting(t) {
   const h = new Date().getHours();
@@ -2309,6 +2312,16 @@ export default function HomeScreen({ user, route }) {
     openCouponWallet();
   }, [route?.params?.openCouponWallet]);
 
+  // Tapping Fern's 4 PM dinner-pick notification opens the wheel's Tonight sheet.
+  const [tonightOpenAt, setTonightOpenAt] = useState(0);
+  useEffect(() => {
+    if (!route?.params?.openTonight) return;
+    navigation.setParams({ openTonight: undefined });
+    setTonightOpenAt(Date.now());
+  }, [route?.params?.openTonight]);
+  // The wheel needs the page to stay still (a drag on it spins it); scrolling comes back while the tools list is open.
+  const [wheelScrollLock, setWheelScrollLock] = useState(true);
+
   // Tapping a circular sale alert (push) lands here and opens the store circulars list.
   useEffect(() => {
     if (!route?.params?.openCirculars) return;
@@ -2790,6 +2803,7 @@ export default function HomeScreen({ user, route }) {
       <ScrollView
         ref={homeScrollRef}
         showsVerticalScrollIndicator={false}
+        scrollEnabled={!(USE_NEW_HOME && WHEEL_HOME && wheelScrollLock && !isImportOpen && !isCouponWalletOpen && !isSuggestedRecipesOpen)}
         style={styles.screenScroll}
         contentContainerStyle={styles.screenContent}>
 
@@ -2832,7 +2846,46 @@ export default function HomeScreen({ user, route }) {
           />
         ) : (
           <>
-            {USE_NEW_HOME && SIMPLE_HOME ? (
+            {USE_NEW_HOME && WHEEL_HOME ? (
+              <WheelHome
+                t={t}
+                localeLabel={locale.toUpperCase()}
+                tierBadgeLabel={tierBadgeLabel}
+                onOpenLanguage={() => setIsLanguageModalOpen(true)}
+                greeting={userName ? `${getGreeting(t)}, ${userName}` : getGreeting(t)}
+                stores={userStoresLocal}
+                storeTaps={storeTaps}
+                hereStore={hereStore}
+                circularCounts={circularCounts}
+                sharedChains={sharedChains}
+                scanStats={scanStatsState}
+                onStorePress={chooseFlyerStore}
+                onFixStoreLocation={handleFixStoreLocation}
+                onRemoveStore={confirmDeleteStore}
+                onAddStore={openAddStoreModal}
+                onScrollLock={setWheelScrollLock}
+                onSlice={(key) => {
+                  if (key === 'shopping') navigation.navigate('Shopping', { listOnly: Date.now() });
+                  else if (key === 'family') navigation.navigate('Family');
+                  else if (key === 'recipes') navigation.navigate('Recipes');
+                  else if (key === 'coupons') openCouponWallet();
+                  else if (key === 'find') navigation.navigate('Find');
+                  else if (key === 'fern') openChat();
+                }}
+                hasTonightDinner={!!((weekDays[0]?.mealList || []).find((m) => m.slot === 'dinner') || weekDays[0]?.meals?.dinner)}
+                onOpenTonightDinner={() => {
+                  const d = (weekDays[0]?.mealList || []).find((m) => m.slot === 'dinner');
+                  const title = d?.title || weekDays[0]?.meals?.dinner;
+                  if (title) handleOpenHomeMeal({ title, slot: 'Dinner', emoji: d?.emoji || weekDays[0]?.mealEmojis?.dinner });
+                }}
+                onPlanTonightMyself={() => navigation.navigate('Family', { addAction: 'dinner', addDateKey: todayKey(), requestKey: Date.now() })}
+                tonightOpenAt={tonightOpenAt}
+                renderTonightPick={() => <TonightPickCard user={user} ready={!loading} pushChangedFromStorage={pushChangedFromStorage} pull={pull} />}
+                tools={newHomeTools}
+                libraryItems={newHomeLibrary}
+                hiddenCards={<AutopilotCard user={user} ready={!loading} pushChangedFromStorage={pushChangedFromStorage} pull={pull} hidden />}
+              />
+            ) : USE_NEW_HOME && SIMPLE_HOME ? (
               <SimpleHome
                 t={t}
                 user={user}

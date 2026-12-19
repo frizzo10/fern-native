@@ -1,4 +1,5 @@
 import { notifyListDone } from '../services/listDoneService';
+import TitleIcon from '../components/TitleIcon';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { chainKey, dealsForStore } from '../utils/flyerStore';
 import PaperChips from '../components/trip/PaperChips';
@@ -1209,7 +1210,7 @@ export default function ShoppingScreen({ user }) {
           <View style={styles.headerRow}>
             {/* Only the small line opens the store's website; the store name itself is just a title. */}
             <View style={{ flexShrink: 1 }}>
-              <Text style={styles.title} numberOfLines={1}>{`🛒 ${guideStoreName.split(/ - |#/)[0].trim()}`}</Text>
+              <TitleIcon name="shopping" size={34} textStyle={styles.title} numberOfLines={1}>{guideStoreName.split(/ - |#/)[0].trim()}</TitleIcon>
               <TouchableOpacity activeOpacity={0.8} accessibilityRole="link" onPress={() => Linking.openURL(storeCouponUrl(guideStoreName)).catch(() => {})} style={{ minHeight: 32, justifyContent: 'center' }}>
                 <Text style={{ fontFamily: 'Jost-SemiBold', fontSize: 13, color: '#4E7A54' }}>{t('store_coupons_link')}</Text>
               </TouchableOpacity>
@@ -1223,7 +1224,7 @@ export default function ShoppingScreen({ user }) {
         ) : null}
         {!guideStep && !listOnly ? (
           <View style={styles.headerRow}>
-            {bagStore ? <Text style={[styles.title, { flexShrink: 1 }]} numberOfLines={1}>{`🛒 ${bagStore}`}</Text> : <View />}
+            {bagStore ? <TitleIcon name="shopping" size={34} textStyle={styles.title} numberOfLines={1}>{bagStore}</TitleIcon> : <View />}
             {!listOnly ? (
               <TouchableOpacity onPress={() => setStationeryOpen((v) => !v)} activeOpacity={0.88} style={styles.paperPill} accessibilityRole="button">
                 <Text style={styles.paperPillText} numberOfLines={2}>{`🎨 ${stationeryOpen ? t('stat_close') : t('paper_pill')}`}</Text>
@@ -1233,7 +1234,7 @@ export default function ShoppingScreen({ user }) {
         ) : null}
         {!guideStep ? (
         <View style={styles.headerRow}>
-          <Text style={styles.title}>{t('shopping_screen_title')}</Text>
+          <TitleIcon name="shopping" size={34} textStyle={styles.title}>{t('shopping_screen_title')}</TitleIcon>
           <View style={styles.headerActions}>
             <TouchableOpacity style={styles.shareBtn} activeOpacity={0.86} onPress={shareList}>
               <Text style={styles.shareBtnText}>{t('share_button')}</Text>

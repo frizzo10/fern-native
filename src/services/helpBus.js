@@ -14,3 +14,8 @@ export function openHelp() {
 let wantTours = false;
 export function requestToursScroll() { wantTours = true; }
 export function consumeToursScroll() { const v = wantTours; wantTours = false; return v; }
+
+// The Settings tab opens Account scrolled to the settings (voice, notifications, autopilot...).
+let wantSettings = false;
+export function requestSettingsScroll() { wantSettings = true; }
+export function consumeSettingsScroll() { const v = wantSettings; wantSettings = false; return v; }

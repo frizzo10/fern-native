@@ -4,7 +4,7 @@ name: Family Hub activity add and remove
 ---
 - runFlow: _login.yml
 - tapOn:
-    id: "tab-family"
+    id: "wheel-family"
 - scrollUntilVisible:
     element:
       id: "family-add-activity"

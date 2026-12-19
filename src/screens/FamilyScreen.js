@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import TitleIcon from '../components/TitleIcon';
 import { subscribeAgentChange } from '../services/fernAgent';
 import { ActivityIndicator, Alert, Animated, Dimensions, Image, Platform, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -551,7 +552,7 @@ export default function FamilyScreen({ user }) {
                 </TouchableOpacity> */}
 
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Text style={[styles.title, { flex: 1 }]}>{`🗓️ ${t('family_hub_title')}`}</Text>
+                    <TitleIcon name="family" size={38} textStyle={styles.title} style={{ flex: 1 }}>{t('family_hub_title')}</TitleIcon>
                     <TouchableOpacity
                         style={{ minHeight: 44, paddingHorizontal: 12, borderRadius: 22, backgroundColor: '#ECF2E6', borderWidth: 1, borderColor: '#C8D6BE', flexDirection: 'row', alignItems: 'center' }}
                         activeOpacity={0.8}

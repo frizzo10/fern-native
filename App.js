@@ -44,7 +44,10 @@ import { LanguageProvider } from './src/services/LanguageContext';
 import { useLanguage } from './src/hooks/useLanguage';
 import ChatSheetModal from './src/components/modals/ChatSheetModal';
 import { subscribeOpenChat } from './src/services/chatBus';
-import { subscribeOpenHelp, requestToursScroll } from './src/services/helpBus';
+import { subscribeOpenHelp, requestToursScroll, requestSettingsScroll } from './src/services/helpBus';
+import { logAlert, subscribeAlertTap } from './src/services/alertsLog';
+import AlertsScreen from './src/screens/AlertsScreen';
+import HistoryScreen from './src/screens/HistoryScreen';
 import { subscribeShowList } from './src/services/listBus';
 import { subscribeRecipeLink } from './src/services/recipeLinkBus';
 import { requestOpenTool } from './src/services/toolBus';
@@ -478,6 +481,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
   // be ready yet in that case, so retry briefly.
   useEffect(() => {
     const open = (response, coldStart = false) => {
+      if (response?.notification?.request && !String(response.notification.request.identifier || '').startsWith('log-')) logAlert(response.notification.request, Number(response.notification.date) || Date.now());
       const content = response?.notification?.request?.content;
       if (!content?.data || !['store_arrival', 'store_exit', 'everyday_nudge', 'deals_alert', 'list_done', 'menu_paper', 'tonight_pick'].includes(content.data.type)) return;
       const isExit = content.data.type === 'store_exit';
@@ -502,7 +506,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
         setIsChatOpen(false); // the Ask Fern card must not sit on top of the screen the tap opens
         // Arrival: Home starts that store's flyer scan (same as tapping the store on Home). Leaving a store lands on the
         // Shopping savings card, and the everyday nudge on Shopping's Everyday card.
-        if (content.data.type === 'tonight_pick') { nav.navigate('Home'); return; } // Fern's dinner pick for tonight is on Home
+        if (content.data.type === 'tonight_pick') { nav.navigate('Home', { openTonight: Date.now() }); return; } // Fern's dinner pick for tonight: the wheel's Tonight sheet
         if (content.data.type === 'menu_paper') { openMenuPaper(String(content.data.url || '')); return; } // someone made a menu paper
         if (content.data.type === 'everyday_nudge') nav.navigate('Shopping', { everyday: Date.now() });
         else if (content.data.type === 'list_done') nav.navigate('Shopping', { listOnly: Date.now() }); // someone in the household finished the shopping
@@ -518,7 +522,11 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
     };
     Notifications.getLastNotificationResponseAsync().then((response) => open(response, true)).catch(() => {});
     const sub = Notifications.addNotificationResponseReceivedListener((response) => open(response, false));
-    return () => sub.remove();
+    // Every notification shown while the app is open goes in the Alerts tab's list.
+    const recv = Notifications.addNotificationReceivedListener((n) => logAlert(n?.request, Number(n?.date) || Date.now()));
+    // Tapping an old alert on the Alerts tab does what tapping the notification did.
+    const unsubTap = subscribeAlertTap((data) => open({ notification: { request: { identifier: `log-${Date.now()}-${Math.random()}`, content: { data } } } }, false));
+    return () => { sub.remove(); recv.remove(); unsubTap(); };
   }, []);
 
   // At most once a day, so a weekly shop never turns into a nag. Device-only.
@@ -780,17 +788,38 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
           options={{
             tabBarLabel: t('nav_home'),
             tabBarButtonTestID: 'tab-home',
-            tabBarIcon: ({ focused }) => <TabIcon emoji="🏠" focused={focused} />
+            tabBarIcon: ({ focused }) => <Ionicons name={focused ? 'home' : 'home-outline'} size={24} color={focused ? '#4E7A54' : '#66795F'} />
           }}
         >
           {({ route }) => <HomeScreen user={user} route={route} />}
         </Tab.Screen>
+        {/* Wheel Home (2026-12-18): the bottom bar is Home, Alerts, History, Settings, Account (Frank's mockup).
+            Find, Family and Recipes are reached from the wheel and stay as hidden screens. */}
+        <Tab.Screen
+          name="Alerts"
+          options={{
+            tabBarLabel: t('nav_alerts'),
+            tabBarButtonTestID: 'tab-alerts',
+            tabBarIcon: ({ focused }) => <Ionicons name={focused ? 'notifications' : 'notifications-outline'} size={24} color={focused ? '#4E7A54' : '#66795F'} />
+          }}
+        >
+          {() => <AlertsScreen user={user} />}
+        </Tab.Screen>
+        <Tab.Screen
+          name="History"
+          options={{
+            tabBarLabel: t('nav_history'),
+            tabBarButtonTestID: 'tab-history',
+            tabBarIcon: ({ focused }) => <Ionicons name={focused ? 'time' : 'time-outline'} size={24} color={focused ? '#4E7A54' : '#66795F'} />
+          }}
+        >
+          {() => <HistoryScreen user={user} />}
+        </Tab.Screen>
         <Tab.Screen
           name="Find"
           options={{
-            tabBarLabel: t('nav_find'),
-            tabBarButtonTestID: 'tab-find',
-            tabBarIcon: ({ focused }) => <TabIcon emoji="🔍" focused={focused} />
+            tabBarButton: () => null,
+            tabBarItemStyle: { display: 'none' },
           }}
         >
           {() => <SearchScreen user={user} />}
@@ -798,9 +827,8 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
         <Tab.Screen
           name="Family"
           options={{
-            tabBarLabel: t('nav_family'),
-            tabBarButtonTestID: 'tab-family',
-            tabBarIcon: ({ focused }) => <TabIcon emoji="📆" focused={focused} />,
+            tabBarButton: () => null,
+            tabBarItemStyle: { display: 'none' },
           }}
         >
           {() => <FamilyScreen user={user} />}
@@ -809,9 +837,8 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
         <Tab.Screen
           name="Recipes"
           options={{
-            tabBarLabel: t('nav_recipes'),
-            tabBarButtonTestID: 'tab-recipes',
-            tabBarIcon: ({ focused }) => <TabIcon emoji="📖" focused={focused} />
+            tabBarButton: () => null,
+            tabBarItemStyle: { display: 'none' },
           }}
         >
           {() => <RecipesScreen user={user} />}
@@ -828,23 +855,36 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
         </Tab.Screen>
 
         <Tab.Screen
-          name="More"
+          name="Settings"
           listeners={{
             tabPress: (e) => {
               e.preventDefault();
-              setIsMoreOpen(true);
+              Keyboard.dismiss();
+              requestSettingsScroll();
+              openAccountModal();
             },
           }}
           options={{
-            tabBarLabel: t('nav_more'),
-            tabBarButtonTestID: 'tab-more',
-            tabBarIcon: ({ focused }) => (
-              <Ionicons
-                name="ellipsis-horizontal"
-                size={28}
-                color={focused ? '#B59C48' : '#999'}
-              />
-            ),
+            tabBarLabel: t('nav_settings'),
+            tabBarButtonTestID: 'tab-settings',
+            tabBarIcon: () => <Ionicons name="settings-outline" size={24} color="#66795F" />,
+          }}
+        >
+          {() => null}
+        </Tab.Screen>
+        <Tab.Screen
+          name="Account"
+          listeners={{
+            tabPress: (e) => {
+              e.preventDefault();
+              Keyboard.dismiss();
+              openAccountModal();
+            },
+          }}
+          options={{
+            tabBarLabel: t('nav_account'),
+            tabBarButtonTestID: 'tab-account',
+            tabBarIcon: () => <Ionicons name="person-circle-outline" size={26} color="#66795F" />,
           }}
         >
           {() => null}

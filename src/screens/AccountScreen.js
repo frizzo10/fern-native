@@ -17,7 +17,7 @@ import { getShoppingDay, saveShoppingDay } from '../utils/staples';
 import { LAUNCH_ALL_FREE } from '../constants/launch';
 import { fetchCalendarLink } from '../services/calendarLinkService';
 import { useRevenueCat } from '../services/RevenueCatContext';
-import { consumeToursScroll } from '../services/helpBus';
+import { consumeToursScroll, consumeSettingsScroll } from '../services/helpBus';
 import { openChat } from '../services/chatBus';
 import * as Updates from 'expo-updates';
 import appJson from '../../app.json';
@@ -128,9 +128,18 @@ export default function AccountScreen({ visible, onClose, user, signOut, deleteA
     const { startTour } = useTour();
     const scrollRef = useRef(null);
     const toursY = useRef(0);
+    const settingsY = useRef(0);
     useEffect(() => {
-        if (!visible || !consumeToursScroll()) return undefined;
-        const id = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, toursY.current - 8), animated: true }), 600);
+        if (!visible) return undefined;
+        const tours = consumeToursScroll();
+        const settings = consumeSettingsScroll();
+        if (!tours && !settings) {
+            // A plain open (the Account tab) starts at the top.
+            const id0 = setTimeout(() => scrollRef.current?.scrollTo({ y: 0, animated: false }), 50);
+            return () => clearTimeout(id0);
+        }
+        const y = settings ? settingsY.current : toursY.current;
+        const id = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true }), 600);
         return () => clearTimeout(id);
     }, [visible]);
     const { tier, hasAccess } = useEntitlement();
@@ -521,7 +530,7 @@ export default function AccountScreen({ visible, onClose, user, signOut, deleteA
                             <Text style={styles.freeBadgePillText}>✓ {t('account_free_badge')} →</Text>
                         </View>
 
-                        <View style={styles.settingCard}>
+                        <View style={styles.settingCard} onLayout={(e) => { settingsY.current = e.nativeEvent.layout.y; }}>
                             <View style={styles.settingTextWrap}>
                                 <Text style={styles.settingTitle}>🔊 {t('account_fern_voice')}</Text>
                                 <Text style={styles.settingDesc}>{fernVoiceEnabled ? t('account_fern_voice_on_desc') : t('account_fern_voice_off_desc')}</Text>

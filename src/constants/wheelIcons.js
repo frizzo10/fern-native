@@ -1,0 +1,13 @@
+// The illustrated icons cut out of Frank's wheel mockup (2026-12-18), used on the Home wheel and next to screen titles.
+export const WHEEL_ICONS = {
+  shopping: require('../../assets/wheel/icon-shopping.png'),
+  tonight: require('../../assets/wheel/icon-tonight.png'),
+  family: require('../../assets/wheel/icon-family.png'),
+  recipes: require('../../assets/wheel/icon-recipes.png'),
+  coupons: require('../../assets/wheel/icon-coupons.png'),
+  find: require('../../assets/wheel/icon-find.png'),
+  fern: require('../../assets/wheel/icon-fern.png'),
+  scan: require('../../assets/wheel/icon-scan.png'),
+};
+
+export const WHEEL_DISC = require('../../assets/wheel/wheel-disc.png');

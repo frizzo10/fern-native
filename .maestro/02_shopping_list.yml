@@ -4,7 +4,7 @@ name: Shopping list add, tick, remove
 ---
 - runFlow: _login.yml
 - tapOn:
-    id: "home-open-list"
+    id: "wheel-shopping"
 - tapOn:
     id: "shop-add-input"
 - inputText: "Maestro apples"

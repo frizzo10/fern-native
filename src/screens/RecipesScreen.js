@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { TitleIconImage } from '../components/TitleIcon';
 import {
   Alert,
   View,
@@ -1623,6 +1624,7 @@ export default function RecipesScreen({ user }) {
       >
         {!selectedBook ? (
           <View style={styles.tabsRow}>
+            <TitleIconImage name="recipes" size={36} />
             <View style={styles.tabsPill}>
               <TouchableOpacity
                 activeOpacity={0.85}

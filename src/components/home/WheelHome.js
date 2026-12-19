@@ -1,0 +1,422 @@
+// Wheel Home (2026-12-18), from Frank's mockup. The whole Home is one spinning wheel: drag it round with a finger (it keeps
+// turning a little after you let go), tap a slice to go there, tap the middle to open or scan your store's circular.
+// The slices are Shopping list, Tonight, Family Hub, Recipes, Coupons, Find and Fern AI. The icons stay upright while
+// the wheel turns. Purely presentational like SimpleHome: HomeScreen owns the data and the handlers.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Animated, Easing, Image, Linking, Modal, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LAUNCH_ALL_FREE } from '../../constants/launch';
+import { WHEEL_DISC, WHEEL_ICONS } from '../../constants/wheelIcons';
+import { tourTargetRef } from '../../services/tourTargets';
+import { openHelp } from '../../services/helpBus';
+import { chainKey } from '../../utils/flyerStore';
+import { pagesThisWeek } from '../../utils/scanStats';
+import { storeCouponUrl } from '../trip/DigitalCouponHowTo';
+
+const INK = '#3F5645';
+const DEEP = '#2F4535';
+const MUTE = '#5C7262';
+const CARD = '#ECF2E6';
+const LINE = '#C8D6BE';
+const GREEN = '#4E7A54';
+const AMBER = '#B8741F';
+const HUB = '#2F5E40';
+const CREAM = '#ECF2E6';
+const HOME_STORE_KEY = 'fern_home_store';
+
+const SLICES = [
+  { key: 'shopping', label: 'wheel_shopping' },
+  { key: 'tonight', label: 'wheel_tonight' },
+  { key: 'family', label: 'wheel_family' },
+  { key: 'recipes', label: 'wheel_recipes' },
+  { key: 'coupons', label: 'wheel_coupons' },
+  { key: 'find', label: 'wheel_find' },
+  { key: 'fern', label: 'wheel_fern', dark: true },
+];
+const STEP = 360 / SLICES.length;
+let welcomeSpinDone = false; // the little hello spin plays once per app run
+
+const shortName = (s, t) => String(s?.name || '').split(/ - |#/)[0].trim() || t('store_fallback_label');
+const norm = (d) => ((d % 360) + 540) % 360 - 180; // any angle to -180..180
+
+export default function WheelHome({
+  t,
+  localeLabel,
+  tierBadgeLabel,
+  onOpenLanguage,
+  greeting,
+  stores,
+  storeTaps,
+  hereStore,
+  circularCounts,
+  sharedChains,
+  scanStats,
+  onStorePress,
+  onFixStoreLocation,
+  onRemoveStore,
+  onAddStore,
+  onSlice,
+  tools,
+  libraryItems,
+  renderTonightPick,
+  tonightOpenAt,
+  onPlanTonightMyself,
+  hasTonightDinner,
+  onOpenTonightDinner,
+  hiddenCards,
+  onScrollLock,
+}) {
+  const { width: winW, height: winH } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [chosen, setChosen] = useState(null);
+  const [tonightOpen, setTonightOpen] = useState(false);
+
+  useEffect(() => { AsyncStorage.getItem(HOME_STORE_KEY).then((v) => v && setChosen(v)).catch(() => {}); }, []);
+  // The 4 PM "tonight's pick" notification lands here: open the Tonight sheet.
+  useEffect(() => { if (tonightOpenAt) setTonightOpen(true); }, [tonightOpenAt]);
+
+  // ---- Which store the wheel is about: the one you are standing in, else the one you picked, else the most tapped ----
+  const list = (stores || []).filter(Boolean);
+  const findChain = (name) => list.findIndex((s) => chainKey(s.name) && chainKey(s.name) === chainKey(name));
+  let mainIdx = hereStore ? findChain(hereStore) : -1;
+  const isHere = mainIdx !== -1;
+  if (mainIdx === -1 && chosen) mainIdx = findChain(chosen);
+  if (mainIdx === -1 && list.length) {
+    mainIdx = 0;
+    let best = 0;
+    list.forEach((s, i) => {
+      const c = (storeTaps && storeTaps[String(s?.name || '').split(/ - |#/)[0].trim().toLowerCase()]) || 0;
+      if (c > best) { best = c; mainIdx = i; }
+    });
+  }
+  const main = mainIdx >= 0 ? list[mainIdx] : null;
+  const status = (() => {
+    const key = chainKey(main?.name);
+    if (!key) return null;
+    const n = (circularCounts && circularCounts[key]) || 0;
+    if (n > 0 || pagesThisWeek(scanStats, main?.name) > 0 || (sharedChains && sharedChains.has(key))) return { kind: 'ready', n };
+    if (/walmart/.test(key)) return { kind: 'walmart' };
+    if (circularCounts || sharedChains) return { kind: 'empty' };
+    return null;
+  })();
+
+  const openStoreMenu = (s) => {
+    if (!s) return;
+    const i = (stores || []).indexOf(s);
+    const buttons = [{ text: t('store_coupons_link').replace(' ↗', ''), onPress: () => Linking.openURL(storeCouponUrl(s.name)).catch(() => {}) }];
+    if (onFixStoreLocation && i >= 0) buttons.push({ text: t('store_here_btn'), onPress: () => setTimeout(() => onFixStoreLocation(i), 400) });
+    if (onRemoveStore && i >= 0) buttons.push({ text: t('store_remove_a11y'), style: 'destructive', onPress: () => setTimeout(() => onRemoveStore(i), 400) });
+    buttons.push({ text: t('cancel_btn'), style: 'cancel' });
+    Alert.alert(shortName(s, t), undefined, buttons);
+  };
+  const pickStore = () => {
+    if (!list.length) { onAddStore && onAddStore(); return; }
+    const buttons = list.map((s) => ({
+      text: shortName(s, t),
+      onPress: () => {
+        const name = shortName(s, t);
+        setChosen(name);
+        AsyncStorage.setItem(HOME_STORE_KEY, name).catch(() => {});
+      },
+    }));
+    buttons.push({ text: t('home_add_store_a11y'), onPress: () => setTimeout(() => onAddStore && onAddStore(), 400) });
+    buttons.push({ text: t('cancel_btn'), style: 'cancel' });
+    Alert.alert(t('wheel_store_pick'), t('wheel_store_hold'), buttons);
+  };
+
+  // ---- Size: the wheel fills what is left of the screen ----
+  const avail = winH - insets.top - insets.bottom - 100 /* header */ - 70 /* tab bar */ - 128 /* top bar + greeting */ - 76 /* spin + swipe pill */ - 26 /* padding */;
+  const D = Math.round(Math.max(250, Math.min(winW - 24, avail, 520)));
+  const C = D / 2;
+  const hubR = D * 0.155;
+  const itemR = D * 0.318;
+  const iconS = D * 0.13;
+  const itemW = D * 0.27;
+  const labelSize = Math.max(11, Math.round(D * 0.037));
+
+  // ---- Spinning ----
+  const rot = useRef(new Animated.Value(0)).current;
+  const rotNow = useRef(0);
+  const wrapRef = useRef(null);
+  const wrapPos = useRef({ x: 0, y: 0 });
+  const g = useRef({ a: 0, t: 0, v: 0, moved: 0, x0: 0, y0: 0, x: 0, y: 0 });
+  const onSliceRef = useRef(onSlice);
+  onSliceRef.current = onSlice;
+  const sizeRef = useRef({ C, hubR });
+  sizeRef.current = { C, hubR };
+
+  useEffect(() => {
+    const id = rot.addListener(({ value }) => { rotNow.current = value; });
+    return () => rot.removeListener(id);
+  }, [rot]);
+
+  useEffect(() => {
+    if (welcomeSpinDone) return;
+    welcomeSpinDone = true;
+    rot.setValue(-STEP * 2);
+    Animated.timing(rot, { toValue: 0, duration: 1100, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  }, [rot]);
+
+  const measure = () => {
+    wrapRef.current?.measureInWindow?.((x, y) => { if (typeof x === 'number') wrapPos.current = { x, y }; });
+  };
+  const local = (e) => ({ x: e.nativeEvent.pageX - wrapPos.current.x, y: e.nativeEvent.pageY - wrapPos.current.y });
+  const angleAt = (p) => Math.atan2(p.y - sizeRef.current.C, p.x - sizeRef.current.C) * 180 / Math.PI;
+
+  const pan = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: (e) => {
+      const p = local(e);
+      const r = Math.hypot(p.x - sizeRef.current.C, p.y - sizeRef.current.C);
+      return r > sizeRef.current.hubR && r < sizeRef.current.C * 0.99;
+    },
+    onMoveShouldSetPanResponder: () => false,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: (e) => {
+      rot.stopAnimation((v) => { rotNow.current = v; });
+      const p = local(e);
+      Object.assign(g.current, { a: angleAt(p), t: Date.now(), v: 0, moved: 0, x0: p.x, y0: p.y, x: p.x, y: p.y });
+    },
+    onPanResponderMove: (e) => {
+      const p = local(e);
+      const a = angleAt(p);
+      const d = norm(a - g.current.a);
+      const now = Date.now();
+      const dt = Math.max(1, now - g.current.t);
+      rotNow.current += d;
+      rot.setValue(rotNow.current);
+      g.current.v = g.current.v * 0.6 + (d / dt) * 0.4;
+      g.current.moved += Math.abs(d);
+      Object.assign(g.current, { a, t: now, x: p.x, y: p.y });
+    },
+    onPanResponderRelease: () => {
+      const st = g.current;
+      const dist = Math.hypot(st.x - st.x0, st.y - st.y0);
+      if (st.moved < 5 && dist < 12) {
+        // A tap: which slice is under the finger right now?
+        const theta = angleAt({ x: st.x0, y: st.y0 });
+        const idx = ((Math.round((theta - rotNow.current + 90) / STEP) % SLICES.length) + SLICES.length) % SLICES.length;
+        onSliceRef.current && onSliceRef.current(SLICES[idx].key);
+        return;
+      }
+      const v = Math.max(-2.5, Math.min(2.5, Date.now() - st.t > 120 ? 0 : st.v));
+      if (Math.abs(v) > 0.02) Animated.decay(rot, { velocity: v, deceleration: 0.996, useNativeDriver: false }).start();
+    },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [rot]);
+
+  const spin = rot.interpolate({ inputRange: [-360, 360], outputRange: ['-360deg', '360deg'] });
+  const unspin = rot.interpolate({ inputRange: [-360, 360], outputRange: ['360deg', '-360deg'] });
+
+  // ---- Swipe up for the weekly ad ----
+  const openAd = () => { if (main) onStorePress && onStorePress(main); else onAddStore && onAddStore(); };
+  const openAdRef = useRef(openAd);
+  openAdRef.current = openAd;
+  const swipe = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: (_, gs) => gs.dy < -8,
+    onPanResponderRelease: (_, gs) => { if (gs.dy < -24 || (Math.abs(gs.dy) < 8 && Math.abs(gs.dx) < 8)) openAdRef.current(); },
+  }), []);
+
+  // ---- Middle button ----
+  let hubTitle = t('wheel_scan_title');
+  let hubSub = t('wheel_scan_sub');
+  let hubIcon = WHEEL_ICONS.scan;
+  if (!main) { hubTitle = t('wheel_add_store_title'); hubSub = t('wheel_add_store_sub'); }
+  else if (status?.kind === 'ready') { hubTitle = t('wheel_open_title'); hubSub = status.n > 0 ? t('wheel_open_sub', { n: status.n }) : t('wheel_open_sub0'); }
+  else if (status?.kind === 'walmart') { hubTitle = t('home_store_shop_btn'); hubSub = ''; }
+
+  const statusLine = !main ? t('home_first_store_sub')
+    : status?.kind === 'ready' ? `${shortName(main, t)} · ${status.n > 0 ? t('home_store_ready_n', { n: status.n }) : t('home_store_ready')}`
+    : status?.kind === 'empty' ? `${shortName(main, t)} · ${t('home_store_not_scanned')}`
+    : status?.kind === 'walmart' ? `${shortName(main, t)} · ${t('trip_flyer_walmart_title')}`
+    : shortName(main, t);
+
+  // The wheel moves on screen when the tools list opens or the greeting changes height: measure again.
+  useEffect(() => {
+    const a = setTimeout(measure, 250);
+    const b = setTimeout(measure, 800);
+    onScrollLock && onScrollLock(!toolsOpen);
+    return () => { clearTimeout(a); clearTimeout(b); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toolsOpen, D, greeting, statusLine]);
+
+  const tapSlice = (key) => {
+    if (key === 'tonight') {
+      if (hasTonightDinner) { onOpenTonightDinner && onOpenTonightDinner(); return; }
+      setTonightOpen(true);
+      return;
+    }
+    onSlice && onSlice(key);
+  };
+  onSliceRef.current = tapSlice;
+
+  return (
+    <View style={styles.root} onLayout={() => setTimeout(measure, 100)}>
+      {/* Top bar: help, tools, language, store */}
+      <View style={styles.topBar}>
+        {!LAUNCH_ALL_FREE ? <View style={styles.tierPill}><Text style={styles.tierPillText}>{tierBadgeLabel}</Text></View> : null}
+        <TouchableOpacity ref={tourTargetRef('help')} collapsable={false} style={styles.roundBtn} activeOpacity={0.85} onPress={openHelp} accessibilityRole="button" accessibilityLabel={t('faq_a11y')}>
+          <Ionicons name="help-circle-outline" size={22} color={INK} />
+        </TouchableOpacity>
+        <TouchableOpacity ref={tourTargetRef('tools')} collapsable={false} style={[styles.roundBtn, toolsOpen ? styles.roundBtnOn : null]} activeOpacity={0.85} onPress={() => setToolsOpen((v) => !v)} accessibilityRole="button" accessibilityLabel={t('home_tools_menu_a11y')} accessibilityState={{ expanded: toolsOpen }}>
+          <Ionicons name={toolsOpen ? 'close' : 'apps-outline'} size={20} color={toolsOpen ? CREAM : INK} />
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.roundBtn, styles.langBtn]} activeOpacity={0.85} onPress={onOpenLanguage} accessibilityRole="button">
+          <Text style={styles.langText}>{localeLabel}</Text>
+        </TouchableOpacity>
+        <View style={{ flex: 1 }} />
+        <TouchableOpacity style={styles.storePill} activeOpacity={0.85} onPress={pickStore} onLongPress={() => openStoreMenu(main)} accessibilityRole="button" accessibilityLabel={t('wheel_store_pick')} testID="home-store-pill">
+          {isHere ? <Ionicons name="location" size={14} color={GREEN} style={{ marginRight: 4 }} /> : null}
+          <Text style={styles.storePillText} numberOfLines={1}>{main ? shortName(main, t) : t('home_add_store_a11y')}</Text>
+          <Ionicons name="chevron-down" size={14} color={DEEP} style={{ marginLeft: 4 }} />
+        </TouchableOpacity>
+      </View>
+
+      {toolsOpen ? (
+        <View style={styles.accordion}>
+          {[...(tools || []), ...(libraryItems || [])].map((item, i, arr) => (
+            <TouchableOpacity key={item.key} activeOpacity={0.8} onPress={item.onPress} disabled={!item.onPress} style={[styles.toolRow, i < arr.length - 1 && styles.toolRowDivider]} accessibilityRole="button">
+              <View style={styles.toolIconWrap}><Ionicons name={item.icon} size={20} color={GREEN} /></View>
+              <Text style={styles.toolLabel} numberOfLines={1}>{item.label}</Text>
+              {item.value != null ? <Text style={styles.toolValue}>{item.value}</Text> : null}
+              <Ionicons name="chevron-forward" size={16} color={MUTE} />
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
+
+      <Text style={styles.greet} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{greeting}</Text>
+      <Text style={[styles.status, status?.kind === 'ready' ? { color: GREEN } : status?.kind === 'empty' ? { color: AMBER } : null]} numberOfLines={1}>{statusLine}</Text>
+
+      <View style={styles.spinRow}>
+        <Ionicons name="arrow-undo-outline" size={14} color={MUTE} />
+        <Text style={styles.spinText}>{t('wheel_spin')}</Text>
+        <Ionicons name="arrow-redo-outline" size={14} color={MUTE} />
+      </View>
+
+      {/* The wheel */}
+      <View style={{ alignItems: 'center' }}>
+        <View
+          ref={(r) => { wrapRef.current = r; tourTargetRef('stores')(r); }}
+          collapsable={false}
+          onLayout={() => { measure(); setTimeout(measure, 500); }}
+          style={{ width: D, height: D }}
+          testID="home-wheel"
+          {...pan.panHandlers}
+        >
+          <Animated.View pointerEvents="none" style={{ width: D, height: D, transform: [{ rotate: spin }] }}>
+            <Image source={WHEEL_DISC} style={{ position: 'absolute', width: D, height: D }} resizeMode="contain" />
+            {SLICES.map((s, i) => {
+              const a = (-90 + i * STEP) * Math.PI / 180;
+              const cx = C + itemR * Math.cos(a);
+              const cy = C + itemR * Math.sin(a);
+              const h = iconS + labelSize * 2.6;
+              return (
+                <Animated.View key={s.key} style={{ position: 'absolute', left: cx - itemW / 2, top: cy - h / 2, width: itemW, height: h, alignItems: 'center', transform: [{ rotate: unspin }] }}>
+                  <Image source={WHEEL_ICONS[s.key]} style={{ width: iconS, height: iconS }} resizeMode="contain" />
+                  <Text style={[styles.sliceLabel, { fontSize: labelSize }, s.dark ? { color: '#FFFFFF' } : null]} numberOfLines={2}>{t(s.label)}</Text>
+                </Animated.View>
+              );
+            })}
+          </Animated.View>
+
+          {/* Invisible tap targets, one per slice, so screen readers and the test robot can reach every slice */}
+          {SLICES.map((s, i) => (
+            <TouchableOpacity key={`a11y-${s.key}`} testID={`wheel-${s.key}`} accessibilityRole="button" accessibilityLabel={t(s.label)} onPress={() => tapSlice(s.key)} style={[styles.a11yDot, { left: 2 + i * 4 }]} />
+          ))}
+
+          <TouchableOpacity
+            activeOpacity={0.88}
+            onPress={main ? () => onStorePress && onStorePress(main) : onAddStore}
+            onLongPress={() => openStoreMenu(main)}
+            style={[styles.hub, { width: hubR * 2, height: hubR * 2, borderRadius: hubR, left: C - hubR, top: C - hubR }]}
+            accessibilityRole="button"
+            accessibilityLabel={hubTitle}
+            testID="home-store-card"
+          >
+            {main ? <Image source={hubIcon} style={{ width: hubR * 0.42, height: hubR * 0.42, marginBottom: 2 }} resizeMode="contain" /> : <Ionicons name="add-circle-outline" size={hubR * 0.4} color={CREAM} />}
+            <Text style={[styles.hubTitle, { fontSize: Math.round(hubR * 0.25), lineHeight: Math.round(hubR * 0.29) }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>{hubTitle}</Text>
+            {hubSub ? <Text style={[styles.hubSub, { fontSize: Math.max(9, Math.round(hubR * 0.12)) }]} numberOfLines={1} adjustsFontSizeToFit>{hubSub}</Text> : null}
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <View style={styles.swipeWrap} {...swipe.panHandlers}>
+        <View style={styles.swipePill} accessible accessibilityRole="button" accessibilityLabel={t('wheel_swipe')} onAccessibilityTap={openAd} testID="home-swipe-ad">
+          <Ionicons name="chevron-up" size={16} color={MUTE} />
+          <Text style={styles.swipeText}>{t('wheel_swipe')}</Text>
+        </View>
+      </View>
+
+      {/* Cards that must stay mounted (e.g. Autopilot's planning tour) but never show on the wheel */}
+      {hiddenCards}
+
+      {/* Tonight: Fern's pick when nothing is planned */}
+      <Modal visible={tonightOpen} transparent animationType="slide" onRequestClose={() => setTonightOpen(false)}>
+        <View style={styles.sheetBackdrop}>
+          <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={() => setTonightOpen(false)} />
+          <View style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}>
+            <View style={styles.sheetHead}>
+              <Image source={WHEEL_ICONS.tonight} style={{ width: 34, height: 34, marginRight: 8 }} resizeMode="contain" />
+              <Text style={styles.sheetTitle}>{t('wheel_tonight')}</Text>
+              <View style={{ flex: 1 }} />
+              <TouchableOpacity onPress={() => setTonightOpen(false)} style={styles.sheetClose} accessibilityRole="button" accessibilityLabel={t('cancel_btn')}>
+                <Ionicons name="close" size={22} color={DEEP} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: winH * 0.62 }} contentContainerStyle={{ paddingBottom: 8 }}>
+              <Text style={styles.sheetNone}>{t('tonight_sheet_none')}</Text>
+              {tonightOpen && renderTonightPick ? renderTonightPick() : null}
+              <TouchableOpacity style={styles.sheetBtn} activeOpacity={0.85} onPress={() => { setTonightOpen(false); setTimeout(() => onPlanTonightMyself && onPlanTonightMyself(), 450); }} accessibilityRole="button">
+                <Ionicons name="add" size={20} color="#fff" />
+                <Text style={styles.sheetBtnText}>{t('tonight_sheet_plan')}</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { paddingHorizontal: 12, paddingTop: 10 },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
+  roundBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: CARD, borderWidth: 1, borderColor: LINE, alignItems: 'center', justifyContent: 'center' },
+  roundBtnOn: { backgroundColor: INK, borderColor: INK },
+  langBtn: { width: 48 },
+  langText: { fontFamily: 'Jost-Bold', fontSize: 14, color: INK },
+  tierPill: { backgroundColor: CARD, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
+  tierPillText: { fontFamily: 'Jost-Bold', fontSize: 11, color: '#3F6845' },
+  storePill: { maxWidth: 170, minHeight: 40, flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: LINE, paddingHorizontal: 14 },
+  storePillText: { fontFamily: 'Jost-SemiBold', fontSize: 15, color: DEEP, flexShrink: 1 },
+  accordion: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: LINE, paddingHorizontal: 12, marginBottom: 10 },
+  toolRow: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 10 },
+  toolRowDivider: { borderBottomWidth: 1, borderBottomColor: '#E5ECDF' },
+  toolIconWrap: { width: 32, height: 32, borderRadius: 16, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center' },
+  toolLabel: { flex: 1, fontFamily: 'Jost-SemiBold', fontSize: 15, color: DEEP },
+  toolValue: { fontFamily: 'Jost-SemiBold', fontSize: 13, color: MUTE },
+  greet: { fontFamily: 'Playfair-Bold', fontSize: 28, color: DEEP, marginTop: 4 },
+  status: { fontFamily: 'Jost-Regular', fontSize: 15, color: MUTE, marginTop: 2 },
+  spinRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 6, marginBottom: 2 },
+  spinText: { fontFamily: 'Jost-SemiBold', fontSize: 13, color: MUTE },
+  sliceLabel: { fontFamily: 'Jost-SemiBold', color: DEEP, textAlign: 'center', marginTop: 2 },
+  a11yDot: { position: 'absolute', width: 3, height: 3, top: 2, opacity: 0.02 },
+  hub: { position: 'absolute', backgroundColor: HUB, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, shadowColor: '#1E3224', shadowOpacity: 0.28, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
+  hubTitle: { fontFamily: 'Jost-Bold', color: '#FFFFFF', textAlign: 'center' },
+  hubSub: { fontFamily: 'Jost-SemiBold', color: '#C8DBC4', letterSpacing: 0.8, marginTop: 3, textAlign: 'center' },
+  swipeWrap: { alignItems: 'center', paddingTop: 10, paddingBottom: 6 },
+  swipePill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: LINE, paddingHorizontal: 16, minHeight: 40 },
+  swipeText: { fontFamily: 'Jost-SemiBold', fontSize: 14, color: DEEP },
+  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(30,50,36,0.35)', justifyContent: 'flex-end' },
+  sheet: { backgroundColor: '#F7FAF3', borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 16, paddingTop: 14 },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+  sheetTitle: { fontFamily: 'Playfair-Bold', fontSize: 22, color: DEEP },
+  sheetClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  sheetNone: { fontFamily: 'Jost-Regular', fontSize: 15, color: MUTE, marginBottom: 10 },
+  sheetBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: GREEN, borderRadius: 14, minHeight: 50, marginTop: 12 },
+  sheetBtnText: { fontFamily: 'Jost-Bold', fontSize: 16, color: '#FFFFFF' },
+});
