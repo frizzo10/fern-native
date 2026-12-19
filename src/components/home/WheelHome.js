@@ -133,13 +133,13 @@ export default function WheelHome({
   const D = Math.round(Math.max(260, Math.min(winW - 6, avail, 600))); // nearly edge to edge
   const C = D / 2;
   const hubR = D * 0.155;
-  // Slices run from 0.185 D to 0.42 D across; everything in a slice fits a circle about 0.24 D wide centred at 0.295 D,
-  // so icons and words stay inside their slice at any angle while the wheel turns.
-  const itemR = D * 0.295;
-  const iconS = D * 0.1;
+  // Slices run from 0.183 D to 0.478 D across (no outer ring); everything in a slice fits a circle about 0.27 D wide
+  // centred at 0.33 D, so icons and words stay inside their slice at any angle while the wheel turns.
+  const itemR = D * 0.33;
+  const iconS = D * 0.115;
   const badge = iconS * 1.24;
-  const itemW = D * 0.22;
-  const labelSize = Math.max(11, Math.round(D * 0.034));
+  const itemW = D * 0.25;
+  const labelSize = Math.max(11, Math.round(D * 0.038));
 
   // ---- Spinning ----
   const rot = useRef(new Animated.Value(0)).current;
