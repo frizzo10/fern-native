@@ -157,21 +157,43 @@ export default function WheelHome({
   const pop = useRef(new Animated.Value(0)).current;
   const pressTimer = useRef(null);
   const pressShown = useRef(false);
+  // After the finger lifts, the preview stays (pinned) until a second tap opens it, a spin, or 10 s pass.
+  const pinned = useRef(null);
+  const pinTimer = useRef(null);
   const showPress = (idx) => {
+    if (pressShown.current && pressIdxRef.current === idx) return;
     pressShown.current = true;
+    pressIdxRef.current = idx;
     setPressIdx(idx);
     pop.setValue(0);
     Animated.spring(pop, { toValue: 1, friction: 5, tension: 140, useNativeDriver: false }).start();
   };
+  const pin = (idx) => {
+    pinned.current = idx;
+    if (pinTimer.current) clearTimeout(pinTimer.current);
+    pinTimer.current = setTimeout(() => { pinTimer.current = null; pressRef.current.clearPress(); }, 10000);
+  };
+  const openPinned = () => {
+    const idx = pinned.current;
+    if (idx == null) return;
+    pressRef.current.clearPress();
+    setTimeout(() => { onSliceRef.current && onSliceRef.current(SLICES[idx].key); }, 120);
+  };
   const clearPress = () => {
     if (pressTimer.current) { clearTimeout(pressTimer.current); pressTimer.current = null; }
+    if (pinTimer.current) { clearTimeout(pinTimer.current); pinTimer.current = null; }
+    pinned.current = null;
     if (!pressShown.current) return;
     pressShown.current = false;
     Animated.timing(pop, { toValue: 0, duration: 140, useNativeDriver: false }).start(() => { if (!pressShown.current) setPressIdx(null); });
   };
-  const pressRef = useRef({ showPress, clearPress });
-  pressRef.current = { showPress, clearPress };
-  useEffect(() => () => { if (pressTimer.current) clearTimeout(pressTimer.current); }, []);
+  const pressIdxRef = useRef(null);
+  const pressRef = useRef({ showPress, clearPress, pin, openPinned });
+  pressRef.current = { showPress, clearPress, pin, openPinned };
+  useEffect(() => () => {
+    if (pressTimer.current) clearTimeout(pressTimer.current);
+    if (pinTimer.current) clearTimeout(pinTimer.current);
+  }, []);
   const sliceAt = (pt) => {
     const theta = angleAt(pt);
     return ((Math.round((theta - rotNow.current + 90) / STEP) % SLICES.length) + SLICES.length) % SLICES.length;
@@ -208,7 +230,9 @@ export default function WheelHome({
       const p = local(e);
       Object.assign(g.current, { a: angleAt(p), t: Date.now(), v: 0, moved: 0, x0: p.x, y0: p.y, x: p.x, y: p.y });
       const idx = sliceAt(p);
+      g.current.again = pinned.current === idx;
       if (pressTimer.current) clearTimeout(pressTimer.current);
+      if (g.current.again) return;
       pressTimer.current = setTimeout(() => {
         pressTimer.current = null;
         if (g.current.moved < 5) pressRef.current.showPress(idx);
@@ -232,14 +256,12 @@ export default function WheelHome({
       const st = g.current;
       const dist = Math.hypot(st.x - st.x0, st.y - st.y0);
       if (st.moved < 5 && dist < 12) {
-        // A tap: which slice is under the finger right now? Let the wedge pop out for a moment, then open it.
+        // A tap: the first one pops the wedge out and keeps the preview up; a second tap on it opens it.
+        if (st.again) { pressRef.current.openPinned(); return; }
         const idx = sliceAt({ x: st.x0, y: st.y0 });
         if (pressTimer.current) { clearTimeout(pressTimer.current); pressTimer.current = null; }
-        if (!pressShown.current) pressRef.current.showPress(idx);
-        setTimeout(() => {
-          pressRef.current.clearPress();
-          onSliceRef.current && onSliceRef.current(SLICES[idx].key);
-        }, 300);
+        pressRef.current.showPress(idx);
+        pressRef.current.pin(idx);
         return;
       }
       pressRef.current.clearPress();
@@ -409,11 +431,13 @@ export default function WheelHome({
 
           {/* Preview of the touched wedge, over the middle */}
           {pressIdx != null ? (
-            <Animated.View pointerEvents="none" style={[styles.preview, { width: hubR * 3.1, left: C - hubR * 1.55, top: C - hubR * 1.25, minHeight: hubR * 2.5, opacity: pop, transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }]}>
+            <Animated.View onStartShouldSetResponder={() => true} onResponderRelease={() => pressRef.current.openPinned()} style={[styles.preview, { width: hubR * 3.1, left: C - hubR * 1.55, top: C - hubR * 1.25, minHeight: hubR * 2.5, opacity: pop, transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }]}>
               <Image source={WHEEL_ICONS[SLICES[pressIdx].key]} style={{ width: hubR * 0.62, height: hubR * 0.62 }} resizeMode="contain" />
               <Text style={styles.previewTitle} numberOfLines={1} adjustsFontSizeToFit>{t(SLICES[pressIdx].label)}</Text>
               {previews && previews[SLICES[pressIdx].key] ? <Text style={styles.previewText} numberOfLines={3}>{previews[SLICES[pressIdx].key]}</Text> : null}
-              <Text style={styles.previewHint}>{t('wheel_prev_release')}</Text>
+              <TouchableOpacity onPress={() => pressRef.current.openPinned()} style={styles.previewBtn} testID="wheel-preview-open" accessibilityRole="button">
+                <Text style={styles.previewBtnText}>{t('wheel_prev_open')}</Text>
+              </TouchableOpacity>
             </Animated.View>
           ) : null}
         </View>
@@ -483,6 +507,8 @@ const styles = StyleSheet.create({
   preview: { position: 'absolute', backgroundColor: '#FFFFFF', borderRadius: 22, borderWidth: 2, borderColor: '#4E7A54', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10, shadowColor: '#1E3224', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
   previewTitle: { fontFamily: 'Jost-SemiBold', fontSize: 18, color: DEEP, marginTop: 4, textAlign: 'center' },
   previewText: { fontFamily: 'Jost-Regular', fontSize: 14, color: '#3F5645', textAlign: 'center', marginTop: 2, lineHeight: 18 },
+  previewBtn: { marginTop: 6, backgroundColor: '#4E7A54', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 7, minHeight: 34, justifyContent: 'center' },
+  previewBtnText: { fontFamily: 'Jost-SemiBold', fontSize: 14, color: '#FFFFFF' },
   previewHint: { fontFamily: 'Jost-Regular', fontSize: 11, color: MUTE, marginTop: 4 },
   a11yDot: { position: 'absolute', width: 3, height: 3, top: 2, opacity: 0.02 },
   hub: { position: 'absolute', backgroundColor: HUB, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, shadowColor: '#1E3224', shadowOpacity: 0.28, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
