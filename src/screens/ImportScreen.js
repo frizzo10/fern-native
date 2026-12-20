@@ -59,8 +59,12 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
   const [limitGate, setLimitGate] = useState(false);
   async function openSavePicker() {
     if (!hasAccess(TIERS.PRO) && (await recipeLimitReached())) { setLimitGate(true); return; }
-    setPickerOpen(true);
+    // The cookbook choice is a panel on the page (a native sheet on top froze on iOS).
+    setBookPick((v) => !v);
+    setTimeout(() => scrollRef.current?.scrollToEnd?.({ animated: true }), 300);
   }
+  const [bookPick, setBookPick] = useState(false);
+  const scrollRef = useRef(null);
 
   const [mode, setMode] = useState(initialMode || 'url'); // 'url' | 'video' | 'text' | 'card' | 'dish'
   const lockMode = !!initialMode;
@@ -146,6 +150,14 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
       } else if (mode === 'card') {
         if (!cardPhoto) return Alert.alert(t('import_take_photo_first'));
         recipe = await importFromCard({ base64: cardPhoto.base64, mimeType: cardPhoto.mimeType, locale });
+        // The photo the person took is the recipe's picture (never swapped for a looked-up or AI one).
+        try {
+          const ext = /png/i.test(cardPhoto.mimeType || '') ? 'png' : 'jpg';
+          const url = await uploadPhoto(`data:${cardPhoto.mimeType || 'image/jpeg'};base64,${cardPhoto.base64}`, `card_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`, 45000);
+          if (url) { recipe.image = url; recipe._cloudPhotos = [url]; }
+        } catch (upErr) {
+          console.warn('[import] card photo upload failed', upErr?.message);
+        }
       } else {
         if (!text.trim()) return Alert.alert(t('import_paste_text'));
         recipe = await importFromText(text.trim(), locale);
@@ -244,6 +256,12 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
       recipe = await importFromCard({ base64: photo.base64, mimeType: photo.mimeType, locale });
       if (!recipe || !recipe.title || !(recipe.ingredients || []).length) recipe = null;
     } catch (e) { recipe = null; }
+    if (recipe) {
+      try {
+        const url = await uploadPhoto(`data:image/jpeg;base64,${photo.base64}`, `card_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`, 45000);
+        if (url) { recipe.image = url; recipe._cloudPhotos = [url]; }
+      } catch (upErr) { /* falls through to the looked-up photo */ }
+    }
     if (!recipe) {
       recipe = await importFromDishPhoto({ base64: photo.base64, mimeType: photo.mimeType, locale });
       isDish = true;
@@ -504,7 +522,7 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
       </View>
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scrollRef} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
           {savedInfo ? (
             <View style={s.previewCard}>
               <Text style={s.savedCheck}>✓</Text>
@@ -591,6 +609,33 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
                   {saving ? <ActivityIndicator color="#fff" /> : <Text style={s.saveBtnText}>{t('saveToCookbookBtn')}</Text>}
                 </TouchableOpacity>
               </View>
+              {bookPick && !saving ? (
+                <View style={s.bookPickPanel} testID="import-book-pick">
+                  <Text style={s.bookPickTitle}>{t('save_recipe_where')}</Text>
+                  {[{ id: null, name: `🏠 ${t('save_recipe_my_recipes')}` }, ...(data?.books || []).map((b) => ({
+                    id: b?.id ?? b?.uuid ?? b?.book_id,
+                    name: `📖 ${b?.title || b?.name || b?.book_title || ''}`,
+                  })).filter((b) => b.id != null)].map((b) => (
+                    <TouchableOpacity
+                      key={String(b.id ?? 'mine')}
+                      testID={`import-book-${b.id ?? 'mine'}`}
+                      style={s.bookPickRow}
+                      onPress={() => { setBookPick(false); handleSave({ bookId: b.id || null, cuisine: previewRecipe?.cuisine || '', mealType: previewRecipe?.mealType || '' }); }}
+                    >
+                      <Text style={s.bookPickRowText} numberOfLines={2}>{b.name}</Text>
+                      <Text style={s.bookPickChevron}>›</Text>
+                    </TouchableOpacity>
+                  ))}
+                  <View style={s.bookPickFoot}>
+                    <TouchableOpacity onPress={() => { setBookPick(false); setTimeout(() => setPickerOpen(true), 250); }}>
+                      <Text style={s.bookPickLink}>{t('save_more_options')}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => setBookPick(false)}>
+                      <Text style={s.bookPickLink}>{t('cancel_btn')}</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : null}
             </View>
           ) : (
             <>
@@ -805,4 +850,11 @@ const s = StyleSheet.create({
   saveErrorText: { color: '#B8411A', fontFamily: 'Jost-Bold', fontSize: 13, marginTop: 12, textAlign: 'center' },
   saveBtn: { flex: 1, backgroundColor: C.forest, borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
   saveBtnText: { color: '#fff', fontFamily: 'Jost-Bold', fontSize: 13 },
+  bookPickPanel: { marginTop: 12, borderWidth: 2, borderColor: '#4E7A54', borderRadius: 14, backgroundColor: '#ECF2E6', padding: 12 },
+  bookPickTitle: { fontFamily: 'Jost-Bold', fontSize: 16, color: '#2F4535', marginBottom: 8 },
+  bookPickRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#C8D6BE', paddingHorizontal: 14, minHeight: 50, marginBottom: 8 },
+  bookPickRowText: { flex: 1, fontFamily: 'Jost-SemiBold', fontSize: 16, color: '#2F4535' },
+  bookPickChevron: { fontSize: 22, color: '#4E7A54', marginLeft: 8 },
+  bookPickFoot: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
+  bookPickLink: { fontFamily: 'Jost-SemiBold', fontSize: 14, color: '#3F6845', textDecorationLine: 'underline', paddingVertical: 8 },
 });
