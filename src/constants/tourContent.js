@@ -20,7 +20,7 @@ export const TOURS = {
       // when they become useful. HOME_TOUR_STEP_TARGETS in HomeScreen has one scroll position per step (keep the lengths equal).
       // The old step keys (tour_home_stores, _step1, _tools, _help, _alexa, _step3 + tour_tab_*, _step4) are kept in translations, unused here.
       { textKey: 'tour_home_simple_1', target: 'stores' }, // the store card: tap it, photograph the circular
-      { textKey: 'tour_home_simple_2', pointer: 'leaf' }, // TourModal shows the real leaf button's spot
+      { textKey: 'tour_home_simple_2', target: 'stores' }, // the wheel: its Fern AI slice (the leaf is hidden on Home since 2026-12-20)
     ],
   },
   find: {

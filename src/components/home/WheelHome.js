@@ -129,7 +129,7 @@ export default function WheelHome({
   };
 
   // ---- Size: the wheel fills what is left of the screen ----
-  const avail = winH - insets.top - insets.bottom - 100 /* header */ - 70 /* tab bar */ - 116 /* top bar + greeting */ - 68 /* spin + swipe pill */ - 12 /* padding */;
+  const avail = winH - insets.top - insets.bottom - 44 /* slim header */ - 70 /* tab bar */ - 86 /* top bar, store, greeting */ - 16 /* padding */;
   const D = Math.round(Math.max(260, Math.min(winW - 6, avail, 600))); // nearly edge to edge
   const C = D / 2;
   const hubR = D * 0.155;
@@ -293,10 +293,10 @@ export default function WheelHome({
   else if (status?.kind === 'walmart') { hubTitle = t('home_store_shop_btn'); hubSub = ''; }
 
   const statusLine = !main ? t('home_first_store_sub')
-    : status?.kind === 'ready' ? `${shortName(main, t)} · ${status.n > 0 ? t('home_store_ready_n', { n: status.n }) : t('home_store_ready')}`
-    : status?.kind === 'empty' ? `${shortName(main, t)} · ${t('home_store_not_scanned')}`
-    : status?.kind === 'walmart' ? `${shortName(main, t)} · ${t('trip_flyer_walmart_title')}`
-    : shortName(main, t);
+    : status?.kind === 'ready' ? (status.n > 0 ? t('home_store_ready_n', { n: status.n }) : t('home_store_ready'))
+    : status?.kind === 'empty' ? t('home_store_not_scanned')
+    : status?.kind === 'walmart' ? t('trip_flyer_walmart_title')
+    : '';
 
   // The wheel moves on screen when the tools list opens or the greeting changes height: measure again.
   useEffect(() => {
@@ -337,21 +337,26 @@ export default function WheelHome({
       {/* Top bar: help, tools, language, store */}
       <View style={styles.topBar}>
         {!LAUNCH_ALL_FREE ? <View style={styles.tierPill}><Text style={styles.tierPillText}>{tierBadgeLabel}</Text></View> : null}
-        <TouchableOpacity ref={tourTargetRef('help')} collapsable={false} style={styles.roundBtn} activeOpacity={0.85} onPress={openHelp} accessibilityRole="button" accessibilityLabel={t('faq_a11y')}>
-          <Ionicons name="help-circle-outline" size={22} color={INK} />
+        <TouchableOpacity ref={tourTargetRef('help')} collapsable={false} hitSlop={8} style={styles.roundBtn} activeOpacity={0.85} onPress={openHelp} accessibilityRole="button" accessibilityLabel={t('faq_a11y')}>
+          <Ionicons name="help-circle-outline" size={17} color={INK} />
         </TouchableOpacity>
-        <TouchableOpacity ref={tourTargetRef('tools')} collapsable={false} style={[styles.roundBtn, toolsOpen ? styles.roundBtnOn : null]} activeOpacity={0.85} onPress={() => setToolsOpen((v) => !v)} accessibilityRole="button" accessibilityLabel={t('home_tools_menu_a11y')} accessibilityState={{ expanded: toolsOpen }}>
-          <Ionicons name={toolsOpen ? 'close' : 'apps-outline'} size={20} color={toolsOpen ? CREAM : INK} />
+        <TouchableOpacity ref={tourTargetRef('tools')} collapsable={false} hitSlop={8} style={[styles.roundBtn, toolsOpen ? styles.roundBtnOn : null]} activeOpacity={0.85} onPress={() => setToolsOpen((v) => !v)} accessibilityRole="button" accessibilityLabel={t('home_tools_menu_a11y')} accessibilityState={{ expanded: toolsOpen }}>
+          <Ionicons name={toolsOpen ? 'close' : 'apps-outline'} size={15} color={toolsOpen ? CREAM : INK} />
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.roundBtn, styles.langBtn]} activeOpacity={0.85} onPress={onOpenLanguage} accessibilityRole="button">
+        <TouchableOpacity hitSlop={8} style={[styles.roundBtn, styles.langBtn]} activeOpacity={0.85} onPress={onOpenLanguage} accessibilityRole="button">
           <Text style={styles.langText}>{localeLabel}</Text>
         </TouchableOpacity>
         <View style={{ flex: 1 }} />
+        {/* The store this Home is about: labelled so it reads as a store picker, with this week's ad status under it */}
+        <View style={styles.storeBlock}>
+        <Text style={styles.storeLabel}>{t('wheel_store_label')}</Text>
         <TouchableOpacity style={styles.storePill} activeOpacity={0.85} onPress={pickStore} onLongPress={() => openStoreMenu(main)} accessibilityRole="button" accessibilityLabel={t('wheel_store_pick')} testID="home-store-pill">
           {isHere ? <Ionicons name="location" size={14} color={GREEN} style={{ marginRight: 4 }} /> : null}
           <Text style={styles.storePillText} numberOfLines={1}>{main ? shortName(main, t) : t('home_add_store_a11y')}</Text>
           <Ionicons name="chevron-down" size={14} color={DEEP} style={{ marginLeft: 4 }} />
         </TouchableOpacity>
+        {statusLine ? <Text style={[styles.status, status?.kind === 'ready' ? { color: GREEN } : status?.kind === 'empty' ? { color: AMBER } : null]} numberOfLines={1}>{statusLine}</Text> : null}
+        </View>
       </View>
 
       {toolsOpen ? (
@@ -367,14 +372,7 @@ export default function WheelHome({
         </View>
       ) : null}
 
-      <Text style={styles.greet} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{greeting}</Text>
-      <Text style={[styles.status, status?.kind === 'ready' ? { color: GREEN } : status?.kind === 'empty' ? { color: AMBER } : null]} numberOfLines={1}>{statusLine}</Text>
-
-      <View style={styles.spinRow}>
-        <Ionicons name="arrow-undo-outline" size={14} color={MUTE} />
-        <Text style={styles.spinText}>{t('wheel_spin')}</Text>
-        <Ionicons name="arrow-redo-outline" size={14} color={MUTE} />
-      </View>
+      <Text style={styles.greet} numberOfLines={1}>{greeting}</Text>
 
       {/* The wheel (reaches past the page's side padding, nearly edge to edge) */}
       <View style={{ alignItems: 'center', marginHorizontal: -12 }}>
@@ -443,12 +441,6 @@ export default function WheelHome({
         </View>
       </View>
 
-      <View style={styles.swipeWrap} {...swipe.panHandlers}>
-        <View style={styles.swipePill} accessible accessibilityRole="button" accessibilityLabel={t('wheel_swipe')} onAccessibilityTap={openAd} testID="home-swipe-ad">
-          <Ionicons name="chevron-up" size={16} color={MUTE} />
-          <Text style={styles.swipeText}>{t('wheel_swipe')}</Text>
-        </View>
-      </View>
 
       {/* Cards that must stay mounted (e.g. Autopilot's planning tour) but never show on the wheel */}
       {hiddenCards}
@@ -483,14 +475,16 @@ export default function WheelHome({
 
 const styles = StyleSheet.create({
   root: { paddingHorizontal: 12, paddingTop: 10 },
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
-  roundBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: CARD, borderWidth: 1, borderColor: LINE, alignItems: 'center', justifyContent: 'center' },
+  topBar: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginBottom: 4 },
+  storeBlock: { alignItems: 'flex-end', maxWidth: '62%' },
+  storeLabel: { fontFamily: 'Jost-Bold', fontSize: 10, letterSpacing: 1.2, color: MUTE, textTransform: 'uppercase', marginBottom: 2, marginRight: 6 },
+  roundBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: CARD, borderWidth: 1, borderColor: LINE, alignItems: 'center', justifyContent: 'center' },
   roundBtnOn: { backgroundColor: INK, borderColor: INK },
-  langBtn: { width: 48 },
-  langText: { fontFamily: 'Jost-Bold', fontSize: 14, color: INK },
+  langBtn: { width: 36 },
+  langText: { fontFamily: 'Jost-Bold', fontSize: 11, color: INK },
   tierPill: { backgroundColor: CARD, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
   tierPillText: { fontFamily: 'Jost-Bold', fontSize: 11, color: '#3F6845' },
-  storePill: { maxWidth: 170, minHeight: 40, flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: LINE, paddingHorizontal: 14 },
+  storePill: { maxWidth: 200, minHeight: 38, flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: LINE, paddingHorizontal: 14 },
   storePillText: { fontFamily: 'Jost-SemiBold', fontSize: 15, color: DEEP, flexShrink: 1 },
   accordion: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: LINE, paddingHorizontal: 12, marginBottom: 10 },
   toolRow: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 10 },
@@ -498,8 +492,8 @@ const styles = StyleSheet.create({
   toolIconWrap: { width: 32, height: 32, borderRadius: 16, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center' },
   toolLabel: { flex: 1, fontFamily: 'Jost-SemiBold', fontSize: 15, color: DEEP },
   toolValue: { fontFamily: 'Jost-SemiBold', fontSize: 13, color: MUTE },
-  greet: { fontFamily: 'Playfair-Bold', fontSize: 28, color: DEEP, marginTop: 4 },
-  status: { fontFamily: 'Jost-Regular', fontSize: 15, color: MUTE, marginTop: 2 },
+  greet: { fontFamily: 'Playfair-Bold', fontSize: 11, color: DEEP, marginTop: 0 },
+  status: { fontFamily: 'Jost-SemiBold', fontSize: 12, color: MUTE, marginTop: 3, marginRight: 6 },
   spinRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 6, marginBottom: 2 },
   spinText: { fontFamily: 'Jost-SemiBold', fontSize: 13, color: MUTE },
   sliceLabel: { fontFamily: 'Jost-SemiBold', color: DEEP, textAlign: 'center', marginTop: 2 },

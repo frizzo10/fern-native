@@ -12,7 +12,7 @@ function PicTabIcon({ name, focused }) {
 }
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaView, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image, Text, View, StyleSheet, TouchableOpacity, Animated, Modal, Pressable, Alert, ActivityIndicator, AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as Updates from 'expo-updates';
@@ -323,6 +323,9 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
     return () => loop.stop();
   }, [leafPhase, leafPulse, leafRing]);
   const [activeTabName, setActiveTabName] = useState('');
+  const navInsets = useSafeAreaInsets();
+  // The Home wheel has its own Fern AI slice, so the leaf is hidden there unless a chat is open (2026-12-20).
+  const hideLeaf = activeTabName === 'Home' && !isChatOpen;
   // Lets screens (the new Home's "Ask Fern" bar) open this global chat sheet.
   useEffect(() => subscribeOpenChat(() => setIsChatOpen(true)), []);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
@@ -727,7 +730,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
         </View>
       )}
       {isChatOpen && <Animated.View pointerEvents="none" style={[styles.chatFabRing, { opacity: leafRing, transform: [{ scale: leafPulse }] }]} />}
-      <Animated.View style={[styles.chatFabWrap, { transform: [{ scale: isChatOpen ? leafPulse : 1 }] }]}>
+      {!hideLeaf && <Animated.View style={[styles.chatFabWrap, { transform: [{ scale: isChatOpen ? leafPulse : 1 }] }]}>
         <TouchableOpacity
           testID="leaf-button"
           style={styles.chatFab}
@@ -740,7 +743,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
         >
           <Text style={styles.chatFabText}>🌿</Text>
         </TouchableOpacity>
-      </Animated.View>
+      </Animated.View>}
 
       <Tab.Navigator
         screenListeners={{
@@ -758,7 +761,7 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
           headerTitleAlign: 'left',
           headerStyle: {
             backgroundColor: '#B5C7AB',
-            height: 100,
+            height: navInsets.top + 40, // slim header (2026-12-20)
           },
           headerTintColor: '#34493A',
           headerShadowVisible: false,
@@ -1076,26 +1079,26 @@ const styles = StyleSheet.create({
   appHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 50,
-    marginBottom: 10,
+    minHeight: 30,
   },
   appHeaderIcon: {
-    width: 42,
-    height: 42,
+    width: 26,
+    height: 26,
     resizeMode: 'contain',
-    marginRight: 10,
+    marginRight: 8,
     marginLeft: 0,
   },
   appHeaderText: {
     color: '#34493A',
     fontFamily: 'Jost-Bold',
-    fontSize: 22,
+    fontSize: 15,
+    lineHeight: 17,
   },
   appHeaderSubText: {
-    fontSize: 8,
+    fontSize: 6.5,
     fontFamily: 'Jost-Bold',
     color: '#4F6455',
-    letterSpacing: 2,
+    letterSpacing: 1.2,
     textTransform: 'uppercase',
   },
   banner: {
