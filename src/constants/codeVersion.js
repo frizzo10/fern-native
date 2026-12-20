@@ -1,1 +1,1 @@
-export const CODE_VERSION = '12-20 c: cookbook save closes at once (Find/Home/Recipes)';
+export const CODE_VERSION = '12-20 d: cookbook picker inside the recipe page';

@@ -326,7 +326,10 @@ export default function RecipeDetailModal({
   const [listReview, setListReview] = useState(null); // lines, or null
   const [listBusy, setListBusy] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
-  useEffect(() => { setPlanOpen(false); }, [recipe?.id, recipe?.title]);
+  // In-page cookbook picker (not a layer on top): the layered sheet could not be used on some phones.
+  const [bookPick, setBookPick] = useState(false);
+  const [bookPickBusy, setBookPickBusy] = useState(null);
+  useEffect(() => { setPlanOpen(false); setBookPick(false); setBookPickBusy(null); }, [recipe?.id, recipe?.title]);
   const openListReview = async () => {
     const ingredients = shownIngredients.map((ing, idx) => ingredientOverrides[idx] ?? ing);
     if (!ingredients.length) { onAddToList?.(); return; }
@@ -383,7 +386,18 @@ export default function RecipeDetailModal({
   const handleOpenSaveToCookbook = async () => {
     if (!onSaveToCookbook) return;
     if (await blockedByLimit()) return;
-    setIsSaveToCookbookVisible(true);
+    setBookPick((v) => !v);
+    setTimeout(() => sheetScrollRef.current?.scrollToEnd?.({ animated: true }), 300);
+  };
+  const pickBook = async (bookId) => {
+    if (bookPickBusy != null) return;
+    setBookPickBusy(bookId || '__mine__');
+    try {
+      await handleConfirmSaveToCookbook({ bookId: bookId || null, cuisine: recipe?.category || '', mealType: recipe?.meal || '' });
+    } finally {
+      setBookPickBusy(null);
+      setBookPick(false);
+    }
   };
 
   const handleConfirmSaveToCookbook = async (selection) => {
@@ -1015,6 +1029,40 @@ export default function RecipeDetailModal({
 
                   {planOpen ? <PlanOnDayPanel recipe={recipe} user={user} onClose={() => setPlanOpen(false)} /> : null}
 
+                  {bookPick ? (
+                    <View style={styles.bookPickPanel} testID="book-pick-panel">
+                      <Text style={styles.bookPickTitle}>{t('save_recipe_where')}</Text>
+                      {[{ id: '', title: `🏠 ${t('save_recipe_my_recipes')}` },
+                        ...(Array.isArray(books) ? books : []).map((b, i) => ({
+                          id: String(b?.id ?? b?.uuid ?? b?.book_id ?? `book-${i}`),
+                          title: `📖 ${String(b?.title || b?.name || b?.book_title || '').trim() || '…'}`,
+                        }))].map((row) => {
+                        const busyHere = bookPickBusy === (row.id || '__mine__');
+                        return (
+                          <TouchableOpacity
+                            key={row.id || 'mine'}
+                            style={[styles.bookPickRow, busyHere ? styles.bookPickRowBusy : null]}
+                            activeOpacity={0.75}
+                            disabled={bookPickBusy != null}
+                            onPress={() => pickBook(row.id)}
+                            testID={`book-pick-${row.id || 'mine'}`}
+                          >
+                            <Text style={[styles.bookPickRowText, busyHere ? { color: '#FFFFFF' } : null]} numberOfLines={1}>{row.title}</Text>
+                            {busyHere ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.bookPickChevron}>›</Text>}
+                          </TouchableOpacity>
+                        );
+                      })}
+                      <View style={styles.bookPickFoot}>
+                        <TouchableOpacity onPress={() => { setBookPick(false); setTimeout(() => setIsSaveToCookbookVisible(true), 250); }} disabled={bookPickBusy != null}>
+                          <Text style={styles.bookPickLink}>{t('save_more_options')}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => setBookPick(false)} disabled={bookPickBusy != null}>
+                          <Text style={styles.bookPickLink}>{t('cancel_btn')}</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ) : null}
+
                   <View style={styles.overlayBottomActionsWrap}>
                     {!isAlreadySaved ? (
                     <TouchableOpacity
@@ -1280,6 +1328,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textDecorationLine: 'underline',
   },
+  bookPickPanel: { marginHorizontal: 20, marginBottom: 14, padding: 14, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#4E7A54' },
+  bookPickTitle: { fontFamily: 'Jost-Bold', fontSize: 16, color: '#2F4535', marginBottom: 10 },
+  bookPickRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, marginBottom: 8, borderRadius: 12, borderWidth: 1, borderColor: '#C8D6BE', backgroundColor: '#ECF2E6' },
+  bookPickRowBusy: { backgroundColor: '#4E7A54', borderColor: '#4E7A54' },
+  bookPickRowText: { flex: 1, fontFamily: 'Jost-SemiBold', fontSize: 16, color: '#2F4535', marginRight: 8 },
+  bookPickChevron: { fontSize: 22, color: '#4E7A54' },
+  bookPickFoot: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
+  bookPickLink: { fontFamily: 'Jost-SemiBold', fontSize: 14, color: '#3F6845', textDecorationLine: 'underline', paddingVertical: 8 },
   overlayBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.34)',
