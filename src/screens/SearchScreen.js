@@ -821,8 +821,9 @@ export default function SearchScreen({ user }) {
             await AsyncStorage.setItem('rv4_saved', JSON.stringify(updatedSaved));
             await syncRecipeCache(updatedSaved);
 
-            await pushChangedFromStorage({ saved: updatedSaved });
-            await pull();
+            // Upload in the background: waiting for push + pull (up to ~100 s on a weak signal)
+            // left the cookbook sheet greyed out and looking stuck.
+            pushChangedFromStorage({ saved: updatedSaved }).then(() => pull()).catch(() => {});
 
             setSelectedRecipe((current) => (
                 current && current.title === selectedRecipe.title
