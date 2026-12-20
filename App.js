@@ -50,7 +50,7 @@ import { LanguageProvider } from './src/services/LanguageContext';
 import { useLanguage } from './src/hooks/useLanguage';
 import ChatSheetModal from './src/components/modals/ChatSheetModal';
 import { subscribeOpenChat } from './src/services/chatBus';
-import { subscribeOpenHelp, requestToursScroll, requestSettingsScroll } from './src/services/helpBus';
+import { subscribeOpenHelp, requestToursScroll } from './src/services/helpBus';
 import { logAlert, subscribeAlertTap } from './src/services/alertsLog';
 import AlertsScreen from './src/screens/AlertsScreen';
 import HistoryScreen from './src/screens/HistoryScreen';
@@ -863,24 +863,6 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
           {() => <ShoppingScreen user={user} />}
         </Tab.Screen>
 
-        <Tab.Screen
-          name="Settings"
-          listeners={{
-            tabPress: (e) => {
-              e.preventDefault();
-              Keyboard.dismiss();
-              requestSettingsScroll();
-              openAccountModal();
-            },
-          }}
-          options={{
-            tabBarLabel: t('nav_settings'),
-            tabBarButtonTestID: 'tab-settings',
-            tabBarIcon: () => <PicTabIcon name="settings" />,
-          }}
-        >
-          {() => null}
-        </Tab.Screen>
         <Tab.Screen
           name="Account"
           listeners={{

@@ -1,1 +1,1 @@
-export const CODE_VERSION = '12-20 a: slim header, bigger wheel, labelled store picker';
+export const CODE_VERSION = '12-20 b: Settings tab removed (Account has it all)';
