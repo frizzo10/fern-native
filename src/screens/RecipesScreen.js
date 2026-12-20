@@ -556,8 +556,8 @@ export default function RecipesScreen({ user }) {
       await syncRecipeCache(updatedSaved);
 
       // Send the changed list itself, so a refresh that lands in between can't undo the move.
-      await pushChangedFromStorage({ saved: updatedSaved });
-      await pull();
+      // In the background, so the cookbook sheet closes at once on a weak signal.
+      pushChangedFromStorage({ saved: updatedSaved }).then(() => pull()).catch(() => {});
 
       setSelectedRecipe((current) => (
         current && String(current.id) === selectedId

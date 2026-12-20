@@ -212,8 +212,8 @@ export function useAiRecipeCollection({ source, data, pushAllFromStorage, pull, 
 
                 await AsyncStorage.setItem('rv4_saved', JSON.stringify(updatedSaved));
                 await syncCache(updatedSaved);
-                await pushAllFromStorage({ saved: updatedSaved });
-                await pull();
+                // In the background, so the cookbook sheet closes at once on a weak signal.
+                pushAllFromStorage({ saved: updatedSaved }).then(() => pull()).catch(() => {});
             } else {
                 await saveToLibrary(selectedRecipe, noteText.trim(), { bookId, cuisine, mealType });
             }
