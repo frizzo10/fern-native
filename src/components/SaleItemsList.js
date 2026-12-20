@@ -168,11 +168,27 @@ export default function SaleItemsList({ deals, isOnList, onAdd, t, token, locale
                   </Text>
                   {saving.amount > 0 ? <Text style={styles.save}>{t('psp_save_amt', { amt: `${saving.est ? '~' : ''}${fmtMoney(saving.amount)}` })}</Text> : null}
                 </View>
-                {onAddRecipe && isFoodDeal(deal) ? (
-                  <TouchableOpacity style={[styles.recipeBtn, open?.key === key ? styles.recipeBtnOn : null]} activeOpacity={0.85} onPress={() => findRecipes(deal, key)}>
-                    <Text style={styles.recipeBtnText}>{open?.key === key ? t('sale_list_close') : t('sale_list_recipes')}</Text>
-                  </TouchableOpacity>
-                ) : null}
+                <View style={styles.rowBtns}>
+                  {onAdd ? (
+                    <TouchableOpacity
+                      testID={`sale-add-${String(deal.name || '').toLowerCase()}`}
+                      style={[styles.addBtn, done ? styles.addBtnOn : null]}
+                      activeOpacity={0.85}
+                      disabled={done}
+                      onPress={async () => {
+                        setAdded((a) => ({ ...a, [key]: true }));
+                        try { await onAdd(deal); } catch (_) { setAdded((a) => ({ ...a, [key]: false })); }
+                      }}
+                    >
+                      <Text style={[styles.addBtnText, done ? styles.addBtnTextOn : null]}>{done ? t('sale_list_on_list') : t('sale_list_add')}</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  {onAddRecipe && isFoodDeal(deal) ? (
+                    <TouchableOpacity style={[styles.recipeBtn, open?.key === key ? styles.recipeBtnOn : null]} activeOpacity={0.85} onPress={() => findRecipes(deal, key)}>
+                      <Text style={styles.recipeBtnText}>{open?.key === key ? t('sale_list_close') : t('sale_list_recipes')}</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
               </View>
               {isOpen ? (
                 <View style={styles.ideas}>
@@ -407,6 +423,11 @@ const styles = StyleSheet.create({
   btn: { backgroundColor: colors?.orange || '#4E7A54', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
   recipeBtn: { borderWidth: 1, borderColor: colors?.orange || '#4E7A54', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
   recipeBtnOn: { backgroundColor: '#ECF2E6' },
+  rowBtns: { alignItems: 'flex-end', gap: 6, marginLeft: 8 },
+  addBtn: { backgroundColor: '#4E7A54', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, minHeight: 32, justifyContent: 'center' },
+  addBtnOn: { backgroundColor: '#ECF2E6' },
+  addBtnText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  addBtnTextOn: { color: '#3F5645' },
   recipeBtnText: { color: colors?.orange || '#4E7A54', fontSize: 12, fontWeight: '700' },
   ideas: { backgroundColor: '#ECF2E6', borderRadius: 10, padding: 10, marginBottom: 6, gap: 6 },
   ideaRow: { paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 10 },
