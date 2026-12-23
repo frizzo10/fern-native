@@ -21,7 +21,12 @@ import useLivePull from '../hooks/useLivePull';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors, radius, shadow } from '../constants/tokens';
 import { buildChapters, chapterNameById } from '../utils/cookbookChapters';
-import { loadChapterMap, needsOrganizing, organizeBook, placeNewRecipes, LAYOUT_VERSION, LIBRARY_ID, libraryNeedsOrganizing } from '../services/cookbookOrganizer';
+import { loadChapterMap, needsOrganizing, organizeBook, placeNewRecipes, LAYOUT_VERSION } from '../services/cookbookOrganizer';
+
+// Order and plural names for the Recipes tab chapters (one chapter per meal type).
+const LIB_MEAL_ORDER = ['breakfast', 'brunch', 'appetizer', 'snack', 'soup', 'salad', 'side dish', 'side', 'lunch', 'dinner', 'sauce', 'baking', 'dessert', 'drinks', 'cocktails', 'smoothie'];
+const LIB_PLURAL = { appetizer: 'Appetizers', snack: 'Snacks', soup: 'Soups', salad: 'Salads', 'side dish': 'Side Dishes', side: 'Sides', sauce: 'Sauces', dessert: 'Desserts', smoothie: 'Smoothies' };
+const libChapterName = (m, locale) => (locale === 'es' ? m : (LIB_PLURAL[m.toLowerCase()] || m));
 import { useSync, lastPush } from '../hooks/useSync';
 import RecipeDetailModal from '../components/RecipeDetailModal';
 import {
@@ -1269,7 +1274,6 @@ export default function RecipesScreen({ user }) {
 
   // Chapters made by Fern in the background (device-only layout, see cookbookOrganizer).
   const [chapterMap, setChapterMap] = useState({});
-  const [libOrganizing, setLibOrganizing] = useState(false);
   // Recipes tab: by chapter (like a cookbook) or one list. Device-only `fern_library_view`.
   const [libView, setLibView] = useState('chapters');
   useEffect(() => { AsyncStorage.getItem('fern_library_view').then((v) => { if (v === 'list' || v === 'chapters') setLibView(v); }).catch(() => {}); }, []);
@@ -1297,30 +1301,7 @@ export default function RecipesScreen({ user }) {
         .filter(Boolean).join(', ');
       return { id: r.id, title: r.title, hint: [r.meal, ings].filter(Boolean).join(' | ') };
     };
-    const libEntry = chapterMap[LIBRARY_ID];
-    if (libraryNeedsOrganizing(libEntry, recipes.length) && organizeTriedRef.current[LIBRARY_ID] !== recipes.length) {
-      organizingRef.current = true;
-      organizeTriedRef.current[LIBRARY_ID] = recipes.length;
-      setLibOrganizing(true);
-      organizeBook({ bookId: LIBRARY_ID, recipes: recipes.map(libHint), locale, token: user.token, feature: 'recipe_search' })
-        .then(() => afterSave(true))
-        .catch(() => {})
-        .finally(() => { organizingRef.current = false; setLibOrganizing(false); });
-      return;
-    }
-    if (libEntry && libEntry.v === LAYOUT_VERSION && Array.isArray(libEntry.chapters) && organizeTriedRef.current[`fill:${LIBRARY_ID}`] !== recipes.length) {
-      const placedLib = new Set();
-      libEntry.chapters.forEach((c) => (c.ids || []).forEach((id) => placedLib.add(String(id))));
-      if (recipes.some((r) => !placedLib.has(String(r.id)))) {
-        organizingRef.current = true;
-        organizeTriedRef.current[`fill:${LIBRARY_ID}`] = recipes.length;
-        placeNewRecipes({ bookId: LIBRARY_ID, entry: libEntry, recipes: recipes.map(libHint), locale, token: user.token, feature: 'recipe_search' })
-          .then(afterSave)
-          .catch(() => {})
-          .finally(() => { organizingRef.current = false; });
-        return;
-      }
-    }
+    // The Recipes tab is laid out by meal type (no AI): see libraryChapters below.
     const withMembers = booksWithMatchedCounts.map((book) => ({
       book,
       members: recipes.filter((r) => r.bookIds.includes(book.id) || (book.recipeIds || []).includes(String(r.id))),
@@ -1393,15 +1374,28 @@ export default function RecipesScreen({ user }) {
     [selectedBookRecipes, selectedBook, chapterMap],
   );
 
-  // Recipes tab laid out in chapters like a cookbook (AI layout under LIBRARY_ID). Only the plain view:
+  // Recipes tab laid out in chapters by meal type. Only the plain view:
   // a search or a sort chip shows the flat grid. Never the built-in cookie rules here.
-  const libraryLayout = chapterMap[LIBRARY_ID];
+  // Chapters come straight from each recipe's own meal type, so a dessert is never filed as an
+  // appetizer (an AI layout of the whole library once put 252 recipes under "Appetizers").
+  const libraryLayout = recipes.length >= 8;
   const libraryChapters = useMemo(() => {
-    if (newest || libView !== 'chapters' || !libraryLayout || query.trim() || fWho || fMeal || fCuisine || fDish) return null;
-    const chs = buildChapters(recipes, libraryLayout);
-    if (!chs || chs.some((c) => c.key && c.key !== 'ch_more')) return null;
-    return chs;
-  }, [newest, libView, libraryLayout, recipes, query, fWho, fMeal, fCuisine, fDish]);
+    if (newest || libView !== 'chapters' || recipes.length < 8 || query.trim() || fWho || fMeal || fCuisine || fDish) return null;
+    const groups = new Map();
+    recipes.forEach((r) => {
+      const m = mealOf(r);
+      if (!groups.has(m)) groups.set(m, []);
+      groups.get(m).push(r);
+    });
+    if (groups.size < 2) return null;
+    const rank = (m) => {
+      const i = LIB_MEAL_ORDER.indexOf(m.toLowerCase());
+      return i < 0 ? LIB_MEAL_ORDER.length : i;
+    };
+    return [...groups.entries()]
+      .sort((x, y) => rank(x[0]) - rank(y[0]) || x[0].localeCompare(y[0]))
+      .map(([m, items]) => ({ name: libChapterName(m, locale), items }));
+  }, [newest, libView, recipes, query, fWho, fMeal, fCuisine, fDish, locale]);
 
   // Contents chips jump to a chapter: wrapper y (in the scroll content) + chapter y (in the wrapper).
   const mainScrollRef = useRef(null);
@@ -1679,7 +1673,6 @@ export default function RecipesScreen({ user }) {
                 ? t('recipes_count_filtered', { shown: filteredRecipes.length, total: recipes.length })
                 : t(recipes.length === 1 ? 'recipes_count_one' : 'recipes_count_many', { count: recipes.length })}
             </Text>
-            {libOrganizing && !libraryLayout ? <Text style={styles.libNote}>{t('lib_organizing')}</Text> : null}
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => { setNewest((v) => !v); try { mainScrollRef.current?.scrollTo({ y: 0, animated: true }); } catch (e) {} }}

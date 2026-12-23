@@ -115,7 +115,7 @@ export async function placeNewRecipes({ bookId, entry, recipes, locale, token, f
   const placed = new Set();
   (entry?.chapters || []).forEach((c) => (c.ids || []).forEach((id) => placed.add(String(id))));
   const fresh = recipes.filter((r) => !placed.has(String(r.id)));
-  if (!fresh.length || !entry?.chapters?.length) return false;
+  if (!fresh.length || (entry?.chapters?.length || 0) < 3) return false;
   const chapters = entry.chapters.map((c) => ({ name: c.name, ids: [...(c.ids || [])] }));
   const rest = await assignToChapters({ chapters, recipes: fresh, locale, token, feature });
   if (rest.length === fresh.length) return false; // nothing placed; leave the layout alone
@@ -163,9 +163,14 @@ export async function organizeRecipes({ recipes, locale, token, feature }) {
     const name = String(c?.name || '').trim();
     if (name && ids.length) chapters.push({ name, ids });
   });
+  // A reply that filed only a few recipes (cut off, or one chapter) is not trusted: filing the rest into
+  // that one chapter once put 252 recipes under "Appetizers". Keep the old layout instead.
+  if (used.size < recipes.length * 0.7 || chapters.length < Math.min(3, Math.ceil(recipes.length / 8))) {
+    throw new Error('organize: reply covered too few recipes');
+  }
   // Anything the AI forgot goes into the closest chapter; only what fits nowhere lands in "More Recipes".
   const leftRecipes = recipes.filter((_, i) => !used.has(i));
-  if (leftRecipes.length && chapters.length) {
+  if (leftRecipes.length && chapters.length >= 3) {
     const rest = await assignToChapters({ chapters, recipes: leftRecipes, locale, token, feature }).catch(() => leftRecipes);
     if (rest.length) chapters.push({ name: locale === 'es' ? 'Más recetas' : 'More Recipes', ids: rest.map((r) => String(r.id)) });
   } else if (leftRecipes.length) {
