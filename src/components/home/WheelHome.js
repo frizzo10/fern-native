@@ -136,9 +136,11 @@ export default function WheelHome({
   // Slices run from 0.183 D to 0.478 D across (no outer ring); everything in a slice fits a circle about 0.27 D wide
   // centred at 0.33 D, so icons and words stay inside their slice at any angle while the wheel turns.
   const itemR = D * 0.33;
-  const iconS = D * 0.115;
-  const badge = iconS * 1.24;
-  const itemW = D * 0.25;
+  // Labels are ONE line that shrinks to fit ("Shopping list", "Family Hub" on two lines made the icon + words
+  // too tall for a slice once the wheel turned it to the side, where the slice is narrowest).
+  const iconS = D * 0.11;
+  const badge = iconS * 1.2;
+  const itemW = D * 0.27;
   const labelSize = Math.max(11, Math.round(D * 0.038));
 
   // ---- Spinning ----
@@ -321,13 +323,13 @@ export default function WheelHome({
     const a = (-90 + i * STEP) * Math.PI / 180;
     const cx = C + itemR * Math.cos(a);
     const cy = C + itemR * Math.sin(a);
-    const h = badge + 2 + labelSize * 2.35;
+    const h = badge + 2 + labelSize * 1.3;
     return (
       <Animated.View key={s.key} style={{ position: 'absolute', left: cx - itemW / 2, top: cy - h / 2, width: itemW, height: h, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: unspin }] }}>
         <View style={[styles.iconBadge, { width: badge, height: badge, borderRadius: badge / 2 }]}>
           <Image source={WHEEL_ICONS[s.key]} style={{ width: iconS, height: iconS }} resizeMode="contain" />
         </View>
-        <Text style={[styles.sliceLabel, { fontSize: labelSize, lineHeight: Math.round(labelSize * 1.15) }, s.dark ? { color: '#FFFFFF' } : null]} numberOfLines={Math.min(2, String(t(s.label)).trim().split(/\s+/).length)} adjustsFontSizeToFit minimumFontScale={0.7}>{t(s.label)}</Text>
+        <Text style={[styles.sliceLabel, { fontSize: labelSize, lineHeight: Math.round(labelSize * 1.15) }, s.dark ? { color: '#FFFFFF' } : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{t(s.label)}</Text>
       </Animated.View>
     );
   };
