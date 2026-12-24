@@ -64,31 +64,43 @@ function parseAiRecipeList(rawText) {
         .replace(/```$/, '')
         .trim();
 
-    const fromParsed = (parsed) => {
-        if (Array.isArray(parsed)) return parsed;
-        if (parsed && typeof parsed === 'object') {
-            const list = parsed.recipes || parsed.results || parsed.items;
-            if (Array.isArray(list)) return list;
-            if (parsed.title) return [parsed];
+    // Any recipe-like object anywhere in the reply: the AI sometimes wraps the list
+    // ({"main": {...}, "variations": [...]}) or names the title "name"/"recipeName".
+    const titleOf = (o) => o && typeof o === 'object' && !Array.isArray(o)
+        && (o.title || o.name || o.recipeName || o.recipe_name || o.dish || (typeof o.recipe === 'string' ? o.recipe : ''));
+    const collect = (node, out, depth = 0) => {
+        if (!node || depth > 4) return out;
+        if (Array.isArray(node)) { node.forEach((n) => collect(n, out, depth + 1)); return out; }
+        if (typeof node === 'object') {
+            const t = titleOf(node);
+            if (t && (node.ingredients || node.instructions || node.steps || node.method || node.description || node.time)) {
+                out.push({ ...node, title: String(t) });
+                return out;
+            }
+            Object.values(node).forEach((v) => collect(v, out, depth + 1));
         }
+        return out;
+    };
+    const fromParsed = (parsed) => {
+        if (Array.isArray(parsed) && parsed.every((x) => typeof x === 'string')) return parsed;
+        const got = collect(parsed, []);
+        if (got.length) return got;
+        if (Array.isArray(parsed)) return parsed;
         return null;
     };
 
     try {
         const got = fromParsed(JSON.parse(cleaned));
-        if (got) return got;
+        if (got && got.length) return got;
     } catch {}
 
-    // Text around the array, or a reply cut off mid-recipe: keep every complete {...} object.
-    const start = cleaned.indexOf('[');
-    const body = start >= 0 ? cleaned.slice(start + 1) : cleaned;
+    // Text around the list, or a reply cut off mid-recipe: keep every complete recipe object, at any depth.
     const out = [];
-    let depth = 0;
-    let objStart = -1;
+    const starts = [];
     let inStr = false;
     let esc = false;
-    for (let i = 0; i < body.length; i += 1) {
-        const ch = body[i];
+    for (let i = 0; i < cleaned.length; i += 1) {
+        const ch = cleaned[i];
         if (inStr) {
             if (esc) esc = false;
             else if (ch === '\\') esc = true;
@@ -96,21 +108,14 @@ function parseAiRecipeList(rawText) {
             continue;
         }
         if (ch === '"') inStr = true;
-        else if (ch === '{') {
-            if (depth === 0) objStart = i;
-            depth += 1;
-        } else if (ch === '}') {
-            depth -= 1;
-            if (depth === 0 && objStart >= 0) {
-                try {
-                    const obj = JSON.parse(body.slice(objStart, i + 1));
-                    if (obj && obj.title) out.push(obj);
-                } catch {}
-                objStart = -1;
-            }
+        else if (ch === '{') starts.push(i);
+        else if (ch === '}' && starts.length) {
+            const from = starts.pop();
+            try { collect(JSON.parse(cleaned.slice(from, i + 1)), out); } catch {}
         }
     }
-    return out;
+    const seen = new Set();
+    return out.filter((r) => { const k = String(r.title).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
 function SearchResultCard({ recipe, isSaved, savedPhoto, onPress, t }) {
@@ -524,12 +529,24 @@ export default function SearchScreen({ user }) {
                 }
             }
             if (recipes.length === 0) {
-                // The AI gave nothing: show the saved recipes that match any word of the search.
-                const words = String(query).toLowerCase().split(/[^a-z\u00c0-\u024f]+/).filter((w) => w.length > 2 && !['and', 'the', 'with', 'for'].includes(w));
-                const mine = savedRecipes.filter((r) => {
-                    const hay = `${r.title} ${(r.ingredients || []).join(' ')}`.toLowerCase();
-                    return words.length > 0 && words.some((w) => hay.includes(w));
-                }).slice(0, 12);
+                // The AI gave nothing: show saved recipes that really match the search (most of its words,
+                // title words count most). One shared word ("lasagna") is not a match.
+                const words = String(query).toLowerCase().replace(/short\s+rib/g, 'shortrib').split(/[^a-z\u00c0-\u024f]+/).filter((w) => w.length > 2 && !['and', 'the', 'with', 'for', 'personal', 'recipe', 'recipes', 'easy', 'best', 'homemade'].includes(w));
+                const need = Math.max(1, Math.ceil(words.length * 0.6));
+                const mine = savedRecipes.map((r) => {
+                    // Spaces dropped so "shortrib" finds "short rib".
+                    const title = String(r.title || '').toLowerCase().replace(/[\s-]+/g, '');
+                    const ing = (r.ingredients || []).join(' ').toLowerCase().replace(/[\s-]+/g, '');
+                    let hits = 0; let score = 0;
+                    words.forEach((w) => {
+                        const stem = w.replace(/s$/, '');
+                        if (title.includes(stem)) { hits += 1; score += 3; } else if (ing.includes(stem)) { hits += 1; score += 1; }
+                    });
+                    return { r, hits, score };
+                }).filter((x) => words.length > 0 && x.hits >= need)
+                    .sort((a, b) => b.score - a.score)
+                    .slice(0, 12)
+                    .map((x) => x.r);
                 if (mine.length > 0) {
                     setSearchResults(mine);
                     return;
@@ -1336,7 +1353,7 @@ export default function SearchScreen({ user }) {
                                         {t('results_title', {
                                             query: activeQuery.toUpperCase(),
                                             savedCount: savedCountInResults,
-                                            aiCount: searchResults.length,
+                                            aiCount: Math.max(0, searchResults.length - savedCountInResults),
                                         })}
                                     </Text>
                                 </View>
