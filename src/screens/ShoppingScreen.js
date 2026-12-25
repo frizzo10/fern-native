@@ -1020,6 +1020,35 @@ export default function ShoppingScreen({ user }) {
     ]);
   };
 
+  // Items sent from the deals page (fern://list): ask first, then add the ones not already on the list.
+  // The list is read from storage, because on a cold start `items` can still be empty here and saving it would wipe the list.
+  const webItemsDone = useRef(null);
+  useEffect(() => {
+    const at = route?.params?.webItemsAt;
+    const wanted = route?.params?.webItems;
+    if (!at || webItemsDone.current === at || !Array.isArray(wanted) || !wanted.length) return undefined;
+    webItemsDone.current = at;
+    const timer = setTimeout(() => {
+      Alert.alert(t('web_items_title', { n: wanted.length }), `${wanted.slice(0, 8).join(', ')}${wanted.length > 8 ? '…' : ''}`, [
+        { text: t('cancel_btn'), style: 'cancel' },
+        { text: t('web_items_add'), onPress: async () => {
+          let stored = null;
+          try { stored = JSON.parse(await AsyncStorage.getItem('rv4_master_shop') || '[]'); } catch (e) { /* unreadable: use what is on screen */ }
+          const base = Array.isArray(stored) ? toUiItems(stored) : items;
+          const have = new Set(base.filter((it) => !it.checked).map((it) => String(it.text || '').toLowerCase()));
+          const fresh = wanted.filter((x) => !have.has(x.toLowerCase()));
+          if (!fresh.length) { Alert.alert(t('web_items_have')); return; }
+          await persistShopping([
+            ...base,
+            ...fresh.map((text) => ({ id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, text, recipe: 'Manual Add', checked: false })),
+          ]);
+        } },
+      ]);
+    }, 700);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route?.params?.webItemsAt]);
+
   // One tap from the Everyday card: a non-recipe item goes straight on the list.
   const addEveryday = async (rawText) => {
     const text = String(rawText || '').trim();

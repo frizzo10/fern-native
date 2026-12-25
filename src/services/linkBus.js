@@ -18,6 +18,14 @@ export function parseFernUrl(url) {
   const u = String(url || '');
   let j = u.match(/^fern:\/\/join\/?\?(?:[^#]*&)?code=([a-z0-9]{4,8})/i) || u.match(/^https?:\/\/app\.clickpickandcook\.com\/join\/([a-z0-9]{4,8})/i);
   if (j) return { kind: 'join', id: j[1].toUpperCase(), link: '' };
+  // The deals page on myaifern.com: fern://list?items=Milk|Eggs (URL-encoded) -> offer to add them to the shopping list.
+  j = u.match(/^fern:\/\/list\/?\?(?:[^#]*&)?items=([^&#]+)/i);
+  if (j) {
+    let raw = '';
+    try { raw = decodeURIComponent(j[1].replace(/\+/g, ' ')); } catch (e) { return null; }
+    const items = [...new Set(raw.split('|').map((x) => x.replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean))].slice(0, 60);
+    return items.length ? { kind: 'list', items, link: '' } : null;
+  }
   let m = u.match(/^fern:\/\/(cookbook|recipe)\/?\?(?:[^#]*&)?id=([a-z0-9]{1,16})/i);
   if (m) return build(m[1].toLowerCase(), m[2]);
   m = u.match(/^https?:\/\/app\.clickpickandcook\.com\/s\/(c|r)\/([a-z0-9]{1,16})/i) || u.match(/^https?:\/\/(?:www\.)?myaifern\.com\/(c|r)\/([a-z0-9]{1,16})/i);

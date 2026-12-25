@@ -385,6 +385,12 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
       const nav = navigationRef.current;
       if (!nav?.isReady?.()) { if (tries++ < 40) setTimeout(go, 250); return; }
       closeTour();
+      if (p.kind === 'list') {
+        // Items picked on the web deals page: Shopping asks, then adds them.
+        setIsChatOpen(false);
+        nav.navigate('Shopping', { listOnly: Date.now(), webItems: p.items, webItemsAt: Date.now() });
+        return;
+      }
       nav.navigate('Recipes', { openTab: 'cookbooks', requestKey: String(Date.now()), importLink: p.link, importNonce: String(Date.now()) });
     };
     go();
