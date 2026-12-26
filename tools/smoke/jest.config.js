@@ -1,0 +1,1 @@
+module.exports={preset:'jest-expo/ios',setupFiles:['./jsetup.js'],testTimeout:30000,transformIgnorePatterns:['node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|standard-navigation|@supabase/.*))'],testMatch:['**/smoke/*.test.js']};

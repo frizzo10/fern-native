@@ -766,7 +766,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20, paddingTop: 60, paddingBottom: 16,
     borderBottomWidth: 1, borderBottomColor: '#C8D6BE',
   },
-  headerTitle: { fontFamily: 'serif', fontSize: 19, fontWeight: '800', color: '#2F4535' },
+  headerTitle: { fontFamily: 'Playfair-Bold', fontSize: 19, color: '#2F4535' },
   closeX: { fontSize: 20, color: '#5C7262', padding: 4 },
 
   messageList: { flex: 1 },

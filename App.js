@@ -1052,6 +1052,16 @@ export default function App() {
     'Jost-Regular': require('./assets/fonts/Jost-Regular.ttf'),
     'Jost-SemiBold': require('./assets/fonts/Jost-SemiBold.ttf'),
     'Jost-Bold': require('./assets/fonts/Jost-Bold.ttf'),
+    // Other names screens ask for. Without these iOS silently shows its own font instead.
+    'PlayfairDisplay-Regular': require('./assets/fonts/PlayfairDisplay-Regular.ttf'),
+    'PlayfairDisplay-Italic': require('./assets/fonts/PlayfairDisplay-Italic.ttf'),
+    'PlayfairDisplay-Medium': require('./assets/fonts/PlayfairDisplay-Medium.ttf'),
+    'PlayfairDisplay-MediumItalic': require('./assets/fonts/PlayfairDisplay-MediumItalic.ttf'),
+    'PlayfairDisplay-SemiBold': require('./assets/fonts/PlayfairDisplay-SemiBold.ttf'),
+    'PlayfairDisplay-Bold': require('./assets/fonts/PlayfairDisplay-Bold.ttf'),
+    'PlayfairDisplay-BoldItalic': require('./assets/fonts/PlayfairDisplay-SemiBoldItalic.ttf'),
+    'Jost-Medium': require('./assets/fonts/Jost-Regular.ttf'),
+    'Jost-Italic': require('./assets/fonts/Jost-Regular.ttf'),
   });
 
   return (
