@@ -101,6 +101,7 @@ import { useTour } from '../services/TourContext';
 import useEntitlement from '../hooks/useEntitlement';
 import { TIERS } from '../constants/tiers';
 import { FEATURE_TIERS } from '../constants/featureAccess';
+import { emitLocationChanged, getLocationSetupStatus, subscribeLocationChanged, turnOnLocationWithHelp } from '../services/locationSetup';
 import AlwaysLocationReminder from '../components/home/AlwaysLocationReminder';
 import TonightPickCard from '../components/home/TonightPickCard';
 import AutopilotCard from '../components/home/AutopilotCard';
@@ -244,7 +245,8 @@ export default function HomeScreen({ user, route }) {
       const read = () => { whereAmI().then((p) => { if (live) setMyPlace((old) => (p && old && p.lat === old.lat && p.lng === old.lng && p.zip === old.zip ? old : p)); }).catch(() => {}); };
       read();
       const sub = AppState.addEventListener('change', (st) => { if (st === 'active') read(); });
-      return () => { live = false; sub.remove(); };
+      const unsub = subscribeLocationChanged(read);
+      return () => { live = false; sub.remove(); unsub(); };
     }, [])
   );
   const [isAddStoreModalOpen, setIsAddStoreModalOpen] = useState(false);
@@ -951,7 +953,7 @@ export default function HomeScreen({ user, route }) {
         onPress: async () => {
           try {
             const perm = await Location.requestForegroundPermissionsAsync();
-            if (perm.status !== 'granted') { Alert.alert(t('store_here_fail')); return; }
+            if (perm.status !== 'granted') { await turnOnLocationWithHelp(t); return; }
             const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
             const nextStores = userStoresLocal.map((s, i) => (i === index ? { ...s, lat: pos.coords.latitude, lng: pos.coords.longitude } : s));
             setUserStoresLocal(nextStores);
@@ -1779,6 +1781,15 @@ export default function HomeScreen({ user, route }) {
   // Scan an ad without picking a store: Fern reads the store's name off it and adds the store. The ZIP says which
   // town's store it is; it is only asked for when the phone can't tell (no location allowed, no store saved).
   const scanNewStore = async () => {
+    // Never asked about location yet: this is the moment it helps most (it saves typing a ZIP), so ask now.
+    try {
+      const perm = await Location.getForegroundPermissionsAsync();
+      if (perm.status === 'undetermined') {
+        await Location.requestForegroundPermissionsAsync();
+        emitLocationChanged(await getLocationSetupStatus());
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    } catch (e) { /* carry on: the ZIP is asked for instead */ }
     const zip = await scanZip();
     if (zip || Platform.OS !== 'ios') { offerSharedOrScan(zip); return; }
     const go = (v) => setTimeout(() => offerSharedOrScan(v), 400);

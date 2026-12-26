@@ -36,7 +36,7 @@ import LocationSetupModal from './src/components/modals/LocationSetupModal';
 import { checkAge } from './src/services/ageCheck';
 import PaperPickModal from './src/components/modals/PaperPickModal';
 import { STATIONERY_KEY } from './src/constants/stationery';
-import { shouldShowLocationSetup, markLocationSetupShown } from './src/services/locationSetup';
+import { shouldShowLocationSetup, markLocationSetupShown, subscribeLocationChanged, getLocationSetupStatus } from './src/services/locationSetup';
 import { stopStoreGeofencing } from './src/services/storeGeofencing';
 import { isStoreShopper } from './src/services/householdService';
 import useEntitlement from './src/hooks/useEntitlement';
@@ -442,6 +442,19 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
   useEffect(() => {
     if (user) startGeofence();
   }, [user]);
+  // Location turned on later (the wheel's link, Account, or the Settings app): start watching the stores right away.
+  const startGeofenceRef = useRef(startGeofence);
+  startGeofenceRef.current = startGeofence;
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    let last = '';
+    const see = (s) => { const k = `${s.foreground}|${s.always}`; if (last && k !== last && s.foreground) startGeofenceRef.current(); last = k; };
+    const read = () => getLocationSetupStatus().then(see).catch(() => {});
+    read();
+    const unsub = subscribeLocationChanged(see);
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') read(); });
+    return () => { unsub(); sub.remove(); };
+  }, [user?.id]);
 
   // Ask for location / "Always" / notifications on a short explanation screen: right
   // after signup or first login, and again (at most once a day) while something is missing.

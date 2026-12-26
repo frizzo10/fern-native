@@ -1,1 +1,1 @@
-export const CODE_VERSION = '12-25 c: each town has its own store';
+export const CODE_VERSION = '12-25 d: one tap turns on location';

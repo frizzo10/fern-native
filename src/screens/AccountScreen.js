@@ -27,6 +27,7 @@ import HouseholdCard from '../components/HouseholdCard';
 import GlassesCard from '../components/GlassesCard';
 import { householdCall, getCachedHousehold } from '../services/householdService';
 import VoiceStylePicker from '../components/VoiceStylePicker';
+import LocationSetting from '../components/LocationSetting';
 
 const TIER_BY_TOUR_KEY = TOUR_LIST.reduce((acc, entry) => {
     acc[entry.key] = entry.tier;
@@ -611,6 +612,7 @@ export default function AccountScreen({ visible, onClose, user, signOut, deleteA
                             <Text style={styles.preferencesBtnText}>📅 {t('cal_btn').toUpperCase()}{calBusy ? '…' : ''}</Text>
                         </TouchableOpacity>
 
+                        <LocationSetting />
                         <AutopilotModePicker />
                         <TonightPickSetting />
 

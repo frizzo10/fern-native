@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LAUNCH_ALL_FREE } from '../../constants/launch';
 import { WHEEL_DISC, WHEEL_ICONS, WHEEL_WEDGES } from '../../constants/wheelIcons';
+import { turnOnLocationWithHelp, useLocationState } from '../../services/locationSetup';
 import { tourTargetRef } from '../../services/tourTargets';
 import { openHelp } from '../../services/helpBus';
 import { chainKey, pickMainStore } from '../../utils/flyerStore';
@@ -24,6 +25,7 @@ const GREEN = '#4E7A54';
 const AMBER = '#B8741F';
 const HUB = '#2F5E40';
 const CREAM = '#ECF2E6';
+const ALERTS_NO_KEY = 'fern_alerts_link_no'; // said not now to "always" from the wheel's link (device-only)
 const HOME_STORE_KEY = 'fern_home_store';
 
 const SLICES = [
@@ -77,6 +79,19 @@ export default function WheelHome({
   const [chosen, setChosen] = useState(null); // remembered
   const [picked, setPicked] = useState(null); // picked since the app opened: wins even far from home
   const [tonightOpen, setTonightOpen] = useState(false);
+  // Location off: one small link under the store. "Only while open" shows it too until they say not now once.
+  const locState = useLocationState();
+  const [alertsNo, setAlertsNo] = useState(true);
+  useEffect(() => { AsyncStorage.getItem(ALERTS_NO_KEY).then((v) => setAlertsNo(v === '1')).catch(() => {}); }, []);
+  const locLink = locState === 'off' ? t('wheel_loc_off') : locState === 'partial' && !alertsNo ? t('wheel_loc_partial') : '';
+  const locBusy = useRef(false);
+  const turnOnLoc = async () => {
+    if (locBusy.current) return;
+    locBusy.current = true;
+    const no = () => { setAlertsNo(true); AsyncStorage.setItem(ALERTS_NO_KEY, '1').catch(() => {}); };
+    try { await turnOnLocationWithHelp(t, locState === 'partial' ? no : undefined); } catch (e) { /* the link stays */ }
+    locBusy.current = false;
+  };
 
   useEffect(() => { AsyncStorage.getItem(HOME_STORE_KEY).then((v) => v && setChosen(v)).catch(() => {}); }, []);
   // The 4 PM "tonight's pick" notification lands here: open the Tonight sheet.
@@ -309,7 +324,7 @@ export default function WheelHome({
     onScrollLock && onScrollLock(!toolsOpen);
     return () => { clearTimeout(a); clearTimeout(b); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toolsOpen, D, greeting, statusLine]);
+  }, [toolsOpen, D, greeting, statusLine, locLink]);
 
   const tapSlice = (key) => {
     if (key === 'tonight') {
@@ -360,6 +375,11 @@ export default function WheelHome({
           <Ionicons name="chevron-down" size={14} color={DEEP} style={{ marginLeft: 4 }} />
         </TouchableOpacity>
         {statusLine ? <Text style={[styles.status, status?.kind === 'ready' ? { color: GREEN } : status?.kind === 'empty' ? { color: AMBER } : null]} numberOfLines={1}>{statusLine}</Text> : null}
+        {locLink ? (
+          <TouchableOpacity onPress={turnOnLoc} hitSlop={10} activeOpacity={0.8} accessibilityRole="button" testID="home-location-on">
+            <Text style={styles.locLink} numberOfLines={1}>📍 {locLink}</Text>
+          </TouchableOpacity>
+        ) : null}
         </View>
       </View>
 
@@ -497,6 +517,7 @@ const styles = StyleSheet.create({
   toolLabel: { flex: 1, fontFamily: 'Jost-SemiBold', fontSize: 15, color: DEEP },
   toolValue: { fontFamily: 'Jost-SemiBold', fontSize: 13, color: MUTE },
   greet: { fontFamily: 'Playfair-Bold', fontSize: 11, color: DEEP, marginTop: 0 },
+  locLink: { fontFamily: 'Jost-Bold', fontSize: 13, color: GREEN, marginTop: 5, marginRight: 6, textDecorationLine: 'underline' },
   status: { fontFamily: 'Jost-SemiBold', fontSize: 12, color: MUTE, marginTop: 3, marginRight: 6 },
   spinRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 6, marginBottom: 2 },
   spinText: { fontFamily: 'Jost-SemiBold', fontSize: 13, color: MUTE },

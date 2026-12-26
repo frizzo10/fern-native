@@ -3,13 +3,13 @@
 // once, so the only fix is the Settings app. Self-contained: checks the OS permission,
 // re-checks when the app comes back from Settings, and can be dismissed for the day.
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { AppState, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import useLanguage from '../../hooks/useLanguage';
 import useEntitlement from '../../hooks/useEntitlement';
 import { FEATURE_TIERS } from '../../constants/featureAccess';
-import { needsAlways } from '../../services/locationSetup';
+import { needsAlways, turnOnLocationWithHelp } from '../../services/locationSetup';
 import { dateToKey } from '../../utils/familyDates';
 
 const DISMISSED_KEY = 'fern_always_reminder_last'; // local date key of the last "Not now" (device-only)
@@ -50,8 +50,8 @@ export default function AlwaysLocationReminder({ hidden, onVisible } = {}) {
       <Text style={s.title}>📍 {t('loc_reminder_title')}</Text>
       <Text style={s.body}>{t('loc_reminder_body')}</Text>
       <View style={s.row}>
-        <TouchableOpacity style={s.primary} activeOpacity={0.85} onPress={() => Linking.openSettings()} accessibilityRole="button">
-          <Text style={s.primaryText}>{t('loc_setup_settings')}</Text>
+        <TouchableOpacity style={s.primary} activeOpacity={0.85} onPress={() => turnOnLocationWithHelp(t).then(check).catch(() => {})} accessibilityRole="button">
+          <Text style={s.primaryText}>{t('loc_row_btn')}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={s.later} onPress={dismiss} accessibilityRole="button">
           <Text style={s.laterText}>{t('loc_setup_later')}</Text>
