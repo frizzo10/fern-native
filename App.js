@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { brandOf } from './src/utils/flyerStore';
 import { glassesAvailable, getGlassesStatus } from './src/services/glasses';
 import { translations } from './src/constants/translations';
 import { getShoppingDay, scheduleEverydayNudge } from './src/utils/staples';
@@ -281,7 +282,7 @@ async function checkForUpdate() {
 
 // "Publix - Blowing Rock" / "Harris Teeter #123" -> "Publix" / "Harris Teeter" so she says it naturally.
 function shortStoreName(name) {
-  return String(name || '').split(/ - |#/)[0].trim() || String(name || '');
+  return brandOf(name) || String(name || '');
 }
 
 function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores, syncError, retrySync, sessionExpired, signInAgain }) {

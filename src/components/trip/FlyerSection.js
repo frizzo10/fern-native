@@ -2,11 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colors, radius, shadow } from '../../constants/tokens';
 import { scanCircular } from '../../services/scanCircularService';
-import { discardLatestScan, fetchStoreDeals } from '../../services/storeDealsService';
+import { discardLatestScan, fetchStoreDeals, sharedStoresToDeals } from '../../services/storeDealsService';
 import { pickPhotoFromCamera, pickPhotoFromLibrary } from '../../services/photoPickerService';
 import { captureFlyerPhoto, glassesAvailable } from '../../services/glasses';
 import { zipsByStoreName } from '../../utils/storeZip';
-import { dealsForStore } from '../../utils/flyerStore';
+import { brandOf, dealsForStore, sameStore } from '../../utils/flyerStore';
+import { farFromStore } from '../../services/scanStore';
 import { loadWeekDeals, replaceWeekDeals, saveWeekDeals } from '../../utils/savings';
 import { logGame } from '../../utils/fernGame';
 
@@ -25,7 +26,7 @@ export default function FlyerSection({ user, stores, t, weekDeals, onDealsChange
   // The remembered scan line belongs to one store; never show Publix's "Read 8 items" while looking at Harris Teeter.
   const chainOf = (n) => String(n || '').toLowerCase().split(/ - |#/)[0].replace(/[^a-z0-9]/g, '');
   const hereKeys = Array.from(new Set((stores || []).map((x) => chainOf(x?.name)).filter(Boolean)));
-  const lastHere = last && (hereKeys.length !== 1 || !chainOf(last.store) || chainOf(last.store).includes(hereKeys[0]) || hereKeys[0].includes(chainOf(last.store))) ? last : null;
+  const lastHere = last && (hereKeys.length !== 1 || !chainOf(last.store) || sameStore(last.store, stores.find((x) => chainOf(x?.name))?.name)) ? last : null;
   const [secs, setSecs] = useState(0); // seconds since the scan started, shown while Fern reads the flyer
   useEffect(() => {
     if (!busy) { setSecs(0); return undefined; }
@@ -44,16 +45,7 @@ export default function FlyerSection({ user, stores, t, weekDeals, onDealsChange
   }, [weekDeals.length, user?.token, stores]);
 
   const useShared = async () => {
-    const deals = shared.flatMap((k) => k.items.map((it) => ({
-      name: it.name,
-      salePrice: it.price || '',
-      originalPrice: it.originalPrice || '',
-      savings: it.savings || '',
-      category: it.category || '',
-      cookable: Boolean(it.cookable),
-      isBogo: Boolean(it.isBogo),
-      store: k.store,
-    })));
+    const deals = sharedStoresToDeals(shared);
     await saveWeekDeals(deals);
     logGame('circular');
     setShared([]);
@@ -63,6 +55,20 @@ export default function FlyerSection({ user, stores, t, weekDeals, onDealsChange
 
   // source: true = phone camera, false = photo library, 'glasses' = Meta glasses camera (glasses test build only).
   const scan = async (fromCamera) => {
+    // Another town: is this ad from here, or from the saved store back home? (A wrong guess would mix two towns' prices.)
+    let localZip = '';
+    const one = hereKeys.length === 1 ? stores.find((x) => chainOf(x?.name)) : null;
+    const away = one ? await farFromStore(one).catch(() => null) : null;
+    if (away) {
+      const answer = await new Promise((resolve) => Alert.alert(t('scan_town_title', { town: away.town }), t('scan_town_body', { store: brandOf(one.name) }), [
+        { text: t('scan_town_here', { town: away.town }), onPress: () => resolve('here') },
+        { text: t('scan_town_saved', { store: brandOf(one.name) }), onPress: () => resolve('saved') },
+        { text: t('cancel_btn'), style: 'cancel', onPress: () => resolve('') },
+      ]));
+      if (!answer) return;
+      if (answer === 'here') localZip = away.zip;
+      await new Promise((r) => setTimeout(r, 400));
+    }
     let picked;
     if (fromCamera === 'glasses') {
       try {
@@ -85,7 +91,7 @@ export default function FlyerSection({ user, stores, t, weekDeals, onDealsChange
     setBusy(true);
     const before = await loadWeekDeals();
     try {
-      const result = await scanCircular({ userId: user?.id, base64: picked.photo.base64, mimeType: picked.photo.mimeType, token: user?.token, storeName: stores?.length === 1 ? String(stores[0]?.name || '').split(/ - |#/)[0].trim() : undefined });
+      const result = await scanCircular({ userId: user?.id, base64: picked.photo.base64, mimeType: picked.photo.mimeType, token: user?.token, zipCode: localZip || undefined, storeName: !localZip && stores?.length === 1 ? String(stores[0]?.name || '').split(/ - |#/)[0].trim() : undefined });
       const items = (result.items || []).filter((i) => i.name);
       if (!items.length) {
         Alert.alert(t('trip_flyer_none'));
@@ -104,8 +110,8 @@ export default function FlyerSection({ user, stores, t, weekDeals, onDealsChange
       onScanned?.();
       // The circular was filed under a different store than the one open on this screen, so it is not shown here.
       // Say so on screen and offer to open it, instead of leaving the page looking unchanged.
-      const readKey = chainOf(result.store);
-      const otherStore = hereKeys.length === 1 && readKey && !(readKey.includes(hereKeys[0]) || hereKeys[0].includes(readKey));
+      const hereStore = (stores || []).find((x) => chainOf(x?.name))?.name;
+      const otherStore = hereKeys.length === 1 && chainOf(result.store) && !sameStore(result.store, hereStore);
       if (otherStore) {
         const shortName = String(result.store).split(/ - |#/)[0].trim();
         Alert.alert(

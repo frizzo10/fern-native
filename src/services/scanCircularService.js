@@ -1,4 +1,5 @@
-import { addScannedStore, scanZip } from './scanStore';
+import { resolveScannedStore, scanZip } from './scanStore';
+import { brandOf, sameBrand } from '../utils/flyerStore';
 import { logApiResponse } from '../utils/apiLogger';
 import { archiveCircularScan } from '../utils/circularHistory';
 import { recordScan, streakWeeks, pagesThisWeek } from '../utils/scanStats';
@@ -324,7 +325,7 @@ export async function scanCircular({ userId, base64, mimeType, token, zipCode, s
             token,
             imageData: base64,
             ...(zip ? { zipCode: zip } : {}),
-            ...(pickedStore ? { store: pickedStore } : {}),
+            ...(pickedStore ? { store: brandOf(pickedStore) } : {}),
         }),
     });
 
@@ -334,7 +335,7 @@ export async function scanCircular({ userId, base64, mimeType, token, zipCode, s
         token,
         imageData: base64,
         ...(zip ? { zipCode: zip } : {}),
-        ...(pickedStore ? { store: pickedStore } : {}),
+        ...(pickedStore ? { store: brandOf(pickedStore) } : {}),
     };
     const json = await scanViaBackground(payload) || await scanDirect(send);
     // Skipped: this response can carry dozens of flyer items — logApiResponse's
@@ -344,12 +345,20 @@ export async function scanCircular({ userId, base64, mimeType, token, zipCode, s
     const items = Array.isArray(json?.items) ? json.items.map(normalizeItem) : [];
     // A store the shopper picked first wins over the name read off the photo, so the flyer is filed under that store.
     // But if the flyer clearly says it is a DIFFERENT chain (a Harris Teeter page scanned while Publix was open), believe the flyer.
-    const chainOf = (n) => String(n || '').toLowerCase().split(/ - |#/)[0].replace(/[^a-z0-9]/g, '');
     const readStore = json?.store ? String(json.store).trim() : '';
-    const pk = chainOf(pickedStore);
-    const rk = chainOf(readStore);
-    const differs = pk && rk.length >= 4 && !pk.includes(rk) && !rk.includes(pk);
-    const storeName = pickedStore && !differs ? String(pickedStore).trim() : (readStore || (pickedStore ? String(pickedStore).trim() : ''));
+    const differs = Boolean(pickedStore) && readStore.length >= 4 && !sameBrand(pickedStore, readStore);
+    let storeName = pickedStore && !differs ? String(pickedStore).trim() : (readStore || (pickedStore ? String(pickedStore).trim() : ''));
+
+    // Which saved store is this? One that isn't saved yet is added by itself, and the same chain in another town
+    // becomes its own store ("Harris Teeter · Morehead City") so prices never mix. Never fails the scan.
+    let addedStore = null;
+    if (!pickedStore || differs) {
+        try {
+            const r = await resolveScannedStore({ name: storeName, zip, token, itemCount: items.filter((i) => i.name).length });
+            storeName = r.name || storeName;
+            addedStore = r.added;
+        } catch (e) { console.log('[scan-circular] could not add the store', e?.message || e); }
+    }
 
     // Fire-and-forget: archive into per-store scan history (shown in the Scan
     // Circular sheet). Never blocks or fails the scan itself.
@@ -366,10 +375,6 @@ export async function scanCircular({ userId, base64, mimeType, token, zipCode, s
             logGame('scan');
         }
     } catch (e) { game = null; }
-
-    // A store that isn't saved yet is added by itself (its name is on the ad). Never fails the scan.
-    let addedStore = null;
-    try { addedStore = await addScannedStore({ name: storeName, zip, token, itemCount: items.filter((i) => i.name).length }); } catch (e) { console.log('[scan-circular] could not add the store', e?.message || e); }
 
     return {
         store: storeName,

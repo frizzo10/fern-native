@@ -1,7 +1,7 @@
 import { notifyListDone } from '../services/listDoneService';
 import TitleIcon from '../components/TitleIcon';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { chainKey, dealsForStore } from '../utils/flyerStore';
+import { brandOf, chainKey, dealsForStore } from '../utils/flyerStore';
 import PaperChips from '../components/trip/PaperChips';
 import { STATIONERY, STATIONERY_KEY, stationeryById, firstName } from '../constants/stationery';
 import { dateToKey } from '../utils/familyDates';
@@ -435,7 +435,7 @@ export default function ShoppingScreen({ user }) {
     // Glasses test build: on a store arrival with the glasses connected and no circular for this store yet,
     // Fern greets you and runs the hands-free "say ready" scan instead of the normal greeting.
     if (!skipGlasses && glassesAvailable && route?.params?.greet && !hasDealsRef.current) {
-      const greet = t('arrival_greet_say', { store: String(route.params.guideStore || '').split(/ - |#/)[0].trim() || t('arrival_greet_store_fallback') });
+      const greet = t('arrival_greet_say', { store: brandOf(route.params.guideStore) || t('arrival_greet_store_fallback') });
       (async () => {
         let ok = false;
         try {
@@ -453,7 +453,7 @@ export default function ShoppingScreen({ user }) {
     // First time ever: the full spoken walkthrough, then (when it finishes playing) one AI sentence and "any questions?".
     // Every time after that: skip the tour and go straight to the AI sentence and "any questions?".
     const greeting = route?.params?.greet
-      ? t('arrival_greet_say', { store: String(route.params.guideStore || '').split(/ - |#/)[0].trim() || t('arrival_greet_store_fallback') })
+      ? t('arrival_greet_say', { store: brandOf(route.params.guideStore) || t('arrival_greet_store_fallback') })
       : '';
     let leafMarked = false;
     AsyncStorage.getItem(WALKTHROUGH_KEY).catch(() => null).then((heard) => {

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import TitleIcon from '../components/TitleIcon';
+import { brandOf } from '../utils/flyerStore';
 import { subscribeAgentChange } from '../services/fernAgent';
 import { ActivityIndicator, Alert, Animated, Dimensions, Image, Platform, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -440,7 +441,7 @@ export default function FamilyScreen({ user }) {
         }
         setIsSharingWeek(true);
         try {
-            const store = String(data?.userStores?.[0]?.name || '').split(/ - |#/)[0].trim();
+            const store = brandOf(data?.userStores?.[0]?.name);
             const url = await createPlanShareLink({ days, senderName: String(data?.userProfile?.userName || user?.name || '').trim(), store });
             if (!url) throw new Error('no link');
             await Share.share(Platform.OS === 'ios' ? { url } : { message: url });

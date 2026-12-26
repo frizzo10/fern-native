@@ -5,13 +5,25 @@ export function chainKey(name) {
   return String(name || '').toLowerCase().split(/ - |#/)[0].replace(/[^a-z0-9]/g, '');
 }
 
+// The same chain in another town is saved as its own store: "Harris Teeter · Morehead City". The town is part of the
+// name everywhere (title, sale items, cleared marks, taps), so its chainKey differs from the plain "Harris Teeter".
+export const TOWN_MARK = ' · ';
+export const townOf = (name) => String(name || '').split(TOWN_MARK)[1]?.trim() || '';
+// "Harris Teeter · Morehead City" -> "Harris Teeter" (to say it aloud, look up coupons, compare with an ad).
+export const brandOf = (name) => String(name || '').split(TOWN_MARK)[0].split(/ - |#/)[0].trim();
+
+// Same chain, whatever the town ("Lowes Foods" / "Lowes Foods #101" / "Harris Teeter · Morehead City").
+export function sameBrand(a, b) {
+  const x = chainKey(brandOf(a));
+  const y = chainKey(brandOf(b));
+  return !!x && !!y && (x === y || x.includes(y) || y.includes(x));
+}
+// Same chain AND same town.
+export const sameStore = (a, b) => sameBrand(a, b) && chainKey(townOf(a)) === chainKey(townOf(b));
+
 export function dealsForStore(deals, storeName) {
-  const key = chainKey(storeName);
-  if (!key) return [];
-  return (deals || []).filter((d) => {
-    const dk = chainKey(d.store);
-    return dk && (dk === key || dk.includes(key) || key.includes(dk));
-  });
+  if (!chainKey(storeName)) return [];
+  return (deals || []).filter((d) => sameStore(d.store, storeName));
 }
 
 // An older "add a store" could save several chains as ONE entry ("Publix, Lowe's Foods, Walmart and Harris Teeter"),
@@ -37,7 +49,7 @@ export function splitCombinedStores(stores) {
   return { stores: out, changed };
 }
 
-function meters(lat1, lon1, lat2, lon2) {
+export function meters(lat1, lon1, lat2, lon2) {
   const R = 6371000;
   const rad = (x) => (x * Math.PI) / 180;
   const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lon2 - lon1) / 2) ** 2;
@@ -57,4 +69,30 @@ export function storeAtPosition(stores, coords, maxMeters = 400) {
     if (d < bestD) { bestD = d; best = s; }
   });
   return best && bestD <= maxMeters ? best : null;
+}
+
+// Which saved store Home is about. pos = { lat, lng, zip, town } or null when the phone's place isn't known.
+//   the store you just arrived at > the one picked on this visit > a store near you (picked before, else most tapped,
+//   else nearest) > `away`: in the US but no saved store within reach > without a place: picked before, else most tapped.
+export const NEAR_METERS = 80000;
+export function pickMainStore({ stores, here, picked, chosen, taps, pos }) {
+  const list = (stores || []).filter((s) => s && s.name);
+  const find = (name, from = list) => (name ? from.find((s) => chainKey(s.name) && chainKey(s.name) === chainKey(name)) : null) || null;
+  const mostTapped = (from) => {
+    let best = null; let n = 0;
+    from.forEach((s) => { const c = (taps && taps[String(s.name).split(/ - |#/)[0].trim().toLowerCase()]) || 0; if (c > n) { n = c; best = s; } });
+    return best;
+  };
+  const at = find(here);
+  if (at) return { store: at, isHere: true, away: false };
+  const now = find(picked);
+  if (now) return { store: now, isHere: false, away: false };
+  if (pos) {
+    const placed = list.map((s) => ({ s, lat: Number(s.lat ?? NaN), lng: Number(s.lng ?? s.lon ?? NaN) })).filter((x) => Number.isFinite(x.lat) && Number.isFinite(x.lng))
+      .map((x) => ({ s: x.s, d: meters(pos.lat, pos.lng, x.lat, x.lng) })).sort((a, b) => a.d - b.d);
+    const near = placed.filter((x) => x.d <= NEAR_METERS).map((x) => x.s);
+    if (near.length) return { store: find(chosen, near) || mostTapped(near) || near[0], isHere: false, away: false };
+    if (placed.length && pos.zip) return { store: null, isHere: false, away: true };
+  }
+  return { store: find(chosen) || mostTapped(list) || list[0] || null, isHere: false, away: false };
 }

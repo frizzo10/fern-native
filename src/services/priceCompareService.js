@@ -1,5 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { zipsByStoreName } from '../utils/storeZip';
+import { scanZip } from './scanStore';
 
 const URL = 'https://app.clickpickandcook.com/.netlify/functions/price-compare';
 
@@ -7,8 +6,7 @@ const URL = 'https://app.clickpickandcook.com/.netlify/functions/price-compare';
 export async function fetchPriceCompare({ token, item, store }) {
   let zip = '';
   try {
-    const raw = await AsyncStorage.getItem('cpc_user_stores');
-    zip = Object.values(zipsByStoreName(raw ? JSON.parse(raw) : []))[0] || '';
+    zip = await scanZip(); // where the phone is, else the first saved store's
   } catch (e) { /* no ZIP: the server searches all regions */ }
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 15000);

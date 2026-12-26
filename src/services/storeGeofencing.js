@@ -24,6 +24,7 @@ import * as Notifications from 'expo-notifications';
 import { translations } from '../constants/translations';
 import { fmtMoney, loadLedger, summarizeSince, loadWeekDeals, isStoreCleared } from '../utils/savings';
 import { dealsForStore } from '../utils/flyerStore';
+import { zipsByStoreName } from '../utils/storeZip';
 import { fetchStoreDeals } from './storeDealsService';
 import { getAuthToken } from './authToken';
 import * as SecureStore from 'expo-secure-store';
@@ -137,7 +138,7 @@ async function circularCount(name) {
       try { token = JSON.parse((await SecureStore.getItemAsync('fern_user')) || 'null')?.token || null; } catch (e) { token = null; }
     }
     if (!token) return 0;
-    const shared = await fetchStoreDeals({ token, stores: [name] });
+    const shared = await fetchStoreDeals({ token, stores: [name], zips: zipsByStoreName(await readJson('cpc_user_stores', [])) });
     return shared.reduce((n, s) => n + (Array.isArray(s?.items) ? s.items.length : 0), 0);
   } catch (e) {
     return 0;

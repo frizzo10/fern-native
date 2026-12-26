@@ -1,3 +1,5 @@
+import { townOf } from '../utils/flyerStore';
+
 const STORE_DEALS_URL = 'https://app.clickpickandcook.com/.netlify/functions/store-deals';
 
 // POST { token, stores: [names] } -> the CURRENT weekly-ad items other Fern shoppers (or this
@@ -60,6 +62,7 @@ export function sharedStoresToDeals(stores) {
         category: it.category || '',
         cookable: Boolean(it.cookable),
         isBogo: Boolean(it.isBogo),
-        store: k.store,
+        // A store saved for another town keeps its own name, so its prices stay apart.
+        store: townOf(k.requested) ? k.requested : k.store,
     })));
 }

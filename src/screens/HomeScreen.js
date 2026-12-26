@@ -7,18 +7,19 @@ import { loadWeekDeals, saveWeekDeals, isStoreCleared, couponItemName } from '..
 import { logGame } from '../utils/fernGame';
 import GameCard from '../components/home/GameCard';
 import { claimArrival, storeKey, notifyArrival } from '../services/storeGeofencing';
-import { dealsForStore, splitCombinedStores, storeAtPosition, chainKey } from '../utils/flyerStore';
+import { dealsForStore, sameBrand, splitCombinedStores, storeAtPosition, chainKey } from '../utils/flyerStore';
 import { fetchStoreDeals, sharedStoresToDeals } from '../services/storeDealsService';
 import { fetchCircularStores } from '../services/circularsService';
 import { loadScanStats, streakWeeks, pagesThisWeek, resetStorePages } from '../utils/scanStats';
-import { zipsByStoreName } from '../utils/storeZip';
-import { scanZip, subscribeStoresChanged, undoScannedStore } from '../services/scanStore';
+import { zipFromAddress, zipsByStoreName } from '../utils/storeZip';
+import { placeInStores, resolveScannedStore, scanZip, subscribeStoresChanged, undoScannedStore, whereAmI } from '../services/scanStore';
 import * as Location from 'expo-location';
 import {
   Alert,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
+  AppState,
   Platform,
   TextInput,
   TouchableWithoutFeedback,
@@ -234,6 +235,18 @@ export default function HomeScreen({ user, route }) {
   // Simple Home: sale items on hand per store chain this week ({ chain: n }), and the store the phone says you are in.
   const [circularCounts, setCircularCounts] = useState(null);
   const [hereStore, setHereStore] = useState(null);
+  // Where the phone is (only when location is already allowed), so Home shows the store in this town. Re-read when
+  // Home comes to the front and when the app returns.
+  const [myPlace, setMyPlace] = useState(null);
+  useFocusEffect(
+    React.useCallback(() => {
+      let live = true;
+      const read = () => { whereAmI().then((p) => { if (live) setMyPlace((old) => (p && old && p.lat === old.lat && p.lng === old.lng && p.zip === old.zip ? old : p)); }).catch(() => {}); };
+      read();
+      const sub = AppState.addEventListener('change', (st) => { if (st === 'active') read(); });
+      return () => { live = false; sub.remove(); };
+    }, [])
+  );
   const [isAddStoreModalOpen, setIsAddStoreModalOpen] = useState(false);
   const [storeNameInput, setStoreNameInput] = useState('');
   const [zipCodeInput, setZipCodeInput] = useState('');
@@ -890,12 +903,27 @@ export default function HomeScreen({ user, route }) {
       } catch (e) { /* ignore */ }
       if (!user?.token || !userStoresLocal.length) { if (live) setCircularCounts(counts); return; }
       try {
-        const zip = Object.values(zipsByStoreName(userStoresLocal))[0] || '';
-        const list = await fetchCircularStores({ token: user.token, zip });
-        const keep = [];
-        for (const x of list) { if (!(await isStoreCleared(x.store))) keep.push(x); }
-        for (const x of keep) { const k = chainKey(x.store); if (k) counts[k] = Math.max(counts[k] || 0, Number(x.itemCount) || 0); }
-        if (live) setSharedChains(new Set(keep.map((x) => chainKey(x.store)).filter(Boolean)));
+        // One look per area (first 3 ZIP digits): a store in another town has its own ad.
+        const firstZip = Object.values(zipsByStoreName(userStoresLocal))[0] || '';
+        const areas = new Map();
+        for (const st0 of userStoresLocal) {
+          const z = zipFromAddress(st0?.address) || firstZip;
+          const a = areas.get(z.slice(0, 3)) || { zip: z, stores: [] };
+          a.stores.push(st0);
+          areas.set(z.slice(0, 3), a);
+        }
+        const found = new Set();
+        for (const a of [...areas.values()].slice(0, 4)) {
+          const list = await fetchCircularStores({ token: user.token, zip: a.zip });
+          for (const st0 of a.stores) {
+            const k = chainKey(st0?.name);
+            const x = k && list.find((l) => sameBrand(l.store, st0.name));
+            if (!x || (await isStoreCleared(st0.name))) continue;
+            counts[k] = Math.max(counts[k] || 0, Number(x.itemCount) || 0);
+            found.add(k);
+          }
+        }
+        if (live) setSharedChains(found);
       } catch (e) { /* offline: no badges */ }
       if (live) setCircularCounts(counts);
     })();
@@ -1075,9 +1103,11 @@ export default function HomeScreen({ user, route }) {
       if (!confirmed) return;
     }
 
+    // The same chain in another town gets the town in its name, so its circular is kept apart.
+    const place = placeInStores(userStoresLocal, storeName, candidate, zipFromAddress(candidate.address) || zipCodeInput.trim(), '');
     const nextStores = [
       ...userStoresLocal,
-      { lat: candidate.lat, lng: candidate.lng, name: storeName, address: candidate.address },
+      { lat: candidate.lat, lng: candidate.lng, name: place.name || storeName, address: candidate.address },
     ];
 
     savingStoreRef.current = true;
@@ -1723,12 +1753,35 @@ export default function HomeScreen({ user, route }) {
     ]);
   };
 
+  // Other shoppers may have scanned ads in this town already: offer those stores first, one tap adds the store and
+  // opens its ad. Nothing there (or the check is slow): straight to the photo.
+  const offerSharedOrScan = async (zip) => {
+    let list = [];
+    if (zip && user?.token) {
+      list = (await Promise.race([
+        fetchCircularStores({ token: user.token, zip }).catch(() => []),
+        new Promise((r) => setTimeout(() => r([]), 5000)),
+      ])).filter((x) => Number(x.itemCount) >= 3 && !userStoresLocal.some((s) => sameBrand(s?.name, x.store) && (zipFromAddress(s?.address) || zip).slice(0, 3) === zip.slice(0, 3))).slice(0, 6);
+    }
+    if (!list.length) { askFlyerPhoto(null, zip); return; }
+    Alert.alert(t('shared_near_title'), t('shared_near_body'), [
+      ...list.map((x) => ({ text: x.store, onPress: async () => {
+        setFlyerScan({ phase: 'looking', store: x.store });
+        const r = await resolveScannedStore({ name: x.store, zip, token: user?.token, itemCount: Number(x.itemCount) }).catch(() => null);
+        setFlyerScan(null);
+        chooseFlyerStore(r?.store || { name: x.store, address: zip });
+      } })),
+      { text: t('shared_near_scan'), onPress: () => setTimeout(() => askFlyerPhoto(null, zip), 400) },
+      { text: t('cancel_btn'), style: 'cancel' },
+    ]);
+  };
+
   // Scan an ad without picking a store: Fern reads the store's name off it and adds the store. The ZIP says which
   // town's store it is; it is only asked for when the phone can't tell (no location allowed, no store saved).
   const scanNewStore = async () => {
     const zip = await scanZip();
-    if (zip || Platform.OS !== 'ios') { askFlyerPhoto(null, zip); return; }
-    const go = (v) => setTimeout(() => askFlyerPhoto(null, v), 400);
+    if (zip || Platform.OS !== 'ios') { offerSharedOrScan(zip); return; }
+    const go = (v) => setTimeout(() => offerSharedOrScan(v), 400);
     Alert.prompt(t('scan_zip_title'), t('scan_zip_sub'), [
       { text: t('scan_zip_skip'), style: 'cancel', onPress: () => go('') },
       { text: t('scan_zip_next'), onPress: (v) => { const z = String(v || '').trim(); if (/^\d{5}$/.test(z)) go(z); else setTimeout(() => Alert.alert(t('zip_code_req'), undefined, [{ text: 'OK', onPress: () => setTimeout(scanNewStore, 300) }]), 300); } },
@@ -1767,7 +1820,7 @@ export default function HomeScreen({ user, route }) {
     const lookingTimer = setTimeout(() => setFlyerScan({ phase: 'looking', store: shortName }), 800);
     let shared = [];
     try {
-      shared = await fetchStoreDeals({ token: user?.token, stores: [store?.name], zips: zipsByStoreName(userStoresLocal) });
+      shared = await fetchStoreDeals({ token: user?.token, stores: [store?.name], zips: { ...zipsByStoreName(userStoresLocal), ...zipsByStoreName([store]) } });
     } catch (e) { shared = []; }
     clearTimeout(lookingTimer);
     if (run !== lookRunRef.current) return; // the shopper tapped Skip and already went on
@@ -2878,6 +2931,7 @@ export default function HomeScreen({ user, route }) {
                 greeting={userName ? `${getGreeting(t)}, ${userName}` : getGreeting(t)}
                 stores={userStoresLocal}
                 storeTaps={storeTaps}
+                myPlace={myPlace}
                 hereStore={hereStore}
                 circularCounts={circularCounts}
                 sharedChains={sharedChains}

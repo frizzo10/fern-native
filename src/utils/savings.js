@@ -1,5 +1,6 @@
 // Savings helpers shared by Personal Shopper (flyer deals) and the Shopping screen
 // (coupon matching + the weekly "you saved" ledger).
+import { brandOf } from './flyerStore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const SALE_STOP = new Set(['fresh', 'crisp', 'sweet', 'honey', 'crowns', 'crown', 'large', 'small', 'whole', 'boneless', 'skinless', 'family', 'pack', 'value', 'select', 'premium', 'natural', 'farm', 'brand', 'organic', 'frozen', 'ground', 'lean', 'extra', 'with', 'and', 'the', 'each', 'lb', 'oz']);
@@ -285,7 +286,7 @@ const storeWords = (name) => String(name || '').toLowerCase().split(/\s[-–—|
 // dropped, and baby / pet / health & beauty coupons need a matching item on the list. Biggest first.
 export function tooGoodCoupons(coupons, { excludeIds = [], limit = 4, items = [], stores = [] } = {}) {
     const skip = new Set(excludeIds.map(String));
-    const mine = (stores || []).map((st) => storeWords(st?.name || st)).filter(Boolean);
+    const mine = (stores || []).map((st) => storeWords(brandOf(st?.name || st))).filter(Boolean);
     const storeOk = (c) => {
         const cs = storeWords(c.store);
         if (!cs || !mine.length) return true;

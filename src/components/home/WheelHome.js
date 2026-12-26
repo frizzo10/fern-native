@@ -11,7 +11,7 @@ import { LAUNCH_ALL_FREE } from '../../constants/launch';
 import { WHEEL_DISC, WHEEL_ICONS, WHEEL_WEDGES } from '../../constants/wheelIcons';
 import { tourTargetRef } from '../../services/tourTargets';
 import { openHelp } from '../../services/helpBus';
-import { chainKey } from '../../utils/flyerStore';
+import { chainKey, pickMainStore } from '../../utils/flyerStore';
 import { pagesThisWeek } from '../../utils/scanStats';
 import { storeCouponUrl } from '../trip/DigitalCouponHowTo';
 
@@ -57,6 +57,7 @@ export default function WheelHome({
   onFixStoreLocation,
   onRemoveStore,
   onAddStore,
+  myPlace, // { lat, lng, zip, town } when the phone's location is allowed
   onScanNew, // scan an ad with no store picked: the scan adds the store
   onSlice,
   tools,
@@ -73,28 +74,26 @@ export default function WheelHome({
   const { width: winW, height: winH } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [toolsOpen, setToolsOpen] = useState(false);
-  const [chosen, setChosen] = useState(null);
+  const [chosen, setChosen] = useState(null); // remembered
+  const [picked, setPicked] = useState(null); // picked since the app opened: wins even far from home
   const [tonightOpen, setTonightOpen] = useState(false);
 
   useEffect(() => { AsyncStorage.getItem(HOME_STORE_KEY).then((v) => v && setChosen(v)).catch(() => {}); }, []);
   // The 4 PM "tonight's pick" notification lands here: open the Tonight sheet.
   useEffect(() => { if (tonightOpenAt) setTonightOpen(true); }, [tonightOpenAt]);
 
+  // Travelled to another area: a store picked back there no longer holds, follow the location again.
+  const lastArea = useRef('');
+  useEffect(() => {
+    const area = String(myPlace?.zip || '').slice(0, 3);
+    if (!area) return;
+    if (lastArea.current && lastArea.current !== area) setPicked(null);
+    lastArea.current = area;
+  }, [myPlace?.zip]);
+
   // ---- Which store the wheel is about: the one you are standing in, else the one you picked, else the most tapped ----
   const list = (stores || []).filter(Boolean);
-  const findChain = (name) => list.findIndex((s) => chainKey(s.name) && chainKey(s.name) === chainKey(name));
-  let mainIdx = hereStore ? findChain(hereStore) : -1;
-  const isHere = mainIdx !== -1;
-  if (mainIdx === -1 && chosen) mainIdx = findChain(chosen);
-  if (mainIdx === -1 && list.length) {
-    mainIdx = 0;
-    let best = 0;
-    list.forEach((s, i) => {
-      const c = (storeTaps && storeTaps[String(s?.name || '').split(/ - |#/)[0].trim().toLowerCase()]) || 0;
-      if (c > best) { best = c; mainIdx = i; }
-    });
-  }
-  const main = mainIdx >= 0 ? list[mainIdx] : null;
+  const { store: main, isHere, away } = pickMainStore({ stores: list, here: hereStore, picked, chosen, taps: storeTaps, pos: myPlace });
   const status = (() => {
     const key = chainKey(main?.name);
     if (!key) return null;
@@ -120,6 +119,7 @@ export default function WheelHome({
       onPress: () => {
         const name = shortName(s, t);
         setChosen(name);
+        setPicked(name);
         AsyncStorage.setItem(HOME_STORE_KEY, name).catch(() => {});
       },
     }));
@@ -292,10 +292,11 @@ export default function WheelHome({
   let hubSub = t('wheel_scan_sub');
   let hubIcon = WHEEL_ICONS.scan;
   if (!main) { hubTitle = t('wheel_scan_first'); hubSub = t('wheel_scan_first_sub'); }
-  else if (status?.kind === 'ready') { hubTitle = t('wheel_open_title'); hubSub = status.n > 0 ? t('wheel_open_sub', { n: status.n }) : t('wheel_open_sub0'); }
-  else if (status?.kind === 'walmart') { hubTitle = t('home_store_shop_btn'); hubSub = ''; }
+  if (away) { hubTitle = t('wheel_scan_local'); hubSub = ''; }
+  if (main && status?.kind === 'ready') { hubTitle = t('wheel_open_title'); hubSub = status.n > 0 ? t('wheel_open_sub', { n: status.n }) : t('wheel_open_sub0'); }
+  else if (main && status?.kind === 'walmart') { hubTitle = t('home_store_shop_btn'); hubSub = ''; }
 
-  const statusLine = !main ? t('home_first_store_sub')
+  const statusLine = away ? t('wheel_away_line') : !main ? t('home_first_store_sub')
     : status?.kind === 'ready' ? (status.n > 0 ? t('home_store_ready_n', { n: status.n }) : t('home_store_ready'))
     : status?.kind === 'empty' ? t('home_store_not_scanned')
     : status?.kind === 'walmart' ? t('trip_flyer_walmart_title')
@@ -353,9 +354,9 @@ export default function WheelHome({
         {/* The store this Home is about: labelled so it reads as a store picker, with this week's ad status under it */}
         <View style={styles.storeBlock}>
         <Text style={styles.storeLabel}>{t('wheel_store_label')}</Text>
-        <TouchableOpacity style={styles.storePill} activeOpacity={0.85} onPress={pickStore} onLongPress={() => openStoreMenu(main)} accessibilityRole="button" accessibilityLabel={t('wheel_store_pick')} testID="home-store-pill">
+        <TouchableOpacity style={styles.storePill} activeOpacity={0.85} onPress={pickStore} onLongPress={() => main && openStoreMenu(main)} accessibilityRole="button" accessibilityLabel={t('wheel_store_pick')} testID="home-store-pill">
           {isHere ? <Ionicons name="location" size={14} color={GREEN} style={{ marginRight: 4 }} /> : null}
-          <Text style={styles.storePillText} numberOfLines={1}>{main ? shortName(main, t) : t('home_add_store_a11y')}</Text>
+          <Text style={styles.storePillText} numberOfLines={1}>{main ? shortName(main, t) : away ? (myPlace?.town || myPlace?.zip || '') : t('home_add_store_a11y')}</Text>
           <Ionicons name="chevron-down" size={14} color={DEEP} style={{ marginLeft: 4 }} />
         </TouchableOpacity>
         {statusLine ? <Text style={[styles.status, status?.kind === 'ready' ? { color: GREEN } : status?.kind === 'empty' ? { color: AMBER } : null]} numberOfLines={1}>{statusLine}</Text> : null}
@@ -419,7 +420,7 @@ export default function WheelHome({
           <TouchableOpacity
             activeOpacity={0.88}
             onPress={main ? () => onStorePress && onStorePress(main) : onScanNew}
-            onLongPress={() => openStoreMenu(main)}
+            onLongPress={() => main && openStoreMenu(main)}
             style={[styles.hub, { width: hubR * 2, height: hubR * 2, borderRadius: hubR, left: C - hubR, top: C - hubR }]}
             accessibilityRole="button"
             accessibilityLabel={hubTitle}

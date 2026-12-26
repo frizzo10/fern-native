@@ -4,6 +4,8 @@
 // goes to a web search for its own coupon sign-up page, so a changed store address never gives a dead link.
 // NOT verified from the build server (store sites block it): if a direct link ever goes stale, delete its row
 // and the store falls back to the search automatically.
+import { brandOf } from './flyerStore';
+
 const KROGER_PATH = '/savings/cl/coupons/';
 const ALBERTSONS_PATH = '/foru/coupons-deals.html';
 
@@ -24,7 +26,7 @@ const ALBERTSONS_BANNERS = [
 ];
 
 export function storeChainName(store) {
-    return String(store || '').split(/ - |#/)[0].trim();
+    return brandOf(store);
 }
 
 export function storeCouponUrl(store) {

@@ -9,17 +9,15 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from '../../constants/tokens';
 import useLanguage from '../../hooks/useLanguage';
 import { fetchCircularItems, fetchCircularStores } from '../../services/circularsService';
-import { zipsByStoreName } from '../../utils/storeZip';
+import { scanZip } from '../../services/scanStore';
 
-// The caller's own ZIP (first saved store that has one) keeps regional flyers regional.
+// Where the phone is (else the first saved store's ZIP) keeps regional flyers regional.
 async function myZip() {
     try {
-        const raw = await AsyncStorage.getItem('cpc_user_stores');
-        return Object.values(zipsByStoreName(raw ? JSON.parse(raw) : []))[0] || '';
+        return await scanZip();
     } catch (e) {
         return '';
     }
