@@ -5,8 +5,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  KeyboardAvoidingView, Platform, ActivityIndicator, Alert, ScrollView, Linking
+  KeyboardAvoidingView, Platform, ActivityIndicator, Alert, ScrollView, Linking, Image
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,14 +19,14 @@ try { AppleAuthentication = require('expo-apple-authentication'); } catch (e) { 
 
 // ── Design Tokens ────────────────────────────────────────────────────────────
 const C = {
-  forest: '#1C3A1A',
-  bright: '#2D5A27',
-  orange: '#E8651A',
-  sage: '#A8D5A2',
-  parch: '#FDFAF6',
-  ink: '#1A0E05',
-  brown: '#9C835F',
-  border: '#E8E0D0',
+  bg: '#B5C7AB',
+  bgText: '#34493A',
+  forest: '#3F5645',
+  orange: '#4E7A54', // the main button (kept its old name)
+  parch: '#F7FAF3',
+  ink: '#2F4535',
+  brown: '#5C7262',
+  border: '#C8D6BE',
 };
 
 // ── Component ────────────────────────────────────────────────────────────────
@@ -172,7 +173,8 @@ export default function LoginScreen({ onAuthSuccess, signInWithSupabase, signUpW
         >
           {/* Header */}
           <View style={s.header}>
-            <Text style={s.logo}>{t('logo')}</Text>
+            <Image source={require('../../assets/header-logo.png')} style={s.logoPic} />
+            <Text style={s.logo}>fern</Text>
             <Text style={s.tagline}>{t('tagline')}</Text>
           </View>
 
@@ -263,7 +265,7 @@ export default function LoginScreen({ onAuthSuccess, signInWithSupabase, signUpW
                     ) : null}
                     {showGoogle ? (
                       <TouchableOpacity style={s.googleBtn} onPress={() => handleSocial(signInWithGoogle)} disabled={loading} activeOpacity={0.85}>
-                        <Text style={s.googleG}>G</Text>
+                        <Ionicons name="logo-google" size={19} color="#4285F4" style={{ marginRight: 10 }} />
                         <Text style={s.googleText}>{t('auth_google_btn')}</Text>
                       </TouchableOpacity>
                     ) : null}
@@ -345,13 +347,14 @@ export default function LoginScreen({ onAuthSuccess, signInWithSupabase, signUpW
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: C.forest },
+  safe: { flex: 1, backgroundColor: C.bg },
   container: { flex: 1 },
   scroll: { flex: 1 },
   scrollContent: { flexGrow: 1, justifyContent: 'center', padding: 24 },
   header: { alignItems: 'center', marginBottom: 32 },
-  logo: { fontSize: 42, color: '#FDFAF6', fontFamily: 'PlayfairDisplay-Bold', letterSpacing: -1 },
-  tagline: { fontSize: 12, color: C.sage, letterSpacing: 1.5, marginTop: 4, fontFamily: 'Jost-Regular' },
+  logoPic: { width: 64, height: 64, marginBottom: 6 },
+  logo: { fontSize: 42, color: C.bgText, fontFamily: 'Playfair-Bold', letterSpacing: -1 },
+  tagline: { fontSize: 12, color: C.bgText, letterSpacing: 1.5, marginTop: 4, fontFamily: 'Jost-Regular' },
   card: { backgroundColor: C.parch, borderRadius: 20, padding: 20 },
   tabs: { flexDirection: 'row', backgroundColor: C.border, borderRadius: 10, padding: 3, marginBottom: 20 },
   tab: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
@@ -371,17 +374,16 @@ const s = StyleSheet.create({
   orRow: { flexDirection: 'row', alignItems: 'center', marginTop: 18, marginBottom: 14 },
   orLine: { flex: 1, height: 1, backgroundColor: C.border },
   orText: { marginHorizontal: 12, color: C.brown, fontSize: 12, fontFamily: 'Jost-Regular' },
-  appleBtn: { height: 48, width: '100%', marginBottom: 10 },
+  appleBtn: { height: 50, width: '100%', marginBottom: 10 },
   googleBtn: {
-    height: 48, borderRadius: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: C.border,
+    height: 50, borderRadius: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: C.border,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
   },
-  googleG: { fontSize: 20, color: '#4285F4', fontFamily: 'Jost-Bold', marginRight: 10 },
   googleText: { color: C.ink, fontSize: 16, fontFamily: 'Jost-SemiBold' },
   linkWrap: { alignItems: 'center', marginTop: 14 },
   link: { color: C.forest, fontSize: 13, fontFamily: 'Jost-SemiBold', textDecorationLine: 'underline' },
   helperText: { color: C.brown, fontSize: 13, fontFamily: 'Jost-Regular', lineHeight: 18, marginBottom: 12, textAlign: 'center' },
-  footer: { textAlign: 'center', color: C.sage, fontSize: 12, marginTop: 24, fontFamily: 'Jost-Regular' },
-  legal: { textAlign: 'center', color: C.sage, fontSize: 12, marginTop: 10, lineHeight: 18, fontFamily: 'Jost-Regular' },
+  footer: { textAlign: 'center', color: C.bgText, fontSize: 12, marginTop: 24, fontFamily: 'Jost-Regular' },
+  legal: { textAlign: 'center', color: C.bgText, fontSize: 12, marginTop: 10, lineHeight: 18, fontFamily: 'Jost-Regular' },
   legalLink: { textDecorationLine: 'underline', fontWeight: '700' },
 });

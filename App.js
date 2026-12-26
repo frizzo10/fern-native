@@ -1012,7 +1012,7 @@ function MainAppContent() {
     console.log(user)
     return (
       <>
-        <StatusBar style="light" />
+        <StatusBar style="dark" />
         <LoginScreen
           onAuthSuccess={() => {
             // User state is automatically updated by useAuth hook
