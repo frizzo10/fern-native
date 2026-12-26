@@ -110,7 +110,7 @@ export default function FlyerSection({ user, stores, t, weekDeals, onDealsChange
         const shortName = String(result.store).split(/ - |#/)[0].trim();
         Alert.alert(
           t('trip_flyer_other_title', { store: shortName }),
-          t('trip_flyer_other_body', { n: items.length, store: shortName }),
+          `${t('trip_flyer_other_body', { n: items.length, store: shortName })}${result.addedStore ? ` ${t('store_auto_added', { store: result.addedStore.name })}` : ''}`,
           [
             { text: t('trip_flyer_other_later'), style: 'cancel' },
             ...(onOpenStore ? [{ text: t('trip_flyer_other_view', { store: shortName }), onPress: () => onOpenStore(shortName) }] : []),

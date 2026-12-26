@@ -12,6 +12,7 @@ import { fetchStoreDeals, sharedStoresToDeals } from '../services/storeDealsServ
 import { fetchCircularStores } from '../services/circularsService';
 import { loadScanStats, streakWeeks, pagesThisWeek, resetStorePages } from '../utils/scanStats';
 import { zipsByStoreName } from '../utils/storeZip';
+import { scanZip, subscribeStoresChanged, undoScannedStore } from '../services/scanStore';
 import * as Location from 'expo-location';
 import {
   Alert,
@@ -833,6 +834,12 @@ export default function HomeScreen({ user, route }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.walletCoupons]);
 
+  // A scan added its store (or that was undone): show it here and send it to the server.
+  useEffect(() => subscribeStoresChanged((next) => {
+    setUserStoresLocal(next);
+    pushAllFromStorage().then(() => pull()).catch((e) => console.log('[stores-sync] scanned store sync failed', e?.message || e));
+  }), [pushAllFromStorage, pull]);
+
   const handleDeleteStore = async (indexToDelete) => {
     const nextStores = userStoresLocal.filter((_, index) => index !== indexToDelete);
     setUserStoresLocal(nextStores);
@@ -952,6 +959,9 @@ export default function HomeScreen({ user, route }) {
   const openAddStoreModal = () => {
     resetAddStoreForm();
     setIsAddStoreModalOpen(true);
+    // Fill in the ZIP: where the phone is, else the first saved store's.
+    const req = findReqRef.current;
+    scanZip().then((z) => { if (z && req === findReqRef.current) setZipCodeInput((v) => v || z); }).catch(() => {});
   };
 
   const closeAddStoreModal = () => {
@@ -1651,7 +1661,7 @@ export default function HomeScreen({ user, route }) {
   }, [flyerReading]);
   // Diagnostic: shows which step the flyer photo picker reached (a plain banner, not a Modal, so iOS can't drop it).
   const [flyerTrace, setFlyerTrace] = useState('');
-  const runHomeFlyerScan = async (fromCamera, forStore) => {
+  const runHomeFlyerScan = async (fromCamera, forStore, zip) => {
     let picked;
     setFlyerTrace('1. tapped, starting');
     try {
@@ -1680,7 +1690,7 @@ export default function HomeScreen({ user, route }) {
     setFlyerScan({ phase: 'working' });
     const started = Date.now();
     try {
-      const result = await scanCircular({ userId: user?.id, base64: picked.photo.base64, mimeType: picked.photo.mimeType, token: user?.token, storeName: String(forStore?.name || '').split(/ - |#/)[0].trim() });
+      const result = await scanCircular({ userId: user?.id, base64: picked.photo.base64, mimeType: picked.photo.mimeType, token: user?.token, storeName: String(forStore?.name || '').split(/ - |#/)[0].trim(), zipCode: zip || undefined });
       const items = (result.items || []).filter((i) => i.name);
       await new Promise((r) => setTimeout(r, Math.max(0, 3000 - (Date.now() - started))));
       if (!items.length) {
@@ -1689,8 +1699,9 @@ export default function HomeScreen({ user, route }) {
         return;
       }
       setScanTick((n) => n + 1);
-      setFlyerScan({ phase: 'done', count: items.length, store: String(result.store || '').trim(), game: result.game || null });
-      await new Promise((r) => setTimeout(r, 1800));
+      setFlyerScan({ phase: 'done', count: items.length, store: String(result.store || '').trim(), game: result.game || null, added: result.addedStore || null });
+      // Longer when a store was added, so there is time to read it and tap Undo.
+      await new Promise((r) => setTimeout(r, result.addedStore ? 5000 : 1800));
       setFlyerScan(null);
       navigation.navigate('Shopping', { guide: Date.now(), guideStore: String(result.store || '').trim() });
     } catch (e) {
@@ -1701,15 +1712,27 @@ export default function HomeScreen({ user, route }) {
   };
 
   const flyerSkipRef = useRef(false);
-  const askFlyerPhoto = (store) => {
+  const askFlyerPhoto = (store, zip) => {
     Alert.alert(t('trip_flyer_title'), undefined, [
-      { text: t('trip_flyer_camera'), onPress: () => { setFlyerTrace('0. camera button pressed'); runHomeFlyerScan(true, store); } },
-      { text: t('trip_flyer_library'), onPress: () => { setFlyerTrace('0. photos button pressed'); runHomeFlyerScan(false, store); } },
+      { text: t('trip_flyer_camera'), onPress: () => { setFlyerTrace('0. camera button pressed'); runHomeFlyerScan(true, store, zip); } },
+      { text: t('trip_flyer_library'), onPress: () => { setFlyerTrace('0. photos button pressed'); runHomeFlyerScan(false, store, zip); } },
       // No flyer is fine: the store's list and trip still open, just without the sale items.
-      { text: t('flyer_skip_shop'), style: 'cancel', onPress: () => {
+      { text: store?.name ? t('flyer_skip_shop') : t('cancel_btn'), style: 'cancel', onPress: () => {
         if (store?.name) navigation.navigate('Shopping', { guide: Date.now(), guideStore: String(store.name).split(/ - |#/)[0].trim() });
       } },
     ]);
+  };
+
+  // Scan an ad without picking a store: Fern reads the store's name off it and adds the store. The ZIP says which
+  // town's store it is; it is only asked for when the phone can't tell (no location allowed, no store saved).
+  const scanNewStore = async () => {
+    const zip = await scanZip();
+    if (zip || Platform.OS !== 'ios') { askFlyerPhoto(null, zip); return; }
+    const go = (v) => setTimeout(() => askFlyerPhoto(null, v), 400);
+    Alert.prompt(t('scan_zip_title'), t('scan_zip_sub'), [
+      { text: t('scan_zip_skip'), style: 'cancel', onPress: () => go('') },
+      { text: t('scan_zip_next'), onPress: (v) => { const z = String(v || '').trim(); if (/^\d{5}$/.test(z)) go(z); else setTimeout(() => Alert.alert(t('zip_code_req'), undefined, [{ text: 'OK', onPress: () => setTimeout(scanNewStore, 300) }]), 300); } },
+    ], 'plain-text', '', 'number-pad');
   };
 
   // Scan a flyer: work out which store this is for. At a saved store (GPS) -> that store; otherwise ask which store.
@@ -2863,6 +2886,7 @@ export default function HomeScreen({ user, route }) {
                 onFixStoreLocation={handleFixStoreLocation}
                 onRemoveStore={confirmDeleteStore}
                 onAddStore={openAddStoreModal}
+                onScanNew={scanNewStore}
                 onScrollLock={setWheelScrollLock}
                 previews={(() => {
                   const shopN = (storedShop || data.shopping || []).filter((it) => !it.checked).length;
@@ -3355,6 +3379,11 @@ export default function HomeScreen({ user, route }) {
                 </TouchableOpacity>
               </View>
 
+              <TouchableOpacity style={[styles.addStoreSaveBtn, { marginTop: 0, marginBottom: 6 }]} activeOpacity={0.85} testID="add-store-scan" onPress={() => { closeAddStoreModal(); setTimeout(scanNewStore, 500); }}>
+                <Text style={[styles.addStoreSaveBtnText, { fontSize: 16 }]}>{`📷 ${t('add_store_scan_btn')}`}</Text>
+              </TouchableOpacity>
+              <Text style={{ fontFamily: 'Jost-Medium', fontSize: 14, lineHeight: 19, color: '#55695A', textAlign: 'center', marginBottom: 14 }}>{t('add_store_scan_sub')}</Text>
+
               <Text style={styles.addStoreFieldLabel}>{t('pick_your_store')}</Text>
               <View style={styles.addStorePresetRow}>
                 {STORE_PRESETS.map((label) => {
@@ -3477,6 +3506,15 @@ export default function HomeScreen({ user, route }) {
               <Text style={{ color: '#DDE7D5', fontFamily: 'Jost-Medium', fontSize: 16, textAlign: 'center', marginTop: 8 }}>
                 {flyerScan.store ? t('flyer_scanned_found_store', { n: flyerScan.count, store: flyerScan.store }) : t('flyer_scanned_found', { n: flyerScan.count })}
               </Text>
+              {flyerScan.added ? (
+                <View style={{ marginTop: 22, alignItems: 'center' }}>
+                  <Text style={{ color: '#fff', fontFamily: 'Jost-Bold', fontSize: 18, textAlign: 'center' }}>{t('store_auto_added', { store: flyerScan.added.name })}</Text>
+                  {flyerScan.added.lat ? <Text style={{ color: '#DDE7D5', fontFamily: 'Jost-Medium', fontSize: 14, textAlign: 'center', marginTop: 4 }}>{flyerScan.added.address}</Text> : null}
+                  <TouchableOpacity testID="store-added-undo" onPress={() => { const st = flyerScan.added; setFlyerScan((f) => (f ? { ...f, added: null } : f)); undoScannedStore(st).catch(() => {}); }} style={{ marginTop: 14, minHeight: 44, paddingHorizontal: 22, justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: '#DDE7D5' }}>
+                    <Text style={{ color: '#fff', fontFamily: 'Jost-Bold', fontSize: 15 }}>{t('store_auto_undo')}</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
             </>
           ) : !flyerScan ? null : (
             <>

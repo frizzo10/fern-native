@@ -57,6 +57,7 @@ export default function WheelHome({
   onFixStoreLocation,
   onRemoveStore,
   onAddStore,
+  onScanNew, // scan an ad with no store picked: the scan adds the store
   onSlice,
   tools,
   libraryItems,
@@ -114,7 +115,6 @@ export default function WheelHome({
     Alert.alert(shortName(s, t), undefined, buttons);
   };
   const pickStore = () => {
-    if (!list.length) { onAddStore && onAddStore(); return; }
     const buttons = list.map((s) => ({
       text: shortName(s, t),
       onPress: () => {
@@ -123,9 +123,10 @@ export default function WheelHome({
         AsyncStorage.setItem(HOME_STORE_KEY, name).catch(() => {});
       },
     }));
-    buttons.push({ text: t('home_add_store_a11y'), onPress: () => setTimeout(() => onAddStore && onAddStore(), 400) });
+    buttons.push({ text: t('wheel_scan_new'), onPress: () => setTimeout(() => onScanNew && onScanNew(), 400) });
+    buttons.push({ text: t('wheel_type_store'), onPress: () => setTimeout(() => onAddStore && onAddStore(), 400) });
     buttons.push({ text: t('cancel_btn'), style: 'cancel' });
-    Alert.alert(t('wheel_store_pick'), t('wheel_store_hold'), buttons);
+    Alert.alert(list.length ? t('wheel_store_pick') : t('home_add_store_a11y'), list.length ? t('wheel_store_hold') : undefined, buttons);
   };
 
   // ---- Size: the wheel fills what is left of the screen ----
@@ -277,7 +278,7 @@ export default function WheelHome({
   const unspin = rot.interpolate({ inputRange: [-360, 360], outputRange: ['360deg', '-360deg'] });
 
   // ---- Swipe up for the weekly ad ----
-  const openAd = () => { if (main) onStorePress && onStorePress(main); else onAddStore && onAddStore(); };
+  const openAd = () => { if (main) onStorePress && onStorePress(main); else onScanNew && onScanNew(); };
   const openAdRef = useRef(openAd);
   openAdRef.current = openAd;
   const swipe = useMemo(() => PanResponder.create({
@@ -290,7 +291,7 @@ export default function WheelHome({
   let hubTitle = t('wheel_scan_title');
   let hubSub = t('wheel_scan_sub');
   let hubIcon = WHEEL_ICONS.scan;
-  if (!main) { hubTitle = t('wheel_add_store_title'); hubSub = t('wheel_add_store_sub'); }
+  if (!main) { hubTitle = t('wheel_scan_first'); hubSub = t('wheel_scan_first_sub'); }
   else if (status?.kind === 'ready') { hubTitle = t('wheel_open_title'); hubSub = status.n > 0 ? t('wheel_open_sub', { n: status.n }) : t('wheel_open_sub0'); }
   else if (status?.kind === 'walmart') { hubTitle = t('home_store_shop_btn'); hubSub = ''; }
 
@@ -417,14 +418,14 @@ export default function WheelHome({
 
           <TouchableOpacity
             activeOpacity={0.88}
-            onPress={main ? () => onStorePress && onStorePress(main) : onAddStore}
+            onPress={main ? () => onStorePress && onStorePress(main) : onScanNew}
             onLongPress={() => openStoreMenu(main)}
             style={[styles.hub, { width: hubR * 2, height: hubR * 2, borderRadius: hubR, left: C - hubR, top: C - hubR }]}
             accessibilityRole="button"
             accessibilityLabel={hubTitle}
             testID="home-store-card"
           >
-            {main ? <Image source={hubIcon} style={{ width: hubR * 0.58, height: hubR * 0.58, marginBottom: 1 }} resizeMode="contain" /> : <Ionicons name="add-circle-outline" size={hubR * 0.4} color={CREAM} />}
+            <Image source={hubIcon} style={{ width: hubR * 0.58, height: hubR * 0.58, marginBottom: 1 }} resizeMode="contain" />
             <Text style={[styles.hubTitle, { fontSize: Math.round(hubR * 0.19), lineHeight: Math.round(hubR * 0.22) }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>{hubTitle}</Text>
             {hubSub ? <Text style={[styles.hubSub, { fontSize: Math.max(9, Math.round(hubR * 0.11)), maxWidth: hubR * 1.6 }]} numberOfLines={1} adjustsFontSizeToFit>{hubSub}</Text> : null}
           </TouchableOpacity>

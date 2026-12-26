@@ -1,4 +1,4 @@
-import { defaultScanZip } from '../utils/storeZip';
+import { addScannedStore, scanZip } from './scanStore';
 import { logApiResponse } from '../utils/apiLogger';
 import { archiveCircularScan } from '../utils/circularHistory';
 import { recordScan, streakWeeks, pagesThisWeek } from '../utils/scanStats';
@@ -310,7 +310,7 @@ async function scanDirect(send) {
 }
 
 export async function scanCircular({ userId, base64, mimeType, token, zipCode, storeName: pickedStore }) {
-    const zip = zipCode || (await defaultScanZip());
+    const zip = zipCode || (await scanZip(pickedStore));
     const send = () => fetch(SCAN_CIRCULAR_URL, {
         signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(60000) : undefined,
         method: 'POST',
@@ -367,8 +367,13 @@ export async function scanCircular({ userId, base64, mimeType, token, zipCode, s
         }
     } catch (e) { game = null; }
 
+    // A store that isn't saved yet is added by itself (its name is on the ad). Never fails the scan.
+    let addedStore = null;
+    try { addedStore = await addScannedStore({ name: storeName, zip, token, itemCount: items.filter((i) => i.name).length }); } catch (e) { console.log('[scan-circular] could not add the store', e?.message || e); }
+
     return {
         store: storeName,
+        addedStore,
         validDates: json?.validDates ? String(json.validDates).trim() : '',
         headline: json?.headline ? String(json.headline).trim() : '',
         sectionsFound: Array.isArray(json?.sectionsFound) ? json.sectionsFound : [],
