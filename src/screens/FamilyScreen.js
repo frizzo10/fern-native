@@ -24,14 +24,13 @@ import ChatSheetModal from '../components/modals/ChatSheetModal';
 import { useAiRecipeCollection } from '../hooks/useAiRecipeCollection';
 import { fetchMealPlanRecipeDetail, fetchDinnerIdeas } from '../services/mealPlanRecipeService';
 import { fetchRecipeImage } from '../utils/recipeImage';
-import { DAY_ABBREVIATIONS, parseDateKey, buildRollingWeekDateKeys, normalizeSlot, formatDayLabel, dateToKey } from '../utils/familyDates';
+import { dayAbbrev, monthAbbrev, dayLabel as showDay, parseDateKey, buildRollingWeekDateKeys, normalizeSlot, formatDayLabel, dateToKey } from '../utils/familyDates';
 import { FAMILY_PLAN_SYSTEM_PROMPT, FAMILY_PLAN_AUTO_OPENER } from '../constants/familyPlanPrompts';
 import { addToSlot } from '../utils/onePerSlot';
 import { createPlanShareLink } from '../services/shareService';
 import MenuPaperModal from '../components/modals/MenuPaperModal';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
-const MONTH_ABBREVIATIONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export default function FamilyScreen({ user }) {
     const { t, locale } = useLanguage();
@@ -235,8 +234,8 @@ export default function FamilyScreen({ user }) {
     const missingMealsCount = (breakfastEntries.length ? 0 : 1) + (lunchEntries.length ? 0 : 1) + (dinnerEntries.length ? 0 : 1);
 
     const dayOptions = [
-        ...dateKeys.map((dateKey) => ({ dateKey, label: formatDayLabel(dateKey) })),
-        ...(farKey ? [{ dateKey: farKey, label: `${formatDayLabel(farKey).split(' ')[0]} ${MONTH_ABBREVIATIONS[parseDateKey(farKey).getMonth()]} ${parseDateKey(farKey).getDate()}` }] : []),
+        ...dateKeys.map((dateKey) => ({ dateKey, label: showDay(dateKey) })),
+        ...(farKey ? [{ dateKey: farKey, label: `${showDay(farKey).split(' ')[0]} ${monthAbbrev(parseDateKey(farKey))} ${parseDateKey(farKey).getDate()}` }] : []),
     ];
     const activitiesThisWeek = activitiesLocal.filter((activity) => dateKeys.includes(activity?.dateKey));
     const selectedDayActivities = activitiesLocal.filter((activity) => activity?.dateKey === selectedDateKey);
@@ -433,7 +432,7 @@ export default function FamilyScreen({ user }) {
             const meals = (mealPlanLocal[key] || [])
                 .filter((m) => m && m.title)
                 .map((m) => ({ slot: m.slot || 'Dinner', title: m.title, emoji: m.emoji || '' }));
-            return { label: `${DAY_ABBREVIATIONS[d.getDay()]} ${d.getDate()}`, meals };
+            return { label: `${dayAbbrev(d)} ${d.getDate()}`, meals };
         }).filter((d) => d.meals.length);
         if (!days.length) {
             Alert.alert(t('share_week_empty'));
@@ -627,10 +626,10 @@ export default function FamilyScreen({ user }) {
                     <>
                         {farDate ? (
                             <View style={[styles.dayStripOuter, { alignItems: 'center', paddingVertical: 10 }]}>
-                                <Text style={styles.dayAbbrev}>{DAY_ABBREVIATIONS[farDate.getDay()]}</Text>
+                                <Text style={styles.dayAbbrev}>{dayAbbrev(farDate)}</Text>
                                 <View style={styles.dayDateRow}>
                                     <Text style={styles.dayDateNum}>{farDate.getDate()}</Text>
-                                    <Text style={styles.dayMonth}>{`${MONTH_ABBREVIATIONS[farDate.getMonth()]} ${farDate.getFullYear()}`}</Text>
+                                    <Text style={styles.dayMonth}>{`${monthAbbrev(farDate)} ${farDate.getFullYear()}`}</Text>
                                 </View>
                                 <TouchableOpacity style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 }} onPress={backToWeek} accessibilityRole="button">
                                     <Text style={{ fontFamily: 'Jost-Bold', fontSize: 15, color: '#4E7A54' }}>{`‹ ${t('family_cal_back')}`}</Text>
@@ -662,10 +661,10 @@ export default function FamilyScreen({ user }) {
                                             </TouchableOpacity>
 
                                             <View style={styles.dayCenter}>
-                                                <Text style={styles.dayAbbrev}>{DAY_ABBREVIATIONS[date.getDay()]}</Text>
+                                                <Text style={styles.dayAbbrev}>{dayAbbrev(date)}</Text>
                                                 <View style={styles.dayDateRow}>
                                                     <Text style={styles.dayDateNum}>{date.getDate()}</Text>
-                                                    <Text style={styles.dayMonth}>{MONTH_ABBREVIATIONS[date.getMonth()]}</Text>
+                                                    <Text style={styles.dayMonth}>{monthAbbrev(date)}</Text>
                                                 </View>
                                             </View>
 
@@ -818,7 +817,7 @@ export default function FamilyScreen({ user }) {
                 visible={Boolean(addMealModal)}
                 slotLabel={addMealModal?.slotLabel}
                 dayActivities={addMealModal ? (activitiesLocal || []).filter((a) => a.dateKey === addMealModal.dateKey) : []}
-                dayLabel={addMealModal ? formatDayLabel(addMealModal.dateKey) : ''}
+                dayLabel={addMealModal ? showDay(addMealModal.dateKey) : ''}
                 savedRecipes={data.recipes}
                 token={user?.token}
                 userId={user?.id}

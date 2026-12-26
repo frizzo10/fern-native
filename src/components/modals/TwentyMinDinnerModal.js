@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { termLabel } from '../../utils/terms';
 import RecipePhoto from '../RecipePhoto';
 import {
     Image,
@@ -142,7 +143,7 @@ export default function TwentyMinDinnerModal({
                                                     </View>
                                                     {recipe.cuisine ? (
                                                         <View style={styles.cuisinePill}>
-                                                            <Text style={styles.cuisinePillText}>{recipe.cuisine}</Text>
+                                                            <Text style={styles.cuisinePillText}>{termLabel(recipe.cuisine)}</Text>
                                                         </View>
                                                     ) : null}
                                                 </View>

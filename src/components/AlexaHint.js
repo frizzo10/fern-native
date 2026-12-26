@@ -1,6 +1,7 @@
 // One-line Alexa hint with a close (x). Used on the shopping list and in the recipe viewer.
 // `onPress` decides what a tap does (open setup, or copy the phrase); the x hides every hint.
 import React, { useEffect, useState } from 'react';
+import { say } from '../utils/lang';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import useEntitlement from '../hooks/useEntitlement';
 import { FEATURE_TIERS } from '../constants/featureAccess';
@@ -24,7 +25,7 @@ export default function AlexaHint({ text, onPress, style }) {
       <TouchableOpacity style={{ flex: 1 }} activeOpacity={0.8} onPress={onPress} accessibilityRole="button">
         <Text style={s.text}>🔊 {text}</Text>
       </TouchableOpacity>
-      <TouchableOpacity onPress={() => { setOff(true); writeFlag(ALEXA_HINT_OFF_KEY, 'off'); }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityRole="button" accessibilityLabel="Close">
+      <TouchableOpacity onPress={() => { setOff(true); writeFlag(ALEXA_HINT_OFF_KEY, 'off'); }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityRole="button" accessibilityLabel={say('Close', 'Cerrar')}>
         <Text style={s.x}>✕</Text>
       </TouchableOpacity>
     </View>

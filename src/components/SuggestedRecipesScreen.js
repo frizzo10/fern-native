@@ -1,4 +1,5 @@
 import React from 'react';
+import { termLabel } from '../utils/terms';
 import RecipePhoto from './RecipePhoto';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import useLanguage from '../hooks/useLanguage';
@@ -124,7 +125,7 @@ export default function SuggestedRecipesScreen({
                                 <View style={styles.recipeInfo}>
                                     <Text style={styles.recipeTitle} numberOfLines={2}>{entry.recipe.title}</Text>
                                     <Text style={styles.recipeMeta} numberOfLines={1}>
-                                        {[entry.recipe.cuisine, entry.recipe.mealType, entry.recipe.time ? `⏱ ${entry.recipe.time}` : null]
+                                        {[termLabel(entry.recipe.cuisine), termLabel(entry.recipe.mealType), entry.recipe.time ? `⏱ ${entry.recipe.time}` : null]
                                             .filter(Boolean)
                                             .join(' · ')}
                                     </Text>

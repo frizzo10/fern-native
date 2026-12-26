@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { canonTerm, termLabel } from '../../utils/terms';
 import { Keyboard, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import useLanguage from '../../hooks/useLanguage';
 import { pickFirst } from '../../utils/recipeNormalize';
@@ -108,7 +109,7 @@ export default function SaveToCookbookModal({
             let saved = [];
             try { saved = JSON.parse(raw || '[]'); } catch (e) { saved = []; }
             const list = customMealTypes(saved);
-            if (initialMealType && !MEAL_TYPE_OPTIONS.includes(initialMealType) && !list.includes(initialMealType)) list.push(initialMealType);
+            if (initialMealType && !MEAL_TYPE_OPTIONS.includes(canonTerm(initialMealType)) && !list.includes(initialMealType)) list.push(initialMealType);
             if (alive) setExtraMeals(list);
         }).catch(() => {});
         return () => { alive = false; };
@@ -117,11 +118,11 @@ export default function SaveToCookbookModal({
     useEffect(() => {
         if (!visible) return;
         setBookId(initialBookId || MY_RECIPES_ID);
-        const isKnownCuisine = CUISINE_OPTIONS.includes(initialCuisine);
-        setCuisine(isKnownCuisine ? initialCuisine : (initialCuisine ? CUISINE_OTHER_VALUE : ''));
+        const isKnownCuisine = CUISINE_OPTIONS.includes(canonTerm(initialCuisine));
+        setCuisine(isKnownCuisine ? canonTerm(initialCuisine) : (initialCuisine ? CUISINE_OTHER_VALUE : ''));
         setCustomCuisine(!isKnownCuisine ? (initialCuisine || '') : '');
         // A meal type that is not in the fixed list is still shown as itself (it joins the list below).
-        setMealType(initialMealType || '');
+        setMealType(canonTerm(initialMealType || ''));
         setCustomMeal('');
         setActiveField(null);
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -137,12 +138,12 @@ export default function SaveToCookbookModal({
         ...(Array.isArray(books) ? books.map(normalizeBookOption) : []),
     ];
     const cuisineOptions = [
-        ...CUISINE_OPTIONS.map((c) => ({ value: c, label: c })),
+        ...CUISINE_OPTIONS.map((c) => ({ value: c, label: termLabel(c) })),
         { value: CUISINE_OTHER_VALUE, label: t('cuisine_other_option') },
     ];
     const mealTypeOptions = [
-        ...MEAL_TYPE_OPTIONS.map((m) => ({ value: m, label: m })),
-        ...extraMeals.filter((m) => !MEAL_TYPE_OPTIONS.includes(m)).map((m) => ({ value: m, label: `★ ${m}` })),
+        ...MEAL_TYPE_OPTIONS.map((m) => ({ value: m, label: termLabel(m) })),
+        ...extraMeals.filter((m) => !MEAL_TYPE_OPTIONS.includes(m)).map((m) => ({ value: m, label: `★ ${termLabel(m)}` })),
         { value: CUISINE_OTHER_VALUE, label: t('cuisine_other_option') },
     ];
 
@@ -157,7 +158,7 @@ export default function SaveToCookbookModal({
     // A typed type that is already a choice (any case, "Soups" = "Soup") uses that choice,
     // so the same type is never saved twice under two spellings.
     const canon = (typed, choices) => {
-        const v = String(typed || '').replace(/\s+/g, ' ').trim();
+        const v = canonTerm(typed);
         if (!v) return '';
         const k = v.toLowerCase();
         const ks = k.replace(/(es|s)$/, '');
@@ -166,7 +167,7 @@ export default function SaveToCookbookModal({
             return ck === k || ck.replace(/(es|s)$/, '') === ks;
         });
         if (hit) return hit;
-        return v.replace(/\b\w/g, (ch) => ch.toUpperCase());
+        return v.replace(/(^|\s)\S/g, (ch) => ch.toUpperCase());
     };
 
     const handleSave = () => {

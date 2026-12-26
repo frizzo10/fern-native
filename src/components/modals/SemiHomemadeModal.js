@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { termLabel } from '../../utils/terms';
 import RecipePhoto from '../RecipePhoto';
 import {
     ActivityIndicator,
@@ -135,7 +136,7 @@ export default function SemiHomemadeModal({
                                     {result.tagline ? <Text style={styles.resultTagline}>{result.tagline}</Text> : null}
                                     <View style={styles.resultMetaRow}>
                                         {result.time ? <Text style={styles.resultMetaText}>{`⏱ ${result.time}`}</Text> : null}
-                                        {result.difficulty ? <Text style={styles.resultMetaText}>{`🎯 ${result.difficulty}`}</Text> : null}
+                                        {result.difficulty ? <Text style={styles.resultMetaText}>{`🎯 ${termLabel(result.difficulty)}`}</Text> : null}
                                         <Text style={styles.resultMetaText}>{`🍽 ${t('semi_homemade_serves_label', { count: result.servings })}`}</Text>
                                     </View>
                                 </View>

@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { dateLang } from '../utils/lang';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const PREFIX = 'fern-activity-';
@@ -53,7 +54,7 @@ export async function scheduleActivityReminders(activities, copy) {
       const id = PREFIX + when.getTime() + '-' + String(a.label || '').slice(0, 24);
       if (seen[id]) continue;
       seen[id] = true;
-      const timeText = start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      const timeText = start.toLocaleTimeString(dateLang(), { hour: 'numeric', minute: '2-digit' });
       await Notifications.scheduleNotificationAsync({
         identifier: id,
         content: {

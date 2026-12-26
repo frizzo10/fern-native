@@ -8,7 +8,7 @@ import AutopilotWorking from '../AutopilotWorking';
 import MealPlannerImage from '../MealPlannerImage';
 import { playWorkSound, startTicking, stopTicking } from '../../utils/workSounds';
 import { emitAgentChange } from '../../services/fernAgent';
-import { buildRollingWeekDateKeys, formatDayLabel } from '../../utils/familyDates';
+import { buildRollingWeekDateKeys, dayLabel } from '../../utils/familyDates';
 import { draftWeek, applyWeek, addPlannedActivities, mealIngredients, addExtraItems, existingDinners, explainDinners, suggestAlternatives, savedRecipeList } from '../../services/autopilot';
 
 async function readJson(key, fallback) {
@@ -277,7 +277,7 @@ export default function AutopilotTourModal({ visible, user, pushChangedFromStora
     beginWork([t('autopilot_work_read_plans'), t('autopilot_work_calendar')]);
     try {
       await goStage(1);
-      const activities = ready.flatMap((p) => p.days.map((d) => ({ day_offset: d, label: p.label, emoji: p.emoji, start: '', end: '', dayLabel: formatDayLabel(weekKeys[d]) })));
+      const activities = ready.flatMap((p) => p.days.map((d) => ({ day_offset: d, label: p.label, emoji: p.emoji, start: '', end: '', dayLabel: dayLabel(weekKeys[d]) })));
       const skipDinners = [...new Set(ready.filter((p) => p.noDinner).flatMap((p) => p.days))];
       await addPlannedActivities(activities, env());
       emitAgentChange();
@@ -370,7 +370,7 @@ export default function AutopilotTourModal({ visible, user, pushChangedFromStora
                       <View style={s.chipRow}>
                         {weekKeys.map((k, d) => {
                           const on = p.days.includes(d);
-                          return <TouchableOpacity key={k} style={[s.dayChip, on && s.actChipOn]} activeOpacity={0.85} onPress={() => toggleDay(p.label, d)}><Text style={[s.actChipText, on && s.actChipTextOn]}>{d === 0 ? t('psp_today') : formatDayLabel(k)}</Text></TouchableOpacity>;
+                          return <TouchableOpacity key={k} style={[s.dayChip, on && s.actChipOn]} activeOpacity={0.85} onPress={() => toggleDay(p.label, d)}><Text style={[s.actChipText, on && s.actChipTextOn]}>{d === 0 ? t('psp_today') : dayLabel(k)}</Text></TouchableOpacity>;
                         })}
                       </View>
                     </View>

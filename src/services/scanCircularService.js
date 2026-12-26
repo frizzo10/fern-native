@@ -1,4 +1,5 @@
 import { resolveScannedStore, scanZip } from './scanStore';
+import { say } from '../utils/lang';
 import { brandOf, sameBrand } from '../utils/flyerStore';
 import { logApiResponse } from '../utils/apiLogger';
 import { archiveCircularScan } from '../utils/circularHistory';
@@ -63,7 +64,7 @@ async function postToAi(payload) {
 
         return await res.json();
     } catch (e) {
-        if (e?.name === 'AbortError') throw new Error('The recipe request timed out');
+        if (e?.name === 'AbortError') throw new Error(say('The recipe request timed out', 'La receta tardó demasiado'));
         throw e;
     } finally {
         if (timer) clearTimeout(timer);
@@ -242,7 +243,7 @@ async function scanViaBackground(payload) {
         } catch (e) {
             console.log('[scan-circular] photo upload failed:', e?.message || e);
             // A timeout means the connection is too slow to send the photo; the direct request would hang the same way, so say so.
-            if (/timed out/.test(String(e?.message))) throw new Error(`Couldn't send the photo (${e.message}). Check your Wi-Fi or signal and try again.`);
+            if (/timed out/.test(String(e?.message))) throw new Error(say(`Couldn't send the photo (${e.message}). Check your Wi-Fi or signal and try again.`, `No se pudo enviar la foto (${e.message}). Revisa tu Wi-Fi o señal e inténtalo de nuevo.`));
         }
         if (!url) return null;
         const { imageData, ...rest } = payload;
@@ -288,7 +289,7 @@ async function scanViaBackground(payload) {
             if (++misses > 8) return null;
         }
     }
-    throw new Error('Scan took too long');
+    throw new Error(say('Scan took too long', 'El escaneo tardó demasiado'));
 }
 
 async function scanDirect(send) {

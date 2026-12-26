@@ -10,6 +10,9 @@ const PLACEHOLDERS = new Set([
     'no ingredients listed yet',
     'no method steps listed yet',
     'no description yet.',
+    'todavía no hay ingredientes',
+    'todavía no hay pasos',
+    'sin descripción todavía.',
 ]);
 
 function realLines(list) {

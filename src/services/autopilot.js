@@ -5,7 +5,7 @@
 // so what the card says happened is what happened. Runs at most once per local day (`fern_autopilot_last`).
 import { mergedDietary } from './householdService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { buildRollingWeekDateKeys, dateToKey, formatDayLabel } from '../utils/familyDates';
+import { buildRollingWeekDateKeys, dateToKey, formatDayLabel, dayLabel as showDay } from '../utils/familyDates';
 import { loadWeekDeals } from '../utils/savings';
 import { pickStarDeals } from '../utils/starDeals';
 import { executeAgentActions } from './fernAgent';
@@ -97,7 +97,7 @@ export async function draftWeek({ user, locale, onStep, avoid = [], replan = fal
     instructions: Array.isArray(m?.instructions) ? m.instructions.map(String).filter(Boolean).slice(0, 10) : [],
     why: String(m?.why || '').trim().slice(0, 220),
   })).filter((m) => m.title && allowed.has(m.day_offset) && !seen.has(m.day_offset) && seen.add(m.day_offset))
-    .map((m) => ({ ...m, dayLabel: formatDayLabel(keys[m.day_offset]) }))
+    .map((m) => ({ ...m, dayLabel: showDay(keys[m.day_offset]) }))
     .sort((a, b) => a.day_offset - b.day_offset);
   return { summary: String(parsed?.summary || '').trim(), meals };
 }
@@ -130,7 +130,7 @@ export async function mealIngredients(meal) {
   const lc = (x) => String(x || '').trim().toLowerCase();
   const own = (Array.isArray(saved) ? saved : []).find((r) => lc(r?.title) === lc(meal.title));
   const norm = own ? normalizeRecipe(own, 0) : null;
-  const real = (a) => (Array.isArray(a) ? a : []).map((x) => String(x || '').trim()).filter((x) => x && !/^No (ingredients|method steps) listed yet$/i.test(x));
+  const real = (a) => (Array.isArray(a) ? a : []).map((x) => String(x || '').trim()).filter((x) => x && !/^(No (ingredients|method steps) listed yet|Todavía no hay (ingredientes|pasos))$/i.test(x));
   const ownIng = norm ? real(norm.ingredients) : [];
   const raw = own && Array.isArray(own.ingredients) && own.ingredients.length ? own.ingredients : meal.ingredients || [];
   const lines = raw.map((x) => (typeof x === 'string' ? x : [x?.amount, x?.unit, x?.item || x?.name].filter(Boolean).join(' '))).map((x) => String(x).trim()).filter(Boolean);
@@ -158,7 +158,7 @@ export async function parsePlans({ text, user, locale }) {
   const parsed = parseLoose(d?.content?.[0]?.text ?? d?.data?.content?.[0]?.text ?? '');
   const ok = (n) => Number.isInteger(Number(n)) && Number(n) >= 0 && Number(n) <= 6;
   const activities = (Array.isArray(parsed?.activities) ? parsed.activities : []).filter((a) => a?.label && ok(a.day_offset))
-    .slice(0, 10).map((a) => ({ day_offset: Number(a.day_offset), label: String(a.label).slice(0, 60), emoji: a.emoji || '📌', start: String(a.start || ''), end: String(a.end || ''), dayLabel: formatDayLabel(keys[Number(a.day_offset)]) }));
+    .slice(0, 10).map((a) => ({ day_offset: Number(a.day_offset), label: String(a.label).slice(0, 60), emoji: a.emoji || '📌', start: String(a.start || ''), end: String(a.end || ''), dayLabel: showDay(keys[Number(a.day_offset)]) }));
   const skipDinners = (Array.isArray(parsed?.skipDinners) ? parsed.skipDinners : []).filter(ok).map(Number);
   return { activities, skipDinners };
 }
@@ -187,7 +187,7 @@ export async function existingDinners(avoid = []) {
   keys.forEach((k, i) => {
     if (skip.has(i)) return;
     const m = (Array.isArray(plan[k]) ? plan[k] : []).find((x) => String(x?.slot || 'Dinner').toLowerCase() === 'dinner');
-    if (m?.title) out.push({ day_offset: i, dayLabel: formatDayLabel(k), title: String(m.title), emoji: m.emoji || '🍽️', sides: Array.isArray(m.sides) ? m.sides.slice(0, 2) : [], ingredients: [] });
+    if (m?.title) out.push({ day_offset: i, dayLabel: showDay(k), title: String(m.title), emoji: m.emoji || '🍽️', sides: Array.isArray(m.sides) ? m.sides.slice(0, 2) : [], ingredients: [] });
   });
   return out;
 }

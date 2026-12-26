@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { termLabel } from '../../utils/terms';
 import RecipePhoto from '../RecipePhoto';
 import {
     Image,
@@ -159,7 +160,7 @@ export default function LeftoverMagicModal({
                                                         ? styles.difficultyMedium
                                                         : styles.difficultyAmbitious
                                                 ]}>
-                                                    <Text style={styles.difficultyText}>{recipe.difficulty}</Text>
+                                                    <Text style={styles.difficultyText}>{termLabel(recipe.difficulty)}</Text>
                                                 </View>
                                             </View>
 

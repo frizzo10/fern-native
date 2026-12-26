@@ -1,6 +1,7 @@
 import React, { createContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { translations } from '../constants/translations';
+import { setLang } from '../utils/lang';
 
 export const LanguageContext = createContext();
 
@@ -13,6 +14,7 @@ export function LanguageProvider({ children }) {
       try {
         const savedLanguage = await AsyncStorage.getItem('fern_user_locale');
         if (savedLanguage === 'en' || savedLanguage === 'es') {
+          setLang(savedLanguage);
           setLocale(savedLanguage);
         }
       } catch (e) {
@@ -27,6 +29,7 @@ export function LanguageProvider({ children }) {
   const changeLanguage = useCallback(async (newLocale) => {
     if (newLocale !== 'en' && newLocale !== 'es') return;
     try {
+      setLang(newLocale);
       setLocale(newLocale);
       await AsyncStorage.setItem('fern_user_locale', newLocale);
     } catch (e) {

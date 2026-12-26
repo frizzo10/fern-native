@@ -8,7 +8,9 @@
 // She never writes anything herself: the model returns `actions`, this file performs them against the same storage
 // keys the screens use, so what she says she did is what was done.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { buildDateKeys, parseDateKey, formatDayLabel } from '../utils/familyDates';
+import { buildDateKeys, parseDateKey, formatDayLabel, dayLabel } from '../utils/familyDates';
+import { say, isEs, plain } from '../utils/lang';
+import { canonSlot, slotWord as slotSay } from '../utils/terms';
 
 // How far ahead Fern can plan (days, today included). Family Hub's strip still shows 7; days past it open
 // Family Hub's single-date view.
@@ -124,12 +126,19 @@ const APP_TOPIC = /\b(app|does it|does this|can this|is there|does fern|support|
 const DEAL_TOPIC = /\b(sale|sales|deal|deals|circular|flyer|ad|bogo|cheap|price|prices|discount|special|save|saving|savings|coupon|coupons|on sale|buy one)\b/i;
 const COUPON_TOPIC = /\b(coupon|coupons|digital|wallet|clip|clipped|redeem|savings?|code)\b/i;
 
+// The same topics asked in Spanish (matched without accents), so a Spanish question gets the sale items and the app map too.
+const APP_TOPIC_ES = /\b(aplicacion|app|puedes|puede|se puede|hay|opcion|musica|modo|papel|automatic\w*|calendario|fotos?|limites?|importar|idioma|ingles|espanol|privacidad|borrar|gratis|cuesta|cuanto|donde|como|herramientas?|funcion(es)?|ajustes?|cuenta|notificacion(es)?|alertas?|voz|compartir|ayuda|escanear|folleto|perfil|recetario|libros? de cocina|cartera|alexa|charcuteria|vino|nutricion|nevera|refrigerador|sobras|presupuesto|menu|llevame|abre|abrir|muestrame|ensename|barat\w*|comparar?|precios?|rueda|historial)\b/;
+const DEAL_TOPIC_ES = /\b(ofertas?|folletos?|circular|anuncios?|barat\w*|precios?|descuentos?|especial(es)?|ahorr\w*|cupon(es)?|rebajas?|2x1|dos por uno)\b/;
+
+// Added to the prompt only when the app is in Spanish.
+const SPANISH_RULES = 'THE APP IS IN SPANISH. Write "reply" and every recipe title, description, ingredient, instruction, side, activity label and shopping item you create in natural Latin American Spanish. Titles of SAVED RECIPES, sale items, coupons and cookbooks stay exactly as written above. JSON keys and these VALUES stay in English: "type", "slot" (Breakfast, Lunch or Dinner, never Desayuno/Almuerzo/Cena), "screen", "tool", and times as "5:30 PM". Where these instructions give an English sentence shape, use this Spanish one: "De tus recetas: <título>. Ideas nuevas mías (IA): <título>, <título>."; nothing saved = "No tienes ninguna guardada para esto."; "Want a recipe?" = "¿Quieres una receta?". Use the names they see on screen: Home = Inicio, Alerts = Alertas, History = Historial, Account = Cuenta, Shopping list = Lista de compras, Tonight = Esta noche, Family Hub = Family Hub, Recipes = Recetas, Coupons = Cupones, Find = Buscar, Fern AI = Fern IA, "Open the circular" = "Abre el folleto", "Scan the circular" = "Escanea el folleto", Preview = Vista previa.';
+
 export function buildAgentPrompt(ctx, { extra = '', voice = false, topic = '' } = {}) {
   const full = !topic || !!extra; // a screen's own instructions (e.g. the circular walkthrough) may lean on any block
-  const wantsApp = full || APP_TOPIC.test(topic);
-  const wantsDeals = full || DEAL_TOPIC.test(topic) || /\b(dinner|cook|meal|plan|eat|recipe|week)\b/i.test(topic);
-  const wantsDealsFull = full || DEAL_TOPIC.test(topic);
-  const wantsCoupons = full || COUPON_TOPIC.test(topic);
+  const wantsApp = full || (APP_TOPIC.test(topic) || APP_TOPIC_ES.test(plain(topic)));
+  const wantsDeals = full || DEAL_TOPIC.test(topic) || DEAL_TOPIC_ES.test(plain(topic)) || /\b(dinner|cook|meal|plan|eat|recipe|week|cenas?|almuerzos?|cocin\w*|comidas?|comer|recetas?|semana|planea\w*)\b/i.test(topic);
+  const wantsDealsFull = full || DEAL_TOPIC.test(topic) || DEAL_TOPIC_ES.test(plain(topic));
+  const wantsCoupons = full || COUPON_TOPIC.test(topic) || /\b(cupon(es)?|cartera|canjear|codigo|descuentos?)\b/.test(plain(topic));
   const now = new Date();
   const calendar = ctx.keys.map((k, i) => {
     const meals = Array.isArray(ctx.plan[k]) ? ctx.plan[k] : [];
@@ -188,6 +197,7 @@ export function buildAgentPrompt(ctx, { extra = '', voice = false, topic = '' } 
     'LET THEM CHOOSE (every new request starts fresh: the options are ONLY for what they asked in their LATEST message; never carry over a dish, ingredient, day or meal from an earlier request in the chat, and never repeat earlier cards. A saved recipe goes in only if it is really in SAVED RECIPES and really matches the latest request (for "chicken thigh dinner" its ingredients must include chicken thighs); if none matches, offer your own fresh ideas and do not say "if you have one"): whenever they ask to add or plan ANY dish, general ("add tacos", "plan pasta Tuesday") or very specific ("beef Wellington", "chicken parm"), and even if it is exactly one of their saved recipes, do NOT pick for them and do NOT act yet: they must see where it comes from and preview it first. In your sentence say plainly, for each option, whether it is "from your saved recipes" or "a new idea from me (AI)". Offer the NUMBER of options they asked for ("three recipes" = three cards; if they gave no number, offer TWO). The most you can show is THREE: if they ask for more than three, say in your sentence that you can show at most three at a time and give three. A matching recipe from SAVED RECIPES first if there is one (exact saved title, because it is the family\'s own), then fresh ideas of yours to fill the number (say they are new ideas). Say their names in one short sentence and ask which one. ALSO put each option in the top-level "options" array so the app shows tappable cards they can preview and add: {"title":"exact saved title or your new title","emoji":"🥩","time":"30 min","description":"one short line","ingredients":["1 lb ..."],"instructions":["step"],"day_offset":2,"slot":"Dinner"} (day_offset and slot ONLY when they named a day or meal for it, day_offset from the calendar above, 0 = today; "tonight", "today", "this evening" = day_offset 0 and slot Dinner, "<weekday> night" or "<weekday> evening" = that day and slot Dinner, "tomorrow" = 1, a weekday name = that day on the calendar; "for dinner/lunch/breakfast" gives the slot; a calendar date like "26 October" or "the 26th" = the matching day on the calendar above (count from the dates listed), so use its day_offset; leave them out otherwise. If they named a DAY but not which meal ("pasta on Friday"), do not guess: ask Breakfast, Lunch or Dinner in your sentence first, and put the cards out after they answer, with day_offset and slot filled in) (for a SAVED recipe give only title, the app fills in the rest; for a new idea give the full ingredients with quantities and 4-6 steps). Leave add_to_shopping_list and actions EMPTY on that turn. When they pick one by saying it, do what they asked as below. Only when they pick (by name, or "the first one" / "the second") do what they originally asked: for the list use add_recipe_to_list; for a day use plan_meal (ask which day if they did not say) plus add_recipe_to_list if they want the ingredients; a fresh idea they like is also saved with save_recipe only if they say so. Only a plain grocery item (milk, salt, eggs) skips the choice and is just done. A dish always gets cards: if it matches a saved recipe, show that one first (it is theirs) and ALSO offer one new idea beside it so they can choose; if nothing saved matches, say so ("you do not have one saved") and offer new ideas.',
     'SAFETY: adding is instant, but A Breakfast, Lunch or Dinner slot can hold SEVERAL items (appetizers, sides, courses): plan_meal into a filled slot ADDS another one (the same title is not added twice); use plan_meal with "replace":true only when they want to swap what is there. BEFORE removing list items or replacing a meal that is already planned, ask "Want me to remove/replace it?" and only emit that action after they say yes. Never claim you did something you did not put in add_to_shopping_list or actions. If a request cannot be done with the above, say so honestly and tell them where in the app to do it. If they ask for something not on sale, say it is not in this week\'s circular.',
     extra,
+    isEs() ? SPANISH_RULES : '',
     'Respond ONLY with valid JSON, no markdown: {"reply":"...","add_to_shopping_list":[],"actions":[],"options":[]}',
   ].filter(Boolean).join('\n\n');
 }
@@ -210,11 +220,11 @@ async function removeFromList(items, env) {
     if (hit) removed.push(it.text);
     return !hit;
   });
-  if (!removed.length) return { ok: false, text: 'Nothing on your list matched that.' };
+  if (!removed.length) return { ok: false, text: say('Nothing on your list matched that.', 'No encontré eso en tu lista.') };
   await AsyncStorage.setItem('rv4_master_shop', JSON.stringify(next));
   await patchCache({ shopping: next });
   await env.pushChangedFromStorage({ shopping: next });
-  return { ok: true, text: `Removed from your list: ${removed.join(', ')}`, changed: 'shopping' };
+  return { ok: true, text: say(`Removed from your list: ${removed.join(', ')}`, `Quitado de tu lista: ${removed.join(', ')}`), changed: 'shopping' };
 }
 
 async function checkOff(items) {
@@ -226,42 +236,42 @@ async function checkOff(items) {
     if (!it.checked && targets.some((t) => text === t || text.includes(t) || t.includes(text))) { hit.push(it.text); return { ...it, checked: true }; }
     return it;
   });
-  if (!hit.length) return { ok: false, text: 'Nothing unchecked on your list matched that.' };
+  if (!hit.length) return { ok: false, text: say('Nothing unchecked on your list matched that.', 'No encontré eso pendiente en tu lista.') };
   await AsyncStorage.setItem('rv4_master_shop', JSON.stringify(next));
   await patchCache({ shopping: next });
-  return { ok: true, text: `Checked off: ${hit.join(', ')}`, next };
+  return { ok: true, text: say(`Checked off: ${hit.join(', ')}`, `Marcado: ${hit.join(', ')}`), next };
 }
 
 async function addRecipeToList(a, env) {
   const title = clip(a.title, 120);
-  if (!title) return { ok: false, text: 'I could not add that recipe (no name).' };
+  if (!title) return { ok: false, text: say('I could not add that recipe (no name).', 'No pude agregar esa receta (sin nombre).') };
   const saved = await readJson('rv4_saved', []);
   const own = saved.find((r) => lc(r?.title) === lc(title)) || saved.find((r) => lc(r?.title).includes(lc(title)));
   const raw = own ? (Array.isArray(own.ingredients) ? own.ingredients : []) : (Array.isArray(a.ingredients) ? a.ingredients : []);
   const ingredients = raw.map((x) => (typeof x === 'string' ? x : [x?.amount, x?.unit, x?.item || x?.name].filter(Boolean).join(' '))).map((x) => String(x).trim()).filter(Boolean);
-  if (!ingredients.length) return { ok: false, text: `I could not find ingredients for "${title}".` };
+  if (!ingredients.length) return { ok: false, text: say(`I could not find ingredients for "${title}".`, `No encontré los ingredientes de "${title}".`) };
   const list = await readJson('rv4_master_shop', []);
   const { addedCount = 0, checkedCount = 0 } = (await addRecipesToShoppingList([{ id: `agent-${Date.now()}`, title: own?.title || title, ingredients }], list, { skip: new Set(Array.isArray(a.skip) ? a.skip : []) })) || {};
   await env.pushChangedFromStorage();
-  return { ok: true, text: `Added ${addedCount + checkedCount} ingredients for ${own?.title || title} to your list`, changed: 'shopping' };
+  return { ok: true, text: say(`Added ${addedCount + checkedCount} ingredients for ${own?.title || title} to your list`, `Agregué ${addedCount + checkedCount} ingredientes de ${own?.title || title} a tu lista`), changed: 'shopping' };
 }
 
 async function saveRecipe(a, env) {
   const title = clip(a.title, 120);
-  if (!title) return { ok: false, text: 'I could not save that recipe (no title).' };
+  if (!title) return { ok: false, text: say('I could not save that recipe (no title).', 'No pude guardar esa receta (sin título).') };
   const saved = await readJson('rv4_saved', []);
   const books = await readJson('rv4_books', []);
   const wanted = lc(a.book);
   const book = wanted ? books.find((b) => lc(bookName(b)) === wanted) || books.find((b) => lc(bookName(b)).includes(wanted)) : null;
-  if (wanted && !book) return { ok: false, text: `I could not find a cookbook called "${a.book}".` };
+  if (wanted && !book) return { ok: false, text: say(`I could not find a cookbook called "${a.book}".`, `No encontré un libro de cocina llamado "${a.book}".`) };
   const existing = saved.find((r) => lc(r?.title) === lc(title));
   let next;
   let savedId = existing?.id;
   if (existing) {
-    if (!book) return { ok: true, text: `"${title}" is already in your saved recipes.`, recipeId: existing.id, recipeTitle: existing.title };
+    if (!book) return { ok: true, text: say(`"${title}" is already in your saved recipes.`, `"${title}" ya está en tus recetas guardadas.`), recipeId: existing.id, recipeTitle: existing.title };
     next = saved.map((r) => (r === existing ? { ...r, _bookIds: Array.from(new Set([...(r._bookIds || []), bookId(book)])) } : r));
   } else {
-    if (!env.canSaveUnlimited && (await recipeLimitReached())) return { ok: false, text: 'Your recipe box is full on the Free plan.' };
+    if (!env.canSaveUnlimited && (await recipeLimitReached())) return { ok: false, text: say('Your recipe box is full on the Free plan.', 'Tu recetario está lleno en el plan gratis.') };
     const image = await fetchRecipeImage(`${title} food`, env.token);
     savedId = `agent-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     next = [...saved, {
@@ -284,7 +294,7 @@ async function saveRecipe(a, env) {
   await AsyncStorage.setItem('rv4_saved', JSON.stringify(next));
   await patchCache({ recipes: next });
   await env.pushChangedFromStorage({ saved: next });
-  return { ok: true, text: `Saved "${title}" to ${book ? bookName(book) : 'My Recipes'}`, changed: 'recipes', recipeId: savedId, recipeTitle: title };
+  return { ok: true, text: say(`Saved "${title}" to ${book ? bookName(book) : 'My Recipes'}`, `Guardé "${title}" en ${book ? bookName(book) : 'Mis recetas'}`), changed: 'recipes', recipeId: savedId, recipeTitle: title };
 }
 
 // A meal Fern just took off a day (remove_meal), so a following plan_meal of the same title (a "move") keeps its photo.
@@ -292,9 +302,9 @@ let lastRemovedMeal = null;
 
 async function planMeal(a, env) {
   const title = clip(a.title, 120);
-  if (!title) return { ok: false, text: 'I could not plan that meal (no title).' };
+  if (!title) return { ok: false, text: say('I could not plan that meal (no title).', 'No pude planear esa comida (sin título).') };
   const dk = dateKeyFor(a.day_offset);
-  const slot = ['Breakfast', 'Lunch', 'Dinner'].find((s) => lc(s) === lc(a.slot)) || 'Dinner';
+  const slot = canonSlot(a.slot) || 'Dinner';
   const plan = await readJson('rv4_meal_plan', {});
   const day = Array.isArray(plan[dk]) ? plan[dk] : [];
   const kept = a.replace ? day.filter((m) => lc(m.slot || 'Dinner') !== lc(slot)) : day;
@@ -318,25 +328,25 @@ async function planMeal(a, env) {
   let movedFrom = '';
   if (a.from_day_offset != null && a.from_day_offset !== '') {
     const fk = dateKeyFor(a.from_day_offset);
-    const fslot = ['Breakfast', 'Lunch', 'Dinner'].find((x) => lc(x) === lc(a.from_slot || slot)) || slot;
+    const fslot = canonSlot(a.from_slot || slot) || slot;
     const fday = Array.isArray(next[fk]) ? next[fk] : [];
     const isSame = (m) => lc(m.slot || 'Dinner') === lc(fslot) && lc(m.title) === lc(title);
     if (!(fk === dk && lc(fslot) === lc(slot)) && fday.some(isSame)) {
       next[fk] = fday.filter((m) => !isSame(m));
-      movedFrom = ` (moved from ${fslot.toLowerCase()} on ${formatDayLabel(fk)})`;
+      movedFrom = say(` (moved from ${slotSay(fslot)} on ${dayLabel(fk)})`, ` (estaba en ${slotSay(fslot)}, ${dayLabel(fk)})`);
     }
   }
   await AsyncStorage.setItem('rv4_meal_plan', JSON.stringify(next));
   await patchCache({ mealPlan: next });
   await env.pushChangedFromStorage({ meal_plan: next });
-  return { ok: true, text: `Planned ${slot.toLowerCase()} on ${formatDayLabel(dk)}: ${title}${movedFrom}`, changed: 'mealPlan' };
+  return { ok: true, text: say(`Planned ${slotSay(slot)} on ${dayLabel(dk)}: ${title}${movedFrom}`, `Planeado para ${slotSay(slot)}, ${dayLabel(dk)}: ${title}${movedFrom}`), changed: 'mealPlan' };
 }
 
 // Move the planned meal at one day+slot to another, as the SAME entry (photo, recipe, sides). No title needed.
 // Loose dish match for moves: "chicken kebabs" = "Chicken and Vegetable Kabobs" (spelling variants, plurals,
 // and every word they said appearing in the title).
 function dishWords(t) {
-  return lc(t).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w && !['and', 'with', 'the', 'a', 'of', 'on', 'in'].includes(w))
+  return plain(t).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w && !['and', 'with', 'the', 'a', 'of', 'on', 'in', 'y', 'con', 'de', 'del', 'el', 'la', 'los', 'las', 'al', 'en'].includes(w))
     .map((w) => w.replace(/^(kebob|kabob|kebab|kabab)s?$/, 'kebab').replace(/(.{3,})s$/, '$1'));
 }
 function sameDish(title, want) {
@@ -410,15 +420,18 @@ function datesInText(text) {
 const MOVE_WORDS_RX = /\b(move|moving|mueve|mover|muevelo|pasa|pasar|reschedule|push)\b/i;
 const NOT_DISH = new Set(['move', 'moving', 'breakfast', 'lunch', 'dinner', 'to', 'from', 'for', 'my', 'it', 'please', 'can', 'you', 'this', 'next', 'week', 'day', 'night', 'morning', 'today', 'tomorrow',
   'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december',
-  'desayuno', 'almuerzo', 'cena', 'para', 'el', 'la', 'de', 'del', 'al', 'mueve', 'mover', 'pasa']);
+  'desayuno', 'almuerzo', 'cena', 'para', 'el', 'la', 'de', 'del', 'al', 'mueve', 'mover', 'pasa', 'pasar', 'muevelo', 'cambia', 'mi', 'mis', 'por', 'favor', 'dia', 'noche', 'manana', 'hoy', 'proximo', 'semana', 'puedes', 'puede',
+  'domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'vierne', 'viernes', 'sabado', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']);
 export async function guessMoveFromText(text) {
   const t = String(text || '');
   if (!MOVE_WORDS_RX.test(t) || /\b(swap|switch|trade|intercambia|cambia)\b/i.test(t)) return null;
   const said = new Set(dishWords(t).filter((w) => !NOT_DISH.has(w) && !/^\d/.test(w) && !ORD_WORDS.includes(w) && w !== 'twenty' && w !== 'thirty'));
   const plan = await readJson('rv4_meal_plan', {});
   const keys = buildDateKeys(AGENT_DAYS);
-  const slotWord = (t.match(/\b(breakfast|lunch|dinner)\b/i) || [])[1];
-  const cap = (x) => x[0].toUpperCase() + x.slice(1).toLowerCase();
+  const MEAL = '(breakfast|lunch|dinner|desayuno|almuerzo|cena)';
+  const slotWord = (t.match(new RegExp(`\\b${MEAL}\\b`, 'i')) || [])[1];
+  const toMeal = new RegExp(`\\b(?:to|al?)\\s+(?:the\\s+|la\\s+|el\\s+)?${MEAL}\\b`, 'i');
+  const cap = (x) => canonSlot(x) || 'Dinner';
   // No dish named ("move breakfast on the seventh to breakfast on the ninth"): the meal(s) in that slot on the first date.
   if (!said.size) {
     const ds = datesInText(t);
@@ -426,7 +439,7 @@ export async function guessMoveFromText(text) {
     const fromSlot = cap(slotWord);
     const at = (Array.isArray(plan[ds[0]]) ? plan[ds[0]] : []).filter((m) => lc(m.slot || 'Dinner') === lc(fromSlot));
     if (!at.length) return null;
-    const toSlot = (t.match(/\bto\s+(?:the\s+)?(breakfast|lunch|dinner)\b/i) || [])[1];
+    const toSlot = (t.match(toMeal) || [])[1];
     return { type: 'move_meal', ...(at.length === 1 ? { title: at[0].title } : {}), from_day_offset: keys.indexOf(ds[0]), from_slot: fromSlot, day_offset: keys.indexOf(ds[1]), slot: toSlot ? cap(toSlot) : fromSlot };
   }
   const scored = [];
@@ -442,13 +455,12 @@ export async function guessMoveFromText(text) {
   let toKey = dates[dates.length - 1];
   if (dates.length >= 2) { fromI = Math.max(0, keys.indexOf(dates[0])); toKey = dates[1]; }
   if (!toKey) return null;
-  const toSlot = (t.match(/\bto\s+(?:the\s+)?(breakfast|lunch|dinner)\b/i) || t.match(/\b(breakfast|lunch|dinner)\s+on\b/i) || [])[1];
+  const toSlot = (t.match(toMeal) || t.match(new RegExp(`\\b${MEAL}\\s+(?:on|el|del)\\b`, 'i')) || [])[1];
   const fromSlot = best.m.slot || 'Dinner';
-  return { type: 'move_meal', title: best.m.title, from_day_offset: fromI, from_slot: fromSlot, day_offset: keys.indexOf(toKey), slot: toSlot ? toSlot[0].toUpperCase() + toSlot.slice(1).toLowerCase() : fromSlot };
+  return { type: 'move_meal', title: best.m.title, from_day_offset: fromI, from_slot: fromSlot, day_offset: keys.indexOf(toKey), slot: toSlot ? cap(toSlot) : fromSlot };
 }
 
 async function moveMeal(a, env) {
-  const SL = ['Breakfast', 'Lunch', 'Dinner'];
   let fk = dateKeyFor(a.from_day_offset);
   let tk = dateKeyFor(a.day_offset);
   // Two dates in what they typed win over the model's day_offsets (first = from, second = to).
@@ -459,8 +471,8 @@ async function moveMeal(a, env) {
   // Tue and Wed dinners moved the Strip to Wed, then the title-less second move took both back to Tue).
   const placed = env?.movedThisBatch || [];
   const wasPlaced = (k, m) => placed.some((p) => p.k === k && lc(p.title) === lc(m.title) && lc(p.slot) === lc(m.slot || 'Dinner'));
-  const fslot = SL.find((x) => lc(x) === lc(a.from_slot)) || 'Dinner';
-  const tslot = SL.find((x) => lc(x) === lc(a.slot || a.from_slot)) || fslot;
+  const fslot = canonSlot(a.from_slot) || 'Dinner';
+  const tslot = canonSlot(a.slot || a.from_slot) || fslot;
   const plan = await readJson('rv4_meal_plan', {});
   const fday = (Array.isArray(plan[fk]) ? plan[fk] : []).filter((m) => !wasPlaced(fk, m));
   const want = lc(a.title);
@@ -473,14 +485,14 @@ async function moveMeal(a, env) {
   let foundElsewhere = '';
   if (want && !one) {
     const sameDay = fday.filter((m) => sameDish(m.title, want));
-    if (sameDay.length === 1) { one = sameDay[0]; foundElsewhere = `${lc(one.slot || 'Dinner')} on ${formatDayLabel(fk)}`; }
+    if (sameDay.length === 1) { one = sameDay[0]; foundElsewhere = say(`${slotSay(one.slot)} on ${dayLabel(fk)}`, `${slotSay(one.slot)}, ${dayLabel(fk)}`); }
     else {
       const hits = [];
       for (let i = 0; i < AGENT_DAYS; i += 1) {
         const k = dateKeyFor(i);
         (Array.isArray(plan[k]) ? plan[k] : []).forEach((m) => { if (!wasPlaced(k, m) && sameDish(m.title, want)) hits.push({ k, m }); });
       }
-      if (hits.length === 1) { one = hits[0].m; srcKey = hits[0].k; foundElsewhere = `${lc(one.slot || 'Dinner')} on ${formatDayLabel(srcKey)}`; }
+      if (hits.length === 1) { one = hits[0].m; srcKey = hits[0].k; foundElsewhere = say(`${slotSay(one.slot)} on ${dayLabel(srcKey)}`, `${slotSay(one.slot)}, ${dayLabel(srcKey)}`); }
     }
   }
   // No title and nothing in the slot they named: the model left the dish name out (field case 12-02:
@@ -501,7 +513,7 @@ async function moveMeal(a, env) {
     const best = scored[0];
     const tie = scored[1] && scored[1].n === best?.n;
     if (best && !tie && (best.n >= 2 || scored.length === 1)) {
-      one = best.m; srcKey = best.k; foundElsewhere = `${lc(one.slot || 'Dinner')} on ${formatDayLabel(srcKey)}`;
+      one = best.m; srcKey = best.k; foundElsewhere = say(`${slotSay(one.slot)} on ${dayLabel(srcKey)}`, `${slotSay(one.slot)}, ${dayLabel(srcKey)}`);
     }
   }
   // No title but the slot holds several meals: move only the one the person named (field case 12-02:
@@ -513,8 +525,8 @@ async function moveMeal(a, env) {
     if (scored[0].n > 0 && scored[0].n > scored[1].n) one = scored[0].m;
   }
   const srcs = one ? [one] : (want ? [] : at);
-  if (!srcs.length) return { ok: false, text: `I did not find ${want ? a.title + ' at ' : ''}${fslot.toLowerCase()} planned on ${formatDayLabel(fk)}.` };
-  if (srcKey === tk && lc(srcs[0].slot || 'Dinner') === lc(tslot)) return { ok: false, text: 'It is already there.' };
+  if (!srcs.length) return { ok: false, text: say(`I did not find ${want ? a.title + ' at ' : ''}${slotSay(fslot)} planned on ${dayLabel(fk)}.`, `No encontré ${want ? a.title + ' en ' : ''}${slotSay(fslot)} el ${dayLabel(fk)}.`) };
+  if (srcKey === tk && lc(srcs[0].slot || 'Dinner') === lc(tslot)) return { ok: false, text: say('It is already there.', 'Ya está ahí.') };
   const next = { ...plan };
   const srcDay = Array.isArray(plan[srcKey]) ? plan[srcKey] : [];
   next[srcKey] = srcDay.filter((m) => !srcs.includes(m));
@@ -526,26 +538,25 @@ async function moveMeal(a, env) {
   await patchCache({ mealPlan: next });
   await env.pushChangedFromStorage({ meal_plan: next });
   const names = srcs.map((m) => m.title).join(', ');
-  const fromNote = foundElsewhere ? ` (it was at ${foundElsewhere})` : '';
-  return { ok: true, text: `Moved ${names} to ${tslot.toLowerCase()} on ${formatDayLabel(tk)}${fromNote}`, changed: 'mealPlan' };
+  const fromNote = foundElsewhere ? say(` (it was at ${foundElsewhere})`, ` (estaba en ${foundElsewhere})`) : '';
+  return { ok: true, text: say(`Moved ${names} to ${slotSay(tslot)} on ${dayLabel(tk)}${fromNote}`, `Moví ${names} a ${slotSay(tslot)}, ${dayLabel(tk)}${fromNote}`), changed: 'mealPlan' };
 }
 
 // Trades everything in two meal slots in ONE write ("switch the dinners on the 8th and 9th"). Two moves in a row
 // could carry the first dish back with the second (field case 12-05), so a swap is its own action.
 async function swapMeals(a, env) {
-  const SL = ['Breakfast', 'Lunch', 'Dinner'];
   let ka = dateKeyFor(a.day_offset_a);
   let kb = dateKeyFor(a.day_offset_b);
   const said = datesInText(env?.userText);
   if (said.length >= 2) { ka = said[0]; kb = said[1]; }
-  const sa = SL.find((x) => lc(x) === lc(a.slot_a)) || 'Dinner';
-  const sb = SL.find((x) => lc(x) === lc(a.slot_b || a.slot_a)) || sa;
-  if (ka === kb && sa === sb) return { ok: false, text: 'Those are the same meal slot, so there is nothing to swap.' };
+  const sa = canonSlot(a.slot_a) || 'Dinner';
+  const sb = canonSlot(a.slot_b || a.slot_a) || sa;
+  if (ka === kb && sa === sb) return { ok: false, text: say('Those are the same meal slot, so there is nothing to swap.', 'Es la misma comida del mismo día, así que no hay nada que cambiar.') };
   const plan = await readJson('rv4_meal_plan', {});
   const inSlot = (k, s) => (Array.isArray(plan[k]) ? plan[k] : []).filter((m) => lc(m.slot || 'Dinner') === lc(s));
   const A = inSlot(ka, sa);
   const B = inSlot(kb, sb);
-  if (!A.length && !B.length) return { ok: false, text: `Nothing is planned for ${sa.toLowerCase()} on ${formatDayLabel(ka)} or ${sb.toLowerCase()} on ${formatDayLabel(kb)}.` };
+  if (!A.length && !B.length) return { ok: false, text: say(`Nothing is planned for ${slotSay(sa)} on ${dayLabel(ka)} or ${slotSay(sb)} on ${dayLabel(kb)}.`, `No hay nada planeado en ${slotSay(sa)}, ${dayLabel(ka)}, ni en ${slotSay(sb)}, ${dayLabel(kb)}.`) };
   const next = { ...plan };
   const strip = (k, list) => (Array.isArray(next[k]) ? next[k] : []).filter((m) => !list.includes(m));
   next[ka] = strip(ka, A);
@@ -555,31 +566,31 @@ async function swapMeals(a, env) {
   await AsyncStorage.setItem('rv4_meal_plan', JSON.stringify(next));
   await patchCache({ mealPlan: next });
   await env.pushChangedFromStorage({ meal_plan: next });
-  const names = (l) => (l.length ? l.map((m) => m.title).join(', ') : 'nothing');
-  return { ok: true, text: `Swapped: ${sa.toLowerCase()} on ${formatDayLabel(ka)} is now ${names(B)}; ${sb.toLowerCase()} on ${formatDayLabel(kb)} is now ${names(A)}`, changed: 'mealPlan' };
+  const names = (l) => (l.length ? l.map((m) => m.title).join(', ') : say('nothing', 'nada'));
+  return { ok: true, text: say(`Swapped: ${slotSay(sa)} on ${dayLabel(ka)} is now ${names(B)}; ${slotSay(sb)} on ${dayLabel(kb)} is now ${names(A)}`, `Intercambiado: ${slotSay(sa)}, ${dayLabel(ka)}: ${names(B)}; ${slotSay(sb)}, ${dayLabel(kb)}: ${names(A)}`), changed: 'mealPlan' };
 }
 
 async function removeMeal(a, env) {
   const dk = dateKeyFor(a.day_offset);
-  const slot = ['Breakfast', 'Lunch', 'Dinner'].find((s) => lc(s) === lc(a.slot)) || 'Dinner';
+  const slot = canonSlot(a.slot) || 'Dinner';
   const want = lc(a.title);
   const plan = await readJson('rv4_meal_plan', {});
   const day = Array.isArray(plan[dk]) ? plan[dk] : [];
   const matches = (m) => lc(m.slot || 'Dinner') === lc(slot) && (!want || lc(m.title) === want || lc(m.title).includes(want) || want.includes(lc(m.title)));
   const removed = day.filter(matches);
-  if (!removed.length) return { ok: false, text: `I did not find ${slot.toLowerCase()} planned on ${formatDayLabel(dk)}.` };
-  if (!want && removed.length > 1) return { ok: false, text: `${formatDayLabel(dk)} ${slot.toLowerCase()} has ${removed.length} items; tell me which one to take off.` };
+  if (!removed.length) return { ok: false, text: say(`I did not find ${slotSay(slot)} planned on ${dayLabel(dk)}.`, `No encontré ${slotSay(slot)} el ${dayLabel(dk)}.`) };
+  if (!want && removed.length > 1) return { ok: false, text: say(`${dayLabel(dk)} ${slotSay(slot)} has ${removed.length} items; tell me which one to take off.`, `En ${slotSay(slot)}, ${dayLabel(dk)}, hay ${removed.length} platos; dime cuál quito.`) };
   lastRemovedMeal = removed[0];
   const next = { ...plan, [dk]: day.filter((m) => !matches(m)) };
   await AsyncStorage.setItem('rv4_meal_plan', JSON.stringify(next));
   await patchCache({ mealPlan: next });
   await env.pushChangedFromStorage({ meal_plan: next });
-  return { ok: true, text: `Took ${removed[0].title} off ${slot.toLowerCase()} on ${formatDayLabel(dk)}`, changed: 'mealPlan' };
+  return { ok: true, text: say(`Took ${removed[0].title} off ${slotSay(slot)} on ${dayLabel(dk)}`, `Quité ${removed[0].title} de ${slotSay(slot)}, ${dayLabel(dk)}`), changed: 'mealPlan' };
 }
 
 async function addActivity(a, env) {
   const label = clip(a.label, 60);
-  if (!label) return { ok: false, text: 'I could not add that activity (no name).' };
+  if (!label) return { ok: false, text: say('I could not add that activity (no name).', 'No pude agregar esa actividad (sin nombre).') };
   const dk = dateKeyFor(a.day_offset);
   const startTime = clip(a.start, 12);
   const endTime = startTime ? clip(a.end, 12) : '';
@@ -597,17 +608,17 @@ async function addActivity(a, env) {
   await AsyncStorage.setItem('rv4_activities', JSON.stringify(next));
   await patchCache({ activities: next });
   await env.pushChangedFromStorage({ activities: next });
-  return { ok: true, text: `Added to ${formatDayLabel(dk)}: ${label}${startTime ? ` at ${startTime}` : ''}`, changed: 'activities' };
+  return { ok: true, text: say(`Added to ${dayLabel(dk)}: ${label}${startTime ? ` at ${startTime}` : ''}`, `Agregado el ${dayLabel(dk)}: ${label}${startTime ? ` a las ${startTime}` : ''}`), changed: 'activities' };
 }
 
 async function addCoupon(a, env) {
   const want = lc(a.title);
-  if (!want) return { ok: false, text: 'I could not tell which coupon.' };
+  if (!want) return { ok: false, text: say('I could not tell which coupon.', 'No entendí qué cupón.') };
   const catalog = await loadCatalog();
   const wallet = await readJson('rv4_wallet_coupons', []);
   const coupon = catalog.find((c) => lc(c.title) === want) || catalog.find((c) => lc(c.title).includes(want) || want.includes(lc(c.title)));
-  if (!coupon) return { ok: false, text: 'I could not find that coupon in the catalog.' };
-  if (wallet.some((c) => c.id === coupon.id)) return { ok: true, text: `"${coupon.title}" is already in your wallet.` };
+  if (!coupon) return { ok: false, text: say('I could not find that coupon in the catalog.', 'No encontré ese cupón en el catálogo.') };
+  if (wallet.some((c) => c.id === coupon.id)) return { ok: true, text: say(`"${coupon.title}" is already in your wallet.`, `"${coupon.title}" ya está en tu cartera.`) };
   const nextWallet = [...wallet, coupon];
   trackEvent('coupon_add', coupon.id, couponMeta(coupon));
   await AsyncStorage.setItem('rv4_wallet_coupons', JSON.stringify(nextWallet));
@@ -620,7 +631,7 @@ async function addCoupon(a, env) {
   }
   await patchCache({ walletCoupons: nextWallet, shopping: nextList });
   await env.pushChangedFromStorage({ shopping: nextList });
-  return { ok: true, text: `Added the coupon "${coupon.title}" to your wallet${nextList !== list ? ` and ${name} to your list` : ''}`, changed: 'wallet' };
+  return { ok: true, text: say(`Added the coupon "${coupon.title}" to your wallet${nextList !== list ? ` and ${name} to your list` : ''}`, `Agregué el cupón "${coupon.title}" a tu cartera${nextList !== list ? ` y ${name} a tu lista` : ''}`), changed: 'wallet' };
 }
 
 // A recipe card Fern offered in chat ("options"): fills in a saved recipe's real ingredients/steps by title.
@@ -633,7 +644,7 @@ export async function resolveOptionRecipe(o) {
   const dayOff = Number.isFinite(Number(o?.day_offset)) && o?.day_offset !== null && o?.day_offset !== '' ? Math.max(0, Math.min(6, Number(o.day_offset))) : null;
   return {
     dayOffset: dayOff,
-    slot: ['Breakfast', 'Lunch', 'Dinner'].includes(o?.slot) ? o.slot : 'Dinner',
+    slot: canonSlot(o?.slot) || 'Dinner',
     title: own?.title || title,
     emoji: src.emoji || '🍽️',
     time: src.time || '',
@@ -666,7 +677,7 @@ export async function executeAgentActions(actions, env) {
       else if (type === 'add_coupon') r = await addCoupon(a, env);
       else if (type === 'compare_price') {
         const item = clip(a.item, 60);
-        if (!item) r = { ok: false, text: 'Tell me which item to compare.' };
+        if (!item) r = { ok: false, text: say('Tell me which item to compare.', 'Dime qué producto comparo.') };
         else {
           const res = await fetchPriceCompare({ token: env.token, item, store: clip(a.store, 60) });
           for (const l of priceLines(item, res)) out.lines.push(`${l.ok ? '✓' : '✗'} ${l.text}`);
@@ -688,8 +699,8 @@ export async function executeAgentActions(actions, env) {
           }
         }
       }
-      else if (type === 'remember') { const x = await addNote(a.note); r = x.ok ? { ok: true, text: x.dup ? `I already knew: ${x.note}` : `I'll remember: ${x.note}` } : { ok: false, text: x.reason === 'full' ? 'My notes about you are full; you can delete some on Account.' : 'I could not save that note.' }; }
-      else if (type === 'forget') { const x = await removeNote(a.note); r = x.ok ? { ok: true, text: `Forgot: ${x.note}` } : { ok: false, text: 'I could not find that note.' }; }
+      else if (type === 'remember') { const x = await addNote(a.note); r = x.ok ? { ok: true, text: x.dup ? say(`I already knew: ${x.note}`, `Ya lo sabía: ${x.note}`) : say(`I'll remember: ${x.note}`, `Lo recordaré: ${x.note}`) } : { ok: false, text: x.reason === 'full' ? say('My notes about you are full; you can delete some on Account.', 'Mis notas sobre ti están llenas; puedes borrar algunas en Cuenta.') : say('I could not save that note.', 'No pude guardar esa nota.') }; }
+      else if (type === 'forget') { const x = await removeNote(a.note); r = x.ok ? { ok: true, text: say(`Forgot: ${x.note}`, `Olvidado: ${x.note}`) } : { ok: false, text: say('I could not find that note.', 'No encontré esa nota.') }; }
       else if (type === 'show_recipes') out.showRecipesFor = clip(a.item, 120);
       else if (type === 'go_to') out.goTo = ['Shopping', 'Recipes', 'Family', 'Find', 'Home'].includes(a.screen) ? a.screen : '';
       else if (type === 'open_tool') out.openTool = ['charcuterie','wine_pairing','fridge_challenge','leftover_magic','quick_dinner','budget_planner','meal_planner','semi_homemade','nutrition','dinner_party','family_vault','circulars'].includes(a.tool) ? a.tool : '';
@@ -699,12 +710,12 @@ export async function executeAgentActions(actions, env) {
       if (r && ['plan_meal', 'move_meal', 'swap_meals', 'remove_meal'].includes(type)) { if (r.ok) out.mealOk = (out.mealOk || 0) + 1; else out.mealFail = (out.mealFail || 0) + 1; }
       if (r?.ok && !out.watch) {
         if (['remove_from_list', 'check_off', 'add_coupon', 'add_recipe_to_list'].includes(type)) out.watch = { screen: 'Shopping' };
-        else if (type === 'plan_meal' || type === 'move_meal' || type === 'swap_meals' || type === 'remove_meal' || type === 'add_activity') out.watch = { screen: 'Family', dayOffset: Math.max(0, Math.min(6, Number(a.day_offset ?? a.day_offset_a) || 0)), kind: type === 'add_activity' ? 'activity' : ((type === 'plan_meal' || type === 'move_meal') ? 'meal' : undefined), label: clip(a.label || a.title, 80), slot: (type === 'plan_meal' || type === 'move_meal' || type === 'swap_meals') ? String(a.slot || a.from_slot || a.slot_a || 'Dinner') : undefined };
+        else if (type === 'plan_meal' || type === 'move_meal' || type === 'swap_meals' || type === 'remove_meal' || type === 'add_activity') out.watch = { screen: 'Family', dayOffset: Math.max(0, Math.min(6, Number(a.day_offset ?? a.day_offset_a) || 0)), kind: type === 'add_activity' ? 'activity' : ((type === 'plan_meal' || type === 'move_meal') ? 'meal' : undefined), label: clip(a.label || a.title, 80), slot: (type === 'plan_meal' || type === 'move_meal' || type === 'swap_meals') ? (canonSlot(a.slot || a.from_slot || a.slot_a) || 'Dinner') : undefined };
         else if (type === 'save_recipe') out.watch = { screen: 'Recipes', recipeId: r.recipeId, recipeTitle: r.recipeTitle };
       }
     } catch (e) {
       console.warn('[fernAgent] action failed', type, e?.message || e);
-      out.lines.push(`✗ I could not do that (${type.replace(/_/g, ' ')}).`);
+      out.lines.push(say(`✗ I could not do that (${type.replace(/_/g, ' ')}).`, '✗ No pude hacer eso.'));
     }
   }
   return out;

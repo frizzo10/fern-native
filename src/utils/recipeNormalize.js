@@ -1,3 +1,6 @@
+import { canonTerm } from './terms';
+import { say } from './lang';
+
 function sanitizeEmoji(emoji) {
   const defaultEmoji = '🍽️';
   if (!emoji || typeof emoji !== 'string') return defaultEmoji;
@@ -10,7 +13,7 @@ export function pickFirst(...values) {
 }
 
 export function getDifficultyLevel(difficulty) {
-  const value = String(difficulty || '').trim().toLowerCase();
+  const value = canonTerm(difficulty).toLowerCase();
   if (value.includes('hard')) return 3;
   if (value.includes('medium') || value.includes('med')) return 2;
   return 1;
@@ -51,10 +54,10 @@ function splitNumberedSteps(text) {
   return [str.replace(/^\d{1,2}[.)]\s+/, '')];
 }
 
-// Drop a leading "2." / "Step 2:" from a step that already carries its own number,
+// Drop a leading "2." / "Step 2:" / "Paso 2:" from a step that already carries its own number,
 // so screens that add their own numbering do not show "2. 2. ...".
 export function stripStepNumber(step) {
-  return String(step == null ? '' : step).replace(/^\s*(?:step\s*)?\d{1,2}\s*[.):]\s+/i, '');
+  return String(step == null ? '' : step).replace(/^\s*(?:(?:step|paso)\s*)?\d{1,2}\s*[.):]\s+/i, '');
 }
 
 // Saved text sometimes lost its degree sign and holds U+FFFD instead ("375 + ? + F"). Repair at display time.
@@ -226,8 +229,8 @@ export function normalizeRecipe(item, index) {
     photos,
     description,
     servings,
-    ingredients: ingredients.length ? ingredients.map((x) => tidyScaledLine(fixDegrees(x))) : ['No ingredients listed yet'],
-    methodSteps: methodSteps.length ? methodSteps.map(fixDegrees) : ['No method steps listed yet'],
+    ingredients: ingredients.length ? ingredients.map((x) => tidyScaledLine(fixDegrees(x))) : [say('No ingredients listed yet', 'Todavía no hay ingredientes')],
+    methodSteps: methodSteps.length ? methodSteps.map(fixDegrees) : [say('No method steps listed yet', 'Todavía no hay pasos')],
     note,
     bookIds,
     shared: !!item?._shared || typeof item?._sharedBy === 'string' && item._sharedBy.length > 0,
@@ -256,8 +259,8 @@ export function normalizeAiRecipe(item, index) {
     image: null,
     description: pickFirst(item?.description, ''),
     servings: '4',
-    ingredients: ingredients.length ? ingredients : ['No ingredients listed yet'],
-    methodSteps: methodSteps.length ? methodSteps : ['No method steps listed yet'],
+    ingredients: ingredients.length ? ingredients : [say('No ingredients listed yet', 'Todavía no hay ingredientes')],
+    methodSteps: methodSteps.length ? methodSteps : [say('No method steps listed yet', 'Todavía no hay pasos')],
     note: '',
     bookIds: [],
     matchType: pickFirst(item?.matchType, 'variation'),

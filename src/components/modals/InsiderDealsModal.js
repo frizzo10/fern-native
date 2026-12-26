@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { dateLang } from '../../utils/lang';
 import {
     ActivityIndicator,
     Image,
@@ -26,7 +27,7 @@ function isWebUrl(value) {
 
 function formatDate(value) {
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString();
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(dateLang());
 }
 
 // Pro "Insider Deals" — brand-partnership offers from the backend's

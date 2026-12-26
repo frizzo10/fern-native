@@ -1,4 +1,5 @@
 import { logApiResponse } from '../utils/apiLogger';
+import { say } from '../utils/lang';
 
 function normalizeStringList(value) {
     if (!Array.isArray(value)) return [];
@@ -9,7 +10,7 @@ export function normalizeSemiHomemadeRecipe(responseJson) {
     const recipe = responseJson?.recipe || responseJson || {};
 
     return {
-        title: String(recipe?.title || 'Semi-Homemade Recipe').trim(),
+        title: String(recipe?.title || say('Semi-Homemade Recipe', 'Receta semi casera')).trim(),
         emoji: String(recipe?.emoji || '🍽️').trim(),
         tagline: String(recipe?.tagline || '').trim(),
         time: String(recipe?.time || '').trim(),

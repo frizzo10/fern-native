@@ -28,6 +28,7 @@
 
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { say } from '../utils/lang';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -145,9 +146,9 @@ export function useFernVoice({ onError, token, enabled = true, allowFree = false
     const prepareSpeech = useCallback(async (text, opts = {}) => {
         const cleanText = text?.trim?.();
         if (!cleanText) return null;
-        if (!enabledRef.current) { onError?.('voice not allowed here (plan or screen)'); return null; }
+        if (!enabledRef.current) { onError?.(say('voice not allowed here (plan or screen)', 'la voz no está disponible aquí')); return null; }
         const voiceOn = await isVoiceEnabled();
-        if (!voiceOn) { onError?.('voice is turned off in Account'); return null; }
+        if (!voiceOn) { onError?.(say('voice is turned off in Account', 'la voz está apagada en Cuenta')); return null; }
 
         try {
             const styleFields = opts && opts.voice ? {} : await fernVoiceFields(locale); // the British voice, if chosen in Profile

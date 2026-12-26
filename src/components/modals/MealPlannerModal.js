@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { termLabel } from '../../utils/terms';
 import {
     ActivityIndicator,
     Dimensions,
@@ -33,7 +34,7 @@ function MealCard({ meal, onPress, photoIndex }) {
     return (
         <TouchableOpacity style={styles.mealCard} activeOpacity={0.85} onPress={() => onPress(meal)}>
             <View style={styles.mealCardTopRow}>
-                <Text style={styles.mealSlotLabel}>{meal.slot?.toUpperCase()}</Text>
+                <Text style={styles.mealSlotLabel}>{termLabel(meal.slot).toUpperCase()}</Text>
                 <View style={styles.aiBadge}>
                     <Text style={styles.aiBadgeText}>{`✦ ${t('meal_planner_ai_badge')}`}</Text>
                 </View>
@@ -51,7 +52,7 @@ function MealCard({ meal, onPress, photoIndex }) {
             </View>
 
             <Text style={styles.mealMeta}>
-                {[meal.cuisine, meal.time, meal.difficulty].filter(Boolean).join(' · ')}
+                {[termLabel(meal.cuisine), meal.time, termLabel(meal.difficulty)].filter(Boolean).join(' · ')}
             </Text>
         </TouchableOpacity>
     );

@@ -1,16 +1,17 @@
+import { say } from '../utils/lang';
 // Backend contracts here mirror the web app's index.html doImport() exactly,
 // so results and error handling stay consistent across platforms.
 
 const BASE = 'https://app.clickpickandcook.com/.netlify/functions';
 
-export async function importFromUrl(url) {
+export async function importFromUrl(url, locale) {
   const res = await fetch(`${BASE}/fetch-recipe`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify({ url, locale: locale || 'en' }),
   });
   const data = await res.json();
-  if (!res.ok || data.error) throw new Error(data.error || 'Could not fetch that URL.');
+  if (!res.ok || data.error) throw new Error(say(data.error || 'Could not fetch that URL.', 'No pude abrir esa página.'));
   return data.recipe;
 }
 
@@ -23,6 +24,7 @@ export async function importFromVideo(url, locale) {
   const data = await res.json();
   if (!res.ok || data.error) {
     let msg = data.error || 'Could not read that video.';
+    if (say('en', 'es') === 'es') throw new Error('No pude leer ese video. Prueba con Pegar texto y pega la descripción.');
     if (/private|login|captions|caption/i.test(msg)) {
       msg += ' Try Paste Text instead and paste the caption directly.';
     }
@@ -38,9 +40,9 @@ export async function importFromCard({ base64, mimeType, locale }) {
     body: JSON.stringify({ imageData: base64, mediaType: mimeType || 'image/jpeg', locale: locale || 'en' }),
   });
   const data = await res.json();
-  if (!res.ok || data.error) throw new Error(data.error || 'Could not read the card. Try a clearer photo.');
+  if (!res.ok || data.error) throw new Error(say(data.error || 'Could not read the card. Try a clearer photo.', 'No pude leer la tarjeta. Prueba con una foto más clara.'));
   const recipe = data.recipe || (data.title ? data : null);
-  if (!recipe || !recipe.title) throw new Error('Could not read a recipe from that photo. Try a clearer, closer photo of one page.');
+  if (!recipe || !recipe.title) throw new Error(say('Could not read a recipe from that photo. Try a clearer, closer photo of one page.', 'No pude leer una receta en esa foto. Prueba con una foto más clara y cercana de una sola página.'));
   return recipe;
 }
 
@@ -58,16 +60,16 @@ export async function importFromDishPhoto({ base64, mimeType, locale }) {
       signal: ctrl.signal,
     });
   } catch (e) {
-    if (ctrl.signal.aborted) throw new Error('Fern took too long to look at that photo. Check your signal and try again.');
+    if (ctrl.signal.aborted) throw new Error(say('Fern took too long to look at that photo. Check your signal and try again.', 'Fern tardó demasiado en ver esa foto. Revisa tu señal e inténtalo de nuevo.'));
     throw e;
   } finally {
     clearTimeout(timer);
   }
   const data = await res.json().catch(() => ({}));
   if (data && data.notFood) { const err = new Error('notFood'); err.notFood = true; throw err; }
-  if (!res.ok || data.error) throw new Error(data.error || 'Could not make a recipe from that photo. Try a closer, brighter photo.');
+  if (!res.ok || data.error) throw new Error(say(data.error || 'Could not make a recipe from that photo. Try a closer, brighter photo.', 'No pude hacer una receta con esa foto. Prueba con una foto más cercana y con más luz.'));
   const recipe = data.recipe || (data.title ? data : null);
-  if (!recipe || !recipe.title) throw new Error('Could not make a recipe from that photo. Try a closer, brighter photo.');
+  if (!recipe || !recipe.title) throw new Error(say('Could not make a recipe from that photo. Try a closer, brighter photo.', 'No pude hacer una receta con esa foto. Prueba con una foto más cercana y con más luz.'));
   return { ...recipe, fromDishPhoto: true };
 }
 
@@ -89,13 +91,13 @@ export async function importFromText(text, locale) {
     }),
   });
   const data = await res.json();
-  if (!res.ok || data.error) throw new Error(data.error || 'Could not extract recipe. Check the text and try again.');
+  if (!res.ok || data.error) throw new Error(say(data.error || 'Could not extract recipe. Check the text and try again.', 'No pude sacar la receta. Revisa el texto e inténtalo de nuevo.'));
 
   const raw = (data.content && data.content[0] && data.content[0].text) || '';
   const clean = raw.replace(/```json/g, '').replace(/```/g, '').trim();
   try {
     return JSON.parse(clean);
   } catch (e) {
-    throw new Error('Could not extract recipe. Check the text and try again.');
+    throw new Error(say('Could not extract recipe. Check the text and try again.', 'No pude sacar la receta. Revisa el texto e inténtalo de nuevo.'));
   }
 }

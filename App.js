@@ -160,12 +160,12 @@ function SyncFailedBanner({ onRetry, onDismiss, expired, onSignIn }) {
     <Animated.View style={[styles.banner, styles.syncBanner, { transform: [{ translateY: slideAnim }] }]}>
       <Text style={styles.bannerEmoji}>⚠️</Text>
       <View style={styles.bannerText}>
-        <Text style={styles.bannerTitle}>{expired ? t('session_expired_title') : (t('sync_failed_title') || "Couldn't sync your data")}</Text>
+        <Text style={styles.bannerTitle}>{expired ? t('session_expired_title') : t('sync_failed_title')}</Text>
       </View>
       <TouchableOpacity style={styles.bannerBtn} onPress={handleRetry} disabled={retrying}>
         {retrying
           ? <ActivityIndicator size="small" color="#fff" />
-          : <Text style={styles.bannerBtnText}>{expired ? t('session_signin_btn') : (t('retry') || 'Retry')}</Text>
+          : <Text style={styles.bannerBtnText}>{expired ? t('session_signin_btn') : t('retry')}</Text>
         }
       </TouchableOpacity>
       <TouchableOpacity onPress={onDismiss} style={styles.bannerClose}>

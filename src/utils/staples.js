@@ -2,6 +2,7 @@
 // "think about your everyday items" nudge the day before your usual shopping day.
 // All device-only: fern_purchase_history, fern_shopping_day.
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { plain } from './lang';
 import * as Notifications from 'expo-notifications';
 
 const HISTORY_KEY = 'fern_purchase_history';
@@ -19,52 +20,52 @@ export function localDateKey(d = new Date()) {
 
 // "Paper towels" and "paper towel" are the same item.
 export function stapleKey(text) {
-  return String(text || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean)
+  return plain(text).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean)
     .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w)).join(' ');
 }
 
 // Tap-to-add everyday items, none of which come from a recipe.
 export const EVERYDAY_CHIPS = [
-  { text: 'Toilet paper', emoji: '🧻' },
-  { text: 'Paper towels', emoji: '🧻' },
-  { text: 'Toothpaste', emoji: '🪥' },
-  { text: 'Dish soap', emoji: '🧼' },
-  { text: 'Laundry detergent', emoji: '🧺' },
-  { text: 'Trash bags', emoji: '🗑️' },
-  { text: 'Shampoo', emoji: '🧴' },
-  { text: 'Deodorant', emoji: '🧴' },
-  { text: 'Aluminum foil', emoji: '📦' },
-  { text: 'Zip bags', emoji: '📦' },
-  { text: 'Coffee', emoji: '☕' },
-  { text: 'Pet food', emoji: '🐾' },
-  { text: 'Milk', emoji: '🥛' },
-  { text: 'Eggs', emoji: '🥚' },
-  { text: 'Bread', emoji: '🍞' },
-  { text: 'Butter', emoji: '🧈' },
-  { text: 'Olive oil', emoji: '🫒' },
-  { text: 'Cooking spray', emoji: '🧴' },
-  { text: 'Sugar', emoji: '🍚' },
-  { text: 'Flour', emoji: '🌾' },
-  { text: 'Salt and pepper', emoji: '🧂' },
-  { text: 'Cereal', emoji: '🥣' },
-  { text: 'Orange juice', emoji: '🧃' },
-  { text: 'Bananas', emoji: '🍌' },
-  { text: 'Hand soap', emoji: '🧼' },
-  { text: 'Tissues', emoji: '🤧' },
-  { text: 'Sponges', emoji: '🧽' },
-  { text: 'Dishwasher pods', emoji: '🧼' },
-  { text: 'All-purpose cleaner', emoji: '🧴' },
-  { text: 'Light bulbs', emoji: '💡' },
-  { text: 'Batteries', emoji: '🔋' },
-  { text: 'Sandwich bags', emoji: '📦' },
-  { text: 'Body wash', emoji: '🧴' },
-  { text: 'Razors', emoji: '🪒' },
-  { text: 'Toothbrushes', emoji: '🪥' },
-  { text: 'Pet treats', emoji: '🦴' },
-  { text: 'Cat litter', emoji: '🐈' },
-  { text: 'Snacks for the kids', emoji: '🍿' },
-  { text: 'Sparkling water', emoji: '🫧' },
-  { text: 'Frozen vegetables', emoji: '🥦' },
+  { text: 'Toilet paper', es: 'Papel higiénico', emoji: '🧻' },
+  { text: 'Paper towels', es: 'Toallas de papel', emoji: '🧻' },
+  { text: 'Toothpaste', es: 'Pasta de dientes', emoji: '🪥' },
+  { text: 'Dish soap', es: 'Jabón para platos', emoji: '🧼' },
+  { text: 'Laundry detergent', es: 'Detergente para ropa', emoji: '🧺' },
+  { text: 'Trash bags', es: 'Bolsas de basura', emoji: '🗑️' },
+  { text: 'Shampoo', es: 'Champú', emoji: '🧴' },
+  { text: 'Deodorant', es: 'Desodorante', emoji: '🧴' },
+  { text: 'Aluminum foil', es: 'Papel aluminio', emoji: '📦' },
+  { text: 'Zip bags', es: 'Bolsas con cierre', emoji: '📦' },
+  { text: 'Coffee', es: 'Café', emoji: '☕' },
+  { text: 'Pet food', es: 'Comida para mascotas', emoji: '🐾' },
+  { text: 'Milk', es: 'Leche', emoji: '🥛' },
+  { text: 'Eggs', es: 'Huevos', emoji: '🥚' },
+  { text: 'Bread', es: 'Pan', emoji: '🍞' },
+  { text: 'Butter', es: 'Mantequilla', emoji: '🧈' },
+  { text: 'Olive oil', es: 'Aceite de oliva', emoji: '🫒' },
+  { text: 'Cooking spray', es: 'Aceite en aerosol', emoji: '🧴' },
+  { text: 'Sugar', es: 'Azúcar', emoji: '🍚' },
+  { text: 'Flour', es: 'Harina', emoji: '🌾' },
+  { text: 'Salt and pepper', es: 'Sal y pimienta', emoji: '🧂' },
+  { text: 'Cereal', es: 'Cereal', emoji: '🥣' },
+  { text: 'Orange juice', es: 'Jugo de naranja', emoji: '🧃' },
+  { text: 'Bananas', es: 'Bananos', emoji: '🍌' },
+  { text: 'Hand soap', es: 'Jabón de manos', emoji: '🧼' },
+  { text: 'Tissues', es: 'Pañuelos', emoji: '🤧' },
+  { text: 'Sponges', es: 'Esponjas', emoji: '🧽' },
+  { text: 'Dishwasher pods', es: 'Cápsulas para lavaplatos', emoji: '🧼' },
+  { text: 'All-purpose cleaner', es: 'Limpiador multiusos', emoji: '🧴' },
+  { text: 'Light bulbs', es: 'Bombillos', emoji: '💡' },
+  { text: 'Batteries', es: 'Pilas', emoji: '🔋' },
+  { text: 'Sandwich bags', es: 'Bolsas para sándwich', emoji: '📦' },
+  { text: 'Body wash', es: 'Gel de baño', emoji: '🧴' },
+  { text: 'Razors', es: 'Rasuradoras', emoji: '🪒' },
+  { text: 'Toothbrushes', es: 'Cepillos de dientes', emoji: '🪥' },
+  { text: 'Pet treats', es: 'Premios para mascotas', emoji: '🦴' },
+  { text: 'Cat litter', es: 'Arena para gatos', emoji: '🐈' },
+  { text: 'Snacks for the kids', es: 'Meriendas para los niños', emoji: '🍿' },
+  { text: 'Sparkling water', es: 'Agua con gas', emoji: '🫧' },
+  { text: 'Frozen vegetables', es: 'Verduras congeladas', emoji: '🥦' },
 ];
 
 // How many suggestions show at once; each one you add is replaced by the next from the pool.

@@ -1,4 +1,5 @@
 import { notifyListDone } from '../services/listDoneService';
+import { termLabel } from '../utils/terms';
 import TitleIcon from '../components/TitleIcon';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { brandOf, chainKey, dealsForStore } from '../utils/flyerStore';
@@ -92,6 +93,7 @@ import AlexaSkillModal from '../components/modals/AlexaSkillModal';
 import { createListShareLink } from '../services/shareService';
 
 const QUICK_ADD_ITEMS = ['Milk', 'Eggs', 'Bread', 'Bananas', 'Butter', 'Pasta'];
+const FERN_STARTER_ITEMS_ES = ['Aceite de oliva', 'Ajo', 'Cebolla', 'Pollo', 'Arroz'];
 const FERN_STARTER_ITEMS = ['Olive oil', 'Garlic', 'Onion', 'Chicken', 'Rice'];
 
 function pickName(item) {
@@ -1082,7 +1084,7 @@ export default function ShoppingScreen({ user }) {
 
   const buildWithFern = async () => {
     const existing = new Set(items.map((item) => item.text.toLowerCase()));
-    const additions = FERN_STARTER_ITEMS
+    const additions = (locale === 'es' ? FERN_STARTER_ITEMS_ES : FERN_STARTER_ITEMS)
       .filter((name) => !existing.has(name.toLowerCase()))
       .map((name, idx) => ({
         id: `fern-${Date.now()}-${idx}`,
@@ -1227,7 +1229,7 @@ export default function ShoppingScreen({ user }) {
         <View style={styles.fernSpeakWrap} pointerEvents="none">
           <View style={styles.fernSpeakPill}>
             <Text style={styles.fernSpeakText}>{isSpeaking ? t('fern_talking') : t('fern_talk_soon')}</Text>
-            {voiceErr && !isSpeaking ? <Text style={[styles.fernSpeakText, { fontSize: 11, fontWeight: '500', marginTop: 2 }]}>{`Voice problem: ${voiceErr}`}</Text> : null}
+            {voiceErr && !isSpeaking ? <Text style={[styles.fernSpeakText, { fontSize: 11, fontWeight: '500', marginTop: 2 }]}>{t('voice_problem', { reason: voiceErr })}</Text> : null}
           </View>
         </View>
       ) : null}
@@ -1649,7 +1651,7 @@ export default function ShoppingScreen({ user }) {
                     </TouchableOpacity>
                     <View style={styles.listTextWrap}>
                       <Text style={[styles.listText, item.checked ? styles.listTextDone : null, stat ? { color: item.checked ? stat.sub : stat.ink } : null]}>{buyCount(item) > 1 ? `${item.text}  ×${buyCount(item)}` : item.text}</Text>
-                      <Text style={[styles.listRecipeLabel, stat ? { color: stat.sub } : null]}>{item.recipe}</Text>
+                      <Text style={[styles.listRecipeLabel, stat ? { color: stat.sub } : null]}>{termLabel(item.recipe)}</Text>
                       {matches[item.id]?.deal ? (() => {
                         const sv = dealSaving(matches[item.id].deal);
                         return (

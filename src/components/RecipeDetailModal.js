@@ -1,4 +1,5 @@
 import { adaptSteps, ingredientsDiffer } from '../services/cookStepsService';
+import { termLabel } from '../utils/terms';
 import { warmPrep } from '../services/cookPrepService';
 import { warmChefTips } from '../services/cookChefService';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -739,8 +740,8 @@ export default function RecipeDetailModal({
                     </View>
                   ) : (
                     <View style={styles.overlayMetaRow}>
-                      <Text style={styles.overlayMetaText}>🌍 {recipe.category}</Text>
-                      <Text style={styles.overlayMetaText}>🍽 {recipe.meal}</Text>
+                      <Text style={styles.overlayMetaText}>🌍 {termLabel(recipe.category)}</Text>
+                      <Text style={styles.overlayMetaText}>🍽 {termLabel(recipe.meal)}</Text>
                       {recipe.time ? <Text style={styles.overlayMetaText}>⏱ {recipe.time}</Text> : null}
 
                       <View style={styles.overlayDifficultyPill}>
@@ -757,7 +758,7 @@ export default function RecipeDetailModal({
                             />
                           );
                         })}
-                        <Text style={styles.overlayDifficultyText}>{recipe.difficulty}</Text>
+                        <Text style={styles.overlayDifficultyText}>{termLabel(recipe.difficulty)}</Text>
                       </View>
                     </View>
                   )}
@@ -781,7 +782,7 @@ export default function RecipeDetailModal({
                     </View>
                   ) : (
                     <View style={styles.overlayDescriptionCard}>
-                      <Text style={styles.overlayDescriptionText}>{recipe.description}</Text>
+                      <Text style={styles.overlayDescriptionText}>{termLabel(recipe.description)}</Text>
                     </View>
                   )}
 

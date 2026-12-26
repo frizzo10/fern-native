@@ -26,7 +26,10 @@ import { loadChapterMap, needsOrganizing, organizeBook, placeNewRecipes, LAYOUT_
 // Order and plural names for the Recipes tab chapters (one chapter per meal type).
 const LIB_MEAL_ORDER = ['breakfast', 'brunch', 'appetizer', 'snack', 'soup', 'salad', 'side dish', 'side', 'lunch', 'dinner', 'sauce', 'baking', 'dessert', 'drinks', 'cocktails', 'smoothie'];
 const LIB_PLURAL = { appetizer: 'Appetizers', snack: 'Snacks', soup: 'Soups', salad: 'Salads', 'side dish': 'Side Dishes', side: 'Sides', sauce: 'Sauces', dessert: 'Desserts', smoothie: 'Smoothies' };
-const libChapterName = (m, locale) => (locale === 'es' ? m : (LIB_PLURAL[m.toLowerCase()] || m));
+const libChapterName = (m, locale) => (locale === 'es' ? (LIB_PLURAL_ES[m.toLowerCase()] || termLabel(m, 'es')) : (LIB_PLURAL[m.toLowerCase()] || m));
+const LIB_PLURAL_ES = { breakfast: 'Desayunos', lunch: 'Almuerzos', dinner: 'Cenas', appetizer: 'Entradas', snack: 'Meriendas', soup: 'Sopas', salad: 'Ensaladas', 'side dish': 'Acompañamientos', side: 'Acompañamientos', sauce: 'Salsas', dessert: 'Postres', smoothie: 'Batidos' };
+import { mealOf, cuisineOf, dishMatches, DISH_WORDS, sortText } from '../utils/recipeSort';
+import { termLabel } from '../utils/terms';
 import { useSync, lastPush } from '../hooks/useSync';
 import RecipeDetailModal from '../components/RecipeDetailModal';
 import {
@@ -1147,24 +1150,6 @@ export default function RecipesScreen({ user }) {
     });
   }, [recipes]);
 
-  // "Main Course" / "Entree" are the same thing as Dinner, so they count and sort together.
-  const mealOf = (r) => {
-    const m = String(r.meal || '').trim();
-    if (!m || /^(main course|main|mains|entree|entrée|main dish)$/i.test(m)) return 'Dinner';
-    return m.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-  };
-  const cuisineOf = (r) => String(r.category || '').trim();
-  const DISH_WORDS = ['pasta', 'chicken', 'beef', 'pork', 'seafood', 'fish', 'shrimp', 'soup', 'salad', 'tacos', 'pizza', 'sandwich', 'burger', 'steak', 'rice', 'cake', 'cookie', 'bread', 'eggs', 'vegetarian'];
-  const DISH_MATCH = {
-    pasta: /pasta|spaghetti|linguine|fettuccine|penne|lasagna|ravioli|gnocchi|macaroni|carbonara|rigatoni|tortellini/i,
-    seafood: /seafood|salmon|shrimp|fish|cod|tuna|crab|lobster|scallop|flounder|tilapia/i,
-    fish: /fish|salmon|cod|tuna|flounder|tilapia|trout/i,
-    tacos: /taco|burrito|fajita|quesadilla|enchilada/i,
-    sandwich: /sandwich|wrap|sub|panini|blt/i,
-    burger: /burger/i,
-    vegetarian: /vegetarian|veggie|vegan/i,
-  };
-  const dishMatches = (r, w) => (DISH_MATCH[w] || new RegExp(w, 'i')).test(r.title || '');
   const WHO_FAMILY = '__family__';
   const whoLabel = (w) => (w === WHO_FAMILY ? t('sort_family') : w);
   const afterWho = useMemo(() => {
@@ -1198,11 +1183,7 @@ export default function RecipesScreen({ user }) {
     let base = afterCuisine;
     if (fDish) base = base.filter((r) => dishMatches(r, fDish));
     const out = !q ? base : base.filter((recipe) => {
-      return [recipe.title, recipe.category, recipe.meal, recipe.difficulty]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-        .includes(q);
+      return sortText(recipe).includes(q);
     });
     if (!newest) return out;
     // Dated recipes newest first; undated ones after, last-added (end of the list) first.
@@ -1358,11 +1339,7 @@ export default function RecipesScreen({ user }) {
       if (!matchesBookId && !matchesRecipeList) return false;
 
       if (!q) return true;
-      return [recipe.title, recipe.category, recipe.meal, recipe.difficulty]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-        .includes(q);
+      return sortText(recipe).includes(q);
     });
 
     return filtered;
@@ -1431,7 +1408,7 @@ export default function RecipesScreen({ user }) {
                   <View style={styles.cardBody}>
                     <Text numberOfLines={2} style={styles.recipeTitle}>{recipe.title}</Text>
                     <Text numberOfLines={2} style={styles.recipeMeta}>
-                      {recipe.category} • {recipe.meal}
+                      {termLabel(recipe.category, locale)} • {termLabel(recipe.meal, locale)}
                       {recipe.time ? ` • ${recipe.time}` : ''}
                     </Text>
                     {newest && recipe.addedAt ? <Text style={styles.addedText}>🕒 {addedLabel(recipe.addedAt)}</Text> : null}
@@ -1456,7 +1433,7 @@ export default function RecipesScreen({ user }) {
                           />
                         );
                       })}
-                      <Text style={styles.difficultyText}>{recipe.difficulty}</Text>
+                      <Text style={styles.difficultyText}>{termLabel(recipe.difficulty, locale)}</Text>
                     </View>
                   </View>
                 </TouchableOpacity>
@@ -1710,17 +1687,17 @@ export default function RecipesScreen({ user }) {
                 ) : null}
                 {fMeal ? (
                   <TouchableOpacity activeOpacity={0.8} onPress={() => { setFCuisine(''); setFDish(''); }} style={[styles.countChip, styles.countChipOn]}>
-                    <Text style={[styles.countChipText, styles.countChipTextOn]}>{fMeal}</Text>
+                    <Text style={[styles.countChipText, styles.countChipTextOn]}>{termLabel(fMeal, locale)}</Text>
                   </TouchableOpacity>
                 ) : null}
                 {fCuisine ? (
                   <TouchableOpacity activeOpacity={0.8} onPress={() => setFDish('')} style={[styles.countChip, styles.countChipOn]}>
-                    <Text style={[styles.countChipText, styles.countChipTextOn]}>{fCuisine}</Text>
+                    <Text style={[styles.countChipText, styles.countChipTextOn]}>{termLabel(fCuisine, locale)}</Text>
                   </TouchableOpacity>
                 ) : null}
                 {fDish ? (
                   <View style={[styles.countChip, styles.countChipOn]}>
-                    <Text style={[styles.countChipText, styles.countChipTextOn]}>{fDish.charAt(0).toUpperCase() + fDish.slice(1)}</Text>
+                    <Text style={[styles.countChipText, styles.countChipTextOn]}>{termLabel(fDish, locale)}</Text>
                   </View>
                 ) : null}
               </View>
@@ -1738,7 +1715,7 @@ export default function RecipesScreen({ user }) {
               <View style={styles.countChips}>
                 {mealTypeCounts.map(([type, n]) => (
                   <TouchableOpacity key={type} activeOpacity={0.8} onPress={() => { setFMeal(type); setFCuisine(''); setFDish(''); }} style={styles.countChip}>
-                    <Text style={styles.countChipText}>{type} {n}</Text>
+                    <Text style={styles.countChipText}>{termLabel(type, locale)} {n}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -1746,7 +1723,7 @@ export default function RecipesScreen({ user }) {
               <View style={styles.countChips}>
                 {cuisineCounts.map(([type, n]) => (
                   <TouchableOpacity key={type} activeOpacity={0.8} onPress={() => { setFCuisine(type); setFDish(''); }} style={styles.countChip}>
-                    <Text style={styles.countChipText}>{type} {n}</Text>
+                    <Text style={styles.countChipText}>{termLabel(type, locale)} {n}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -1754,7 +1731,7 @@ export default function RecipesScreen({ user }) {
               <View style={styles.countChips}>
                 {dishCounts.map(([w, n]) => (
                   <TouchableOpacity key={w} activeOpacity={0.8} onPress={() => setFDish(w)} style={styles.countChip}>
-                    <Text style={styles.countChipText}>{w.charAt(0).toUpperCase() + w.slice(1)} {n}</Text>
+                    <Text style={styles.countChipText}>{termLabel(w, locale)} {n}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -1889,17 +1866,17 @@ export default function RecipesScreen({ user }) {
                           </TouchableOpacity>
                           {bMeal ? (
                             <TouchableOpacity activeOpacity={0.8} onPress={() => { setBCuisine(''); setBDish(''); }} style={[styles.countChip, styles.countChipOn]}>
-                              <Text style={[styles.countChipText, styles.countChipTextOn]}>{bMeal}</Text>
+                              <Text style={[styles.countChipText, styles.countChipTextOn]}>{termLabel(bMeal, locale)}</Text>
                             </TouchableOpacity>
                           ) : null}
                           {bCuisine ? (
                             <TouchableOpacity activeOpacity={0.8} onPress={() => setBDish('')} style={[styles.countChip, styles.countChipOn]}>
-                              <Text style={[styles.countChipText, styles.countChipTextOn]}>{bCuisine}</Text>
+                              <Text style={[styles.countChipText, styles.countChipTextOn]}>{termLabel(bCuisine, locale)}</Text>
                             </TouchableOpacity>
                           ) : null}
                           {bDish ? (
                             <View style={[styles.countChip, styles.countChipOn]}>
-                              <Text style={[styles.countChipText, styles.countChipTextOn]}>{bDish.charAt(0).toUpperCase() + bDish.slice(1)}</Text>
+                              <Text style={[styles.countChipText, styles.countChipTextOn]}>{termLabel(bDish, locale)}</Text>
                             </View>
                           ) : null}
                         </View>
@@ -1908,7 +1885,7 @@ export default function RecipesScreen({ user }) {
                         <View style={styles.countChips}>
                           {bMealCounts.map(([type, n]) => (
                             <TouchableOpacity key={type} activeOpacity={0.8} onPress={() => { setBMeal(type); setBCuisine(''); setBDish(''); }} style={styles.countChip}>
-                              <Text style={styles.countChipText}>{type} {n}</Text>
+                              <Text style={styles.countChipText}>{termLabel(type, locale)} {n}</Text>
                             </TouchableOpacity>
                           ))}
                         </View>
@@ -1916,7 +1893,7 @@ export default function RecipesScreen({ user }) {
                         <View style={styles.countChips}>
                           {bCuisineCounts.map(([type, n]) => (
                             <TouchableOpacity key={type} activeOpacity={0.8} onPress={() => { setBCuisine(type); setBDish(''); }} style={styles.countChip}>
-                              <Text style={styles.countChipText}>{type} {n}</Text>
+                              <Text style={styles.countChipText}>{termLabel(type, locale)} {n}</Text>
                             </TouchableOpacity>
                           ))}
                         </View>
@@ -1924,7 +1901,7 @@ export default function RecipesScreen({ user }) {
                         <View style={styles.countChips}>
                           {bDishCounts.map(([w, n]) => (
                             <TouchableOpacity key={w} activeOpacity={0.8} onPress={() => setBDish(w)} style={styles.countChip}>
-                              <Text style={styles.countChipText}>{w.charAt(0).toUpperCase() + w.slice(1)} {n}</Text>
+                              <Text style={styles.countChipText}>{termLabel(w, locale)} {n}</Text>
                             </TouchableOpacity>
                           ))}
                         </View>
@@ -1956,7 +1933,7 @@ export default function RecipesScreen({ user }) {
                                   />
                                   <View style={styles.bookRecipeBody}>
                                     <Text numberOfLines={2} style={styles.bookRecipeTitle}>{recipe.title}</Text>
-                                    <Text numberOfLines={1} style={styles.bookRecipeMeta}>{recipe.category} · {recipe.meal}</Text>
+                                    <Text numberOfLines={1} style={styles.bookRecipeMeta}>{termLabel(recipe.category, locale)} · {termLabel(recipe.meal, locale)}</Text>
                                   </View>
                                 </TouchableOpacity>
                               ))}
@@ -1980,7 +1957,7 @@ export default function RecipesScreen({ user }) {
                           />
                           <View style={styles.bookRecipeBody}>
                             <Text numberOfLines={2} style={styles.bookRecipeTitle}>{recipe.title}</Text>
-                            <Text numberOfLines={1} style={styles.bookRecipeMeta}>{recipe.category} · {recipe.meal}</Text>
+                            <Text numberOfLines={1} style={styles.bookRecipeMeta}>{termLabel(recipe.category, locale)} · {termLabel(recipe.meal, locale)}</Text>
                           </View>
                         </TouchableOpacity>
                       ))}

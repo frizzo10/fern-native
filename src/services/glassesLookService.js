@@ -1,3 +1,4 @@
+import { say } from '../utils/lang';
 // Sends one glasses photo + the open list + this store's sale items to the web `glasses-look` function.
 // Returns { kind: 'item', seen, listId, listText, deal, say } for one product, or
 // { kind: 'scene', area, spots: [{ listId, text, where }], missing, say } when a whole section is in view (see the web repo's glasses-look.js).
@@ -30,7 +31,7 @@ export async function lookAtItem({ imageData, list, deals, store, locale, substi
     if (!res.ok) throw new Error(json.error || `look failed ${res.status}`);
     return json;
   } catch (e) {
-    if (e && e.name === 'AbortError') throw new Error('Fern took too long to look');
+    if (e && e.name === 'AbortError') throw new Error(say('Fern took too long to look', 'Fern tardó demasiado en mirar'));
     throw e;
   } finally {
     clearTimeout(timer);

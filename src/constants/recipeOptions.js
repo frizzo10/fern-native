@@ -1,3 +1,5 @@
+import { canonTerm } from '../utils/terms';
+
 // Cuisine/meal-type option lists for the "Move to Cookbook" save flow.
 // Confirmed against the web app's own dropdowns (app.clickpickandcook.com) —
 // keep in sync with those exactly (the duplicate "Italian" entry is
@@ -21,7 +23,7 @@ export function customMealTypes(saved) {
     const known = new Set(MEAL_TYPE_OPTIONS.map((m) => m.toLowerCase()));
     const seen = new Map();
     (Array.isArray(saved) ? saved : []).forEach((r) => {
-        const m = String((r && (r.mealType || r.meal || r.course)) || '').trim();
+        const m = canonTerm((r && (r.mealType || r.meal || r.course)) || '');
         if (!m || m.length > 30) return;
         const k = m.toLowerCase();
         if (known.has(k) || /^(main course|main|mains|entree|entrée|main dish|family)$/i.test(m)) return;

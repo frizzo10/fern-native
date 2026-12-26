@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { dateLang } from '../../utils/lang';
 import {
     ActivityIndicator,
     Modal,
@@ -75,7 +76,7 @@ export default function CircularsBrowseModal({ visible, onClose, user }) {
 
     const when = (iso) => {
         const d = new Date(iso);
-        return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString();
+        return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(dateLang());
     };
 
     return (

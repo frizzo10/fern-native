@@ -1,3 +1,4 @@
+import { canonSlot } from '../utils/terms';
 // Fern inside the recipe viewer: answers questions about the open recipe and can do a few things with it
 // (scale, add to the shopping list, plan it on a day, start Cook Mode). One `ai` call per question
 // (feature fern_chat; does not count against the Ask Fern daily cap).
@@ -82,7 +83,7 @@ export async function askAboutRecipe({ recipe, servings, ingredients, question, 
       action = { type: a.type };
     } else if (a?.type === 'plan') {
       const d = Math.round(Number(a.day_offset));
-      const slot = ['Breakfast', 'Lunch', 'Dinner'].find((s) => s.toLowerCase() === String(a.slot || 'Dinner').toLowerCase()) || 'Dinner';
+      const slot = canonSlot(a.slot) || 'Dinner';
       if (d >= 0 && d <= 6) action = { type: 'plan', day_offset: d, slot };
     }
     return { answer: String(obj.answer).trim(), action };

@@ -1,4 +1,4 @@
-import { parseDateKey, formatDayLabel } from './familyDates';
+import { parseDateKey, dayLabel } from './familyDates';
 
 // Suggested meals + recurring activities for the Weekly Review prompt.
 // Pure function (no hooks/state) so callers can compute it once, right when
@@ -59,7 +59,7 @@ export function buildWeeklyReviewData(savedRecipes, currentMealPlan, currentActi
         .filter((entry) => entry.count >= 2 && !alreadyScheduledKeys.has(entry.key))
         .map((entry) => {
             const targetDateKey = currentDateKeys.find((key) => parseDateKey(key).getDay() === entry.weekday);
-            return targetDateKey ? { ...entry, targetDateKey, dayLabel: formatDayLabel(targetDateKey) } : null;
+            return targetDateKey ? { ...entry, targetDateKey, dayLabel: dayLabel(targetDateKey) } : null;
         })
         .filter(Boolean);
 

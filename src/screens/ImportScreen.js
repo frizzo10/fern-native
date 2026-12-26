@@ -5,6 +5,7 @@
 // from the native app entirely.
 
 import React, { useRef, useState } from 'react';
+import { termLabel } from '../utils/terms';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   ScrollView, ActivityIndicator, Alert, Image, KeyboardAvoidingView, Platform,
@@ -126,7 +127,7 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
         if (!url.trim()) return Alert.alert(t('import_enter_url'));
         let u = url.trim();
         if (!u.startsWith('http')) u = 'https://' + u;
-        recipe = await importFromUrl(u);
+        recipe = await importFromUrl(u, locale);
         recipe.sourceUrl = recipe.sourceUrl || u;
       } else if (mode === 'video') {
         if (!videoUrl.trim()) return Alert.alert(t('import_enter_video'));
@@ -426,7 +427,7 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
   async function handleSave({ bookId, cuisine, mealType } = {}) {
     if (savingRef.current) return;
     if (!previewRecipe) {
-      setSaveError('Nothing to save - the recipe was lost. Please scan it again.');
+      setSaveError(t('import_save_lost'));
       return;
     }
     savingRef.current = true;
@@ -582,7 +583,7 @@ export default function ImportScreen({ user, onBack, onImported, initialMode, in
               <Text style={s.previewTitle}>{previewRecipe.title}</Text>
               {previewRecipe.fromDishPhoto && previewRecipe.description ? <Text style={s.previewMeta}>{previewRecipe.description}</Text> : null}
               <Text style={s.previewMeta}>
-                {[previewRecipe.cuisine, previewRecipe.mealType, previewRecipe.time].filter(Boolean).join(' · ')}
+                {[termLabel(previewRecipe.cuisine), termLabel(previewRecipe.mealType), previewRecipe.time].filter(Boolean).join(' · ')}
               </Text>
               <Text style={s.previewCount}>
                 {(previewRecipe.ingredients || []).length} {t('ingredientsHdr')} · {(previewRecipe.instructions || []).length} {t('instructionsHdr')}

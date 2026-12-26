@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { termLabel } from '../utils/terms';
 import TitleIcon from './TitleIcon';
 import { ActivityIndicator, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import useLanguage from '../hooks/useLanguage';
@@ -88,7 +89,7 @@ function CouponCard({ coupon, isInWallet, onPress, onAdd }) {
                 {coupon.description ? (
                     <Text style={styles.couponDescription} numberOfLines={1}>{coupon.description}</Text>
                 ) : coupon.category ? (
-                    <Text style={styles.couponDescription} numberOfLines={1}>{coupon.category}</Text>
+                    <Text style={styles.couponDescription} numberOfLines={1}>{termLabel(coupon.category)}</Text>
                 ) : null}
             </View>
 
@@ -233,7 +234,7 @@ export default function CouponWalletScreen({ onBack, availableCoupons, isLoading
                         groupedBrowse.map((group) => (
                             <View key={group.key} style={styles.groupBlock}>
                                 <View style={styles.groupHeaderRow}>
-                                    <Text style={styles.groupLabel}>{group.key}</Text>
+                                    <Text style={styles.groupLabel}>{termLabel(group.key)}</Text>
                                     <Text style={styles.groupCount}>{`(${fullGroupCounts.get(group.key) ?? group.coupons.length})`}</Text>
                                 </View>
 

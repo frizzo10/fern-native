@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { termLabel } from '../../utils/terms';
 import {
   ActivityIndicator,
   ImageBackground,
@@ -98,7 +99,7 @@ export default function AddRecipesToCookbookModal({
                     />
                     <View style={styles.recipeInfo}>
                       <Text numberOfLines={1} style={styles.recipeTitle}>{recipe.title}</Text>
-                      <Text numberOfLines={1} style={styles.recipeMeta}>{recipe.category} · {recipe.meal}</Text>
+                      <Text numberOfLines={1} style={styles.recipeMeta}>{termLabel(recipe.category)} · {termLabel(recipe.meal)}</Text>
                     </View>
                     <View style={[styles.checkbox, isSelected ? styles.checkboxSelected : null]}>
                       {isSelected ? <Text style={styles.checkboxMark}>✓</Text> : null}

@@ -125,7 +125,7 @@ export default function FernGreetingCard({ t, locale, token, items, weekDeals, r
       ) : (
         <>
           {result?.greeting ? <Text style={styles.greeting}>{result.greeting}</Text> : null}
-          {voiceErr ? <Text style={styles.voiceErr}>{`Fern's voice problem: ${voiceErr}`}</Text> : null}
+          {voiceErr ? <Text style={styles.voiceErr}>{t('voice_problem', { reason: voiceErr })}</Text> : null}
           {(hideSuggestions ? [] : (result?.suggestions || [])).map((s, idx) => {
             const toAdd = needed(s);
             const done = doneIdx.includes(idx);

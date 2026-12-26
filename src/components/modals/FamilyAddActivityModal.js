@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Dimensions, Keyboard, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import useLanguage from '../../hooks/useLanguage';
 import { colors } from '../../constants/tokens';
-import { dateToKey, daysBetween, formatDayLabel, parseDateKey } from '../../utils/familyDates';
+import { dateToKey, daysBetween, dayLabel as showDay, formatDayLabel, parseDateKey } from '../../utils/familyDates';
 import { MONTHS_EN, MONTHS_ES } from './MonthCalendarModal';
 
 const MAX_SPAN_DAYS = 60;
@@ -202,7 +202,7 @@ export default function FamilyAddActivityModal({ visible, dayOptions, initialDat
     const spanDays = rangeFrom && rangeTo ? daysBetween(rangeFrom, rangeTo) + 1 : 0;
     const prettyDate = (key) => {
         const d = parseDateKey(key);
-        return `${formatDayLabel(key).split(' ')[0]}, ${months[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
+        return `${showDay(key).split(' ')[0]}, ${months[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
     };
 
     const handleQuickPick = (item) => {

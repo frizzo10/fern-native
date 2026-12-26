@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { termLabel } from '../../utils/terms';
 import { ActivityIndicator, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import useLanguage from '../../hooks/useLanguage';
 import { normalizeRecipe, stripStepNumber } from '../../utils/recipeNormalize';
@@ -114,7 +115,7 @@ export default function FamilyAddSavedMealModal({ visible, slotLabel, dayActivit
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow} keyboardShouldPersistTaps="handled">
             {items.map(([label, n]) => (
                 <TouchableOpacity key={label} activeOpacity={0.8} style={styles.chip} onPress={() => onPick(label)}>
-                    <Text style={styles.chipText}>{label.charAt(0).toUpperCase() + label.slice(1)} {n}</Text>
+                    <Text style={styles.chipText}>{termLabel(label)} {n}</Text>
                 </TouchableOpacity>
             ))}
         </ScrollView>
@@ -128,17 +129,17 @@ export default function FamilyAddSavedMealModal({ visible, slotLabel, dayActivit
                     </TouchableOpacity>
                     {fMeal ? (
                         <TouchableOpacity activeOpacity={0.8} style={[styles.chip, styles.chipOn]} onPress={() => { setFCuisine(''); setFDish(''); }}>
-                            <Text style={[styles.chipText, styles.chipTextOn]}>{fMeal}</Text>
+                            <Text style={[styles.chipText, styles.chipTextOn]}>{termLabel(fMeal)}</Text>
                         </TouchableOpacity>
                     ) : null}
                     {fCuisine ? (
                         <TouchableOpacity activeOpacity={0.8} style={[styles.chip, styles.chipOn]} onPress={() => setFDish('')}>
-                            <Text style={[styles.chipText, styles.chipTextOn]}>{fCuisine}</Text>
+                            <Text style={[styles.chipText, styles.chipTextOn]}>{termLabel(fCuisine)}</Text>
                         </TouchableOpacity>
                     ) : null}
                     {fDish ? (
                         <View style={[styles.chip, styles.chipOn]}>
-                            <Text style={[styles.chipText, styles.chipTextOn]}>{fDish.charAt(0).toUpperCase() + fDish.slice(1)}</Text>
+                            <Text style={[styles.chipText, styles.chipTextOn]}>{termLabel(fDish)}</Text>
                         </View>
                     ) : null}
                 </ScrollView>
@@ -187,7 +188,7 @@ export default function FamilyAddSavedMealModal({ visible, slotLabel, dayActivit
                                     <Text style={styles.previewBack}>{t('meal_preview_back')}</Text>
                                 </TouchableOpacity>
                                 <Text style={styles.previewTitle}>{`${preview.recipe.emoji || '🍽️'} ${preview.recipe.title}`}</Text>
-                                <Text style={styles.rowMeta}>{[preview.recipe.category, preview.recipe.time].filter(Boolean).join(' · ')}</Text>
+                                <Text style={styles.rowMeta}>{[termLabel(preview.recipe.category), preview.recipe.time].filter(Boolean).join(' · ')}</Text>
                                 <Text style={styles.previewHead}>{t('meal_preview_ingredients')}</Text>
                                 {(preview.recipe.ingredients || []).map((ing, i) => (
                                     <Text key={`i${i}`} style={styles.previewLine}>{`• ${typeof ing === 'string' ? ing : (ing?.text || ing?.item || '')}`}</Text>
@@ -288,7 +289,7 @@ export default function FamilyAddSavedMealModal({ visible, slotLabel, dayActivit
                                 <View style={styles.rowInfo}>
                                     <Text style={styles.rowTitle} numberOfLines={1}>{recipe.title}</Text>
                                     <Text style={styles.rowMeta} numberOfLines={1}>
-                                        {[recipe.category, recipe.time].filter(Boolean).join(' · ')}
+                                        {[termLabel(recipe.category), recipe.time].filter(Boolean).join(' · ')}
                                     </Text>
                                 </View>
                                 <Text style={styles.rowChevron}>{'→'}</Text>

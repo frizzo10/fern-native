@@ -250,7 +250,7 @@ function DinnerRow({ item, index, onToggle, onSale, saved, allDeals, token, loca
 
     const savedIngredients = match ? (toList(match.ingredients).length ? toList(match.ingredients) : toList(match._ingredients)) : [];
     const savedSteps = match ? toList(match.instructions) : [];
-    const ingredients = detail ? detail.ingredients : savedIngredients.filter((i) => !/no ingredients listed/i.test(i));
+    const ingredients = detail ? detail.ingredients : savedIngredients.filter((i) => !/no ingredients listed|todavía no hay ingredientes/i.test(i));
     const steps = detail ? detail.directions : savedSteps.filter((i) => !/no instructions/i.test(i));
     const known = ingredients.length > 0;
     const sides = item.sides || [];

@@ -65,7 +65,7 @@ export default function NewCookbookModal({ visible, onClose, onCreate, isCreatin
     }
     if (result?.photo) {
       if (!result.photo.base64) {
-        Alert.alert(t('cookbook_create_failed_title'), 'No picture data came back from the photo picker.');
+        Alert.alert(t('cookbook_create_failed_title'), t('photo_no_data'));
         return;
       }
       setPhoto(result.photo);

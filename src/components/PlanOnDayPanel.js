@@ -1,6 +1,7 @@
 // Inline panel inside the recipe viewer: pick a meal and a day, and the recipe goes on the Family Hub week.
 // Plain Views on purpose (a second Modal over the recipe viewer is dropped by iOS).
 import React, { useState } from 'react';
+import { dateLang } from '../utils/lang';
 import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
 import useLanguage from '../hooks/useLanguage';
 import { useSync } from '../hooks/useSync';
@@ -9,7 +10,7 @@ import { executeAgentActions, emitAgentChange } from '../services/fernAgent';
 function dayChipLabel(offset) {
   const d = new Date();
   d.setDate(d.getDate() + offset);
-  return d.toLocaleDateString(undefined, { weekday: 'short' }) + ' ' + d.getDate();
+  return d.toLocaleDateString(dateLang(), { weekday: 'short' }) + ' ' + d.getDate();
 }
 
 export default function PlanOnDayPanel({ recipe, user, onClose }) {

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { say } from '../../utils/lang';
 import RecipePhoto from '../RecipePhoto';
 import {
     ActivityIndicator,
@@ -277,8 +278,8 @@ export default function FamilyRecipeVaultModal({ visible, onClose, user, data, p
         image: null,
         description: recipe.story || '',
         servings: '4',
-        ingredients: recipe.ingredients.length ? recipe.ingredients : ['No ingredients listed yet'],
-        methodSteps: recipe.instructions.length ? recipe.instructions : ['No method steps listed yet'],
+        ingredients: recipe.ingredients.length ? recipe.ingredients : [say('No ingredients listed yet', 'Todavía no hay ingredientes')],
+        methodSteps: recipe.instructions.length ? recipe.instructions : [say('No method steps listed yet', 'Todavía no hay pasos')],
     });
 
     const handleSaveToMyRecipes = async () => {

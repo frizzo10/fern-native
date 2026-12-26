@@ -88,7 +88,7 @@ import ScanBoardModal from '../components/modals/ScanBoardModal';
 import PersonalShopperModal from '../components/modals/PersonalShopperModal';
 import { addToSlot } from '../utils/onePerSlot';
 import { buildWeeklyReviewData } from '../utils/buildWeeklyReviewData';
-import { buildRollingWeekDateKeys, daysBetween, dateToKey, formatDayLabel, normalizeSlot, parseDateKey } from '../utils/familyDates';
+import { buildRollingWeekDateKeys, daysBetween, dateToKey, formatDayLabel, dayLabel as showDay, normalizeSlot, parseDateKey } from '../utils/familyDates';
 import { FAMILY_PLAN_SYSTEM_PROMPT, FAMILY_PLAN_AUTO_OPENER } from '../constants/familyPlanPrompts';
 
 const WEEKLY_REVIEW_LAST_SHOWN_KEY = 'fern_weekly_review_last_shown';
@@ -786,7 +786,7 @@ export default function HomeScreen({ user, route }) {
     const planDay = planNow?.[key] || [];
     planDay.forEach(m => {
       if (m.slot) {
-        const slotKey = m.slot.toLowerCase();
+        const slotKey = normalizeSlot(m);
         dayMeals[slotKey] = m.title;
         dayMealEmojis[slotKey] = sanitizeEmoji(m.emoji);
         dayMealList.push({ slot: slotKey, title: m.title, emoji: sanitizeEmoji(m.emoji) });
@@ -3608,7 +3608,7 @@ export default function HomeScreen({ user, route }) {
 
       <FamilyAddActivityModal
         visible={Boolean(homeAddActivityDateKey) || Boolean(homeEditActivity)}
-        dayOptions={weekDays.map((d) => ({ dateKey: d.key, label: formatDayLabel(d.key) }))}
+        dayOptions={weekDays.map((d) => ({ dateKey: d.key, label: showDay(d.key) }))}
         initialDateKey={homeAddActivityDateKey || homeEditActivity?.dateKey}
         onClose={() => { setHomeAddActivityDateKey(null); setHomeEditActivity(null); }}
         onAdd={handleHomeAddActivity}

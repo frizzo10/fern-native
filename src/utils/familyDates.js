@@ -3,6 +3,9 @@
 // Review prompt), so both stay in exact agreement about what "this week"
 // and "day 3" mean rather than drifting apart with separate copies.
 
+import { isEs } from './lang';
+import { canonSlot } from './terms';
+
 export const DAY_ABBREVIATIONS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
 export function parseDateKey(key) {
@@ -48,7 +51,8 @@ export function daysBetween(dateKeyA, dateKeyB) {
 }
 
 export function normalizeSlot(entry) {
-    return String(entry?.slot || '').trim().toLowerCase();
+    const s = String(entry?.slot || '').trim();
+    return (canonSlot(s) || s).toLowerCase();
 }
 
 // "Sun 9" — title-case weekday abbreviation + day number, matching the shape
@@ -59,3 +63,15 @@ export function formatDayLabel(dateKey) {
     const titleCased = abbrev.charAt(0) + abbrev.slice(1).toLowerCase();
     return `${titleCased} ${date.getDate()}`;
 }
+
+// What people see: the same label in the app's language ("Dom 9"). formatDayLabel stays English because it is
+// also what gets stored on activities and sent to the AI.
+const DAYS_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS_SHORT_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+export function dayLabel(dateKey) {
+    const d = parseDateKey(dateKey);
+    return isEs() ? `${DAYS_ES[d.getDay()]} ${d.getDate()}` : formatDayLabel(dateKey);
+}
+export const dayAbbrev = (d) => (isEs() ? DAYS_ES[d.getDay()].toUpperCase() : DAY_ABBREVIATIONS[d.getDay()]);
+export const monthAbbrev = (d) => (isEs() ? MONTHS_SHORT_ES : MONTHS_SHORT)[d.getMonth()];

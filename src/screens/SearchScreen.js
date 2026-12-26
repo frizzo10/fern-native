@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { termLabel } from '../utils/terms';
 import { WHEEL_ICONS } from '../constants/wheelIcons';
 import { useRecipePhoto } from '../components/RecipePhoto';
 import {
@@ -23,7 +24,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { FEATURED_BLOGGERS } from '../constants/featuredBloggers';
+import { FEATURED_BLOGGERS, SPECIALTY_ES } from '../constants/featuredBloggers';
+import { say } from '../utils/lang';
 import { colors, radius, shadow } from '../constants/tokens';
 import { useSync } from '../hooks/useSync';
 import RecipeDetailModal from '../components/RecipeDetailModal';
@@ -143,10 +145,10 @@ function SearchResultCard({ recipe, isSaved, savedPhoto, onPress, t }) {
 
                 <View style={styles.resultTagsRow}>
                     {recipe.category ? (
-                        <View style={styles.resultTag}><Text style={styles.resultTagText}>{recipe.category}</Text></View>
+                        <View style={styles.resultTag}><Text style={styles.resultTagText}>{termLabel(recipe.category)}</Text></View>
                     ) : null}
                     {recipe.meal ? (
-                        <View style={styles.resultTag}><Text style={styles.resultTagText}>{recipe.meal}</Text></View>
+                        <View style={styles.resultTag}><Text style={styles.resultTagText}>{termLabel(recipe.meal)}</Text></View>
                     ) : null}
                     {recipe.time ? (
                         <View style={styles.resultTag}><Text style={styles.resultTagText}>⏱ {recipe.time}</Text></View>
@@ -268,7 +270,6 @@ export default function SearchScreen({ user }) {
     const [loadingBloggerFeedId, setLoadingBloggerFeedId] = useState(null);
     const [isSearching, setIsSearching] = useState(false);
     const [hasSearched, setHasSearched] = useState(false);
-    const [searchNote, setSearchNote] = useState('');
     const [activeQuery, setActiveQuery] = useState('');
     const [searchResults, setSearchResults] = useState([]);
     const [showOnlyMyRecipes, setShowOnlyMyRecipes] = useState(false);
@@ -474,7 +475,6 @@ export default function SearchScreen({ user }) {
         setHasSearched(true);
         setShowOnlyMyRecipes(false);
         setSearchResults([]);
-        setSearchNote('');
         setIsSearching(true);
         scrollRef.current?.scrollTo({ y: 0, animated: false });
 
@@ -511,7 +511,7 @@ export default function SearchScreen({ user }) {
                         .map((r) => (r && typeof r === 'object' ? { ...r, title: r.title || r.name || r.recipe || r.dish || '' } : null))
                         .filter((r) => r && String(r.title).trim())
                         .map(normalizeAiRecipe);
-                    if (list.length === 0) setSearchNote(`AI reply (${rawText.length} chars): ${String(rawText).slice(0, 160)} ... ${String(rawText).slice(-80)}`);
+                    if (list.length === 0) console.warn(`[Find] unreadable AI reply (${rawText.length} chars): ${String(rawText).slice(0, 160)} ... ${String(rawText).slice(-80)}`);
                     return list;
                 } finally {
                     clearTimeout(timer);
@@ -565,7 +565,7 @@ export default function SearchScreen({ user }) {
                 const mine = findSavedRecipeByTitle(recipe.title);
                 let url = (mine && ((mine.photos && mine.photos[0]) || mine.image)) || null;
                 if (!url) {
-                    const realIngredients = (recipe.ingredients || []).filter((x) => typeof x === 'string' && !/^no ingredients listed/i.test(x));
+                    const realIngredients = (recipe.ingredients || []).filter((x) => typeof x === 'string' && !/^(no ingredients listed|todavía no hay ingredientes)/i.test(x));
                     const made = await fetchRecipePicture(recipe.title, recipe.description, realIngredients);
                     url = made.url || null;
                     if (!url) console.warn('[recipe-picture]', recipe.title, made.error);
@@ -1403,9 +1403,6 @@ export default function SearchScreen({ user }) {
                                             : t('try_different_search')}
                                     </Text>
                                     {/* TEMPORARY debug line: remove once empty Find results are explained */}
-                                    {!showOnlyMyRecipes && searchNote ? (
-                                        <Text style={{ marginTop: 10, fontSize: 11, color: '#888' }}>{searchNote}</Text>
-                                    ) : null}
                                 </View>
                             )}
                         </View>
@@ -1455,7 +1452,7 @@ export default function SearchScreen({ user }) {
 
                                                         <View style={styles.manageMeta}>
                                                             <Text style={styles.manageName}>{blogger.name}</Text>
-                                                            <Text style={styles.manageSpecialty}>{blogger.specialty}</Text>
+                                                            <Text style={styles.manageSpecialty}>{say(blogger.specialty, SPECIALTY_ES[blogger.specialty] || blogger.specialty)}</Text>
                                                         </View>
 
                                                         <View style={styles.followingActions}>
@@ -1547,7 +1544,7 @@ export default function SearchScreen({ user }) {
 
                                                     <View style={styles.manageMeta}>
                                                         <Text style={styles.manageName}>{blogger.name}</Text>
-                                                        <Text style={styles.manageSpecialty}>{blogger.specialty}</Text>
+                                                        <Text style={styles.manageSpecialty}>{say(blogger.specialty, SPECIALTY_ES[blogger.specialty] || blogger.specialty)}</Text>
                                                     </View>
 
                                                     <TouchableOpacity

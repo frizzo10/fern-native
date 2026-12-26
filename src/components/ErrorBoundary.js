@@ -1,4 +1,5 @@
 import React from 'react';
+import { say } from '../utils/lang';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -25,8 +26,8 @@ export default class ErrorBoundary extends React.Component {
     if (!error) return this.props.children;
     return (
       <View style={{ flex: 1, backgroundColor: '#FFF8EE', paddingTop: 70, paddingHorizontal: 20 }}>
-        <Text style={{ fontSize: 20, fontWeight: '800', color: '#2D1B10' }}>Fern hit a problem</Text>
-        <Text style={{ marginTop: 8, color: '#7a6d60' }}>Please tell Frank what this says:</Text>
+        <Text style={{ fontSize: 20, fontWeight: '800', color: '#2D1B10' }}>{say('Fern hit a problem', 'Fern tuvo un problema')}</Text>
+        <Text style={{ marginTop: 8, color: '#7a6d60' }}>{say('Please tell Frank what this says:', 'Por favor, dile a Frank lo que dice aquí:')}</Text>
         <ScrollView style={{ marginTop: 12, maxHeight: 360 }}>
           <Text selectable style={{ color: '#B3261E', fontSize: 13 }}>
             {String(error?.message || error)}
@@ -39,7 +40,7 @@ export default class ErrorBoundary extends React.Component {
           activeOpacity={0.85}
           style={{ marginTop: 20, backgroundColor: '#E8742A', borderRadius: 999, paddingVertical: 14, alignItems: 'center' }}
         >
-          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>Try again</Text>
+          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{say('Try again', 'Intentar de nuevo')}</Text>
         </TouchableOpacity>
       </View>
     );

@@ -29,6 +29,7 @@ import useLanguage from '../../hooks/useLanguage';
 import { addRecipeIngredientsToShoppingList } from '../../utils/shoppingListSync';
 import { LAUNCH_ALL_FREE } from '../../constants/launch';
 import { spokenSummary } from '../../utils/spokenSummary';
+import { plain } from '../../utils/lang';
 import { buildAgentContext, buildAgentPrompt, executeAgentActions, emitAgentChange, guessMoveFromText } from '../../services/fernAgent';
 import RecipeOptionCards from '../RecipeOptionCards';
 
@@ -210,7 +211,7 @@ export default function ChatSheetModal({
   const askFernInner = useCallback(async (text, { silent = false } = {}) => {
     if (!text || !text.trim()) return;
     // Typing or saying just "clear" / "new chat" wipes this conversation on the phone (no AI call, not counted).
-    if (!silent && /^\/?\s*(clear|new chat|start over)[.!]?$/i.test(text.trim())) {
+    if (!silent && /^\/?\s*(clear|new chat|start over|borrar|limpiar|nuevo chat|chat nuevo|empezar de nuevo)[.!]?$/i.test(text.trim())) {
       messagesRef.current = [];
       setMessages([]);
       setInputText('');
@@ -219,10 +220,11 @@ export default function ChatSheetModal({
     // Fast path: a plain "add milk and eggs to my list" is done on the phone at once, with no AI call (and no count against
     // the daily cap). Dishes, days, meals and anything that matches a saved recipe still go to Fern so she can show cards.
     if (!silent && agentOn && mode !== 'voice') {
-      const m = text.trim().match(/^(?:(?:please|hey fern|fern)[, ]+)?(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:add|put)\s+(.+?)\s+(?:to|on|onto|in|into)\s+(?:my|the|our)\s+(?:shopping\s+|grocery\s+)?list[.!?]*$/i);
+      const mEs = text.trim().match(/^(?:(?:por favor|hola fern|oye fern|fern)[, ]+)?(?:(?:puedes|podr[ií]as)\s+)?(?:agrega|agregar|agr[eé]game|a[ñn]ade|a[ñn]adir|a[ñn][aá]deme|pon|poner|ponme|apunta|anota)\s+(.+?)\s+(?:a|en)\s+(?:mi|la|nuestra)\s+lista(?:\s+de\s+(?:compras?|la compra|s[uú]per|mandado))?(?:,?\s+por favor)?[.!?]*$/i);
+      const m = mEs || text.trim().match(/^(?:(?:please|hey fern|fern)[, ]+)?(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:add|put)\s+(.+?)\s+(?:to|on|onto|in|into)\s+(?:my|the|our)\s+(?:shopping\s+|grocery\s+)?list[.!?]*$/i);
       if (m) {
-        const NOT_PLAIN = /\b(recipes?|menu|dinner|lunch|breakfast|tonight|tomorrow|today|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday|for|with|tacos?|pasta|lasagna|spaghetti|soup|salad|pizza|burgers?|casserole|sandwich(?:es)?|wellington|stew|curry|chili|meatloaf|enchiladas?|stir.?fry|parm|parmesan|alfredo|carbonara|roast|kabobs?|wings|hot ?dogs?|cake|pie|cookies)\b/i;
-        const items = m[1].split(/\s*(?:,|&|\band\b)\s*/i).map((x) => x.replace(/^(?:some|a|an|the)\s+/i, '').replace(/[<>]/g, '').trim().slice(0, 40)).filter((x) => x && /\p{L}/u.test(x));
+        const NOT_PLAIN = /\b(recipes?|menu|dinner|lunch|breakfast|tonight|tomorrow|today|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday|for|with|tacos?|pasta|lasagna|spaghetti|soup|salad|pizza|burgers?|casserole|sandwich(?:es)?|wellington|stew|curry|chili|meatloaf|enchiladas?|stir.?fry|parm|parmesan|alfredo|carbonara|roast|kabobs?|wings|hot ?dogs?|cake|pie|cookies|recetas?|men[uú]|cena|almuerzo|desayuno|esta noche|ma[ñn]ana|hoy|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|para|sopa|ensalada|hamburguesas?|guiso|estofado|lasa[ñn]a|espagueti|alb[oó]ndigas|enchilada|asado|pastel|galletas|ingredientes)\b/i;
+        const items = m[1].split(mEs ? /\s*,\s*|\s+[ye]\s+/i : /\s*(?:,|&|\band\b)\s*/i).map((x) => x.replace(mEs ? /^(?:unos|unas|una|un|el|la|los|las|y)\s+/i : /^(?:some|a|an|the)\s+/i, '').replace(/[<>]/g, '').trim().slice(0, 40)).filter((x) => x && /\p{L}/u.test(x));
         if (items.length && items.length <= 8 && items.every((x) => x.split(/\s+/).length <= 4 && !NOT_PLAIN.test(x))) {
           let savedTitles = [];
           try { savedTitles = (JSON.parse((await AsyncStorage.getItem('rv4_saved')) || '[]') || []).map((r) => String(r?.title || '').toLowerCase()); } catch (e) { savedTitles = []; }
@@ -336,9 +338,9 @@ export default function ChatSheetModal({
       // She sometimes writes a whole recipe (ingredients, steps) into the chat text instead of a card, which can't be saved or planned.
       // She answers a cooking question and asks "Want a recipe?"; when they say yes, the recipe must come as a card.
       const lastFern = [...history].reverse().find((m) => m.role === 'fern');
-      const offeredRecipe = !!lastFern && /recipe\??\s*$|want (me to give you |)a recipe|like a recipe/i.test(String(lastFern.text || '').trim());
-      const makeQuestion = offeredRecipe && /^\s*(yes|yeah|yep|sure|please|ok(ay)?|si|sí|claro|go ahead|do it|give me|send|show)\b/i.test(String(text || ''));
-      const recipeInText = typeof reply === 'string' && reply.length > 180 && /ingredients/i.test(reply) && /\n\s*(?:[-•*]|\d+[.)])\s/.test(reply);
+      const offeredRecipe = !!lastFern && /recipe\??\s*$|want (me to give you |)a recipe|like a recipe|(quieres|te doy|te gustar[ií]a) (una|la) receta/i.test(String(lastFern.text || '').trim());
+      const makeQuestion = offeredRecipe && /^\s*(yes|yeah|yep|sure|please|ok(ay)?|si|claro|dale|por favor|bueno|go ahead|do it|give me|send|show|dame|mu[eé]strame|env[ií]a)\b|^\s*sí/i.test(String(text || ''));
+      const recipeInText = typeof reply === 'string' && reply.length > 180 && /ingredient(e)?s/i.test(reply) && /\n\s*(?:[-•*]|\d+[.)])\s/.test(reply);
       const itemsToAdd = Array.isArray(parsed?.add_to_shopping_list)
         ? parsed.add_to_shopping_list.map(item => String(item || '').trim()).filter(Boolean)
         : [];
@@ -352,8 +354,8 @@ export default function ChatSheetModal({
         : [];
       // Sometimes the model repeats the cards from an earlier request (hot dogs) under a sentence about a new one (sausage and eggs).
       // When the sentence names dishes, keep only the cards whose title is in it; if none are, the follow-up below fetches the right ones.
-      if (agentOn && options.length && /New ideas from me|From your recipes:/i.test(reply)) {
-        const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (agentOn && options.length && /New ideas from me|From your recipes:|Ideas? nuevas? m[ií]as?|De tus recetas:/i.test(reply)) {
+        const norm = (s) => plain(s).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
         const replyN = norm(reply);
         // A card stays when its whole title is in her sentence, or most of its words are ("Quick Tuna Salad Wrap" vs "Quick Tuna Wrap").
         // Cards left over from an old request share no words with the new sentence, so they are still dropped.
@@ -369,7 +371,7 @@ export default function ChatSheetModal({
       }
       // Sometimes the model names the dishes in her sentence but leaves "options" empty, so no cards show.
       // Ask once more, only for the cards (same context, so the day and meal are read the same way).
-      if (agentOn && !silent && !options.length && (recipeInText || makeQuestion || /New ideas from me|From your recipes:/i.test(reply))) {
+      if (agentOn && !silent && !options.length && (recipeInText || makeQuestion || /New ideas from me|From your recipes:|Ideas? nuevas? m[ií]as?|De tus recetas:/i.test(reply))) {
         try {
           const ctl2 = typeof AbortController !== 'undefined' ? new AbortController() : null;
           const timer2 = ctl2 ? setTimeout(() => ctl2.abort(), 25000) : null;
@@ -416,7 +418,7 @@ export default function ChatSheetModal({
       // (field case 12-05, chimichurri breakfast). A move asked for with no meal action: the app works it out itself.
       // Still nothing to back a claimed change: say so instead of claiming it.
       const MEAL_ACTS = ['plan_meal', 'move_meal', 'swap_meals', 'remove_meal'];
-      const claimsMealChange = /\b(mov(e|ed|ing)|swapp?(ed|ing)|switch(ed|ing)|planned|planning|removed|removing|i'?ve (put|added))\b/i.test(String(reply || '')) && !/\?/.test(String(reply || '')); // a question ("which one should I move?") claims nothing
+      const claimsMealChange = /\b(mov(e|ed|ing)|swapp?(ed|ing)|switch(ed|ing)|planned|planning|removed|removing|i'?ve (put|added)|mov(í|ido|iendo|eré)|cambi(é|ado)|plane(é|ado|ada)|quit(é|ado|ada)|he (puesto|agregado|añadido))(?![\p{L}])/iu.test(String(reply || '')) && !/\?/.test(String(reply || '')); // a question ("which one should I move?") claims nothing
       if (agentOn) {
         const acts0 = Array.isArray(parsed?.actions) ? parsed.actions : [];
         if (!acts0.some((a) => MEAL_ACTS.includes(a?.type))) {
@@ -709,7 +711,7 @@ export default function ChatSheetModal({
             </View>
           )}
           {!!voiceErr && (
-            <Text style={{ color: '#B3261E', fontSize: 12, marginHorizontal: 16, marginTop: 6 }}>{String(voiceErr).startsWith('answer failed') ? voiceErr : `Voice problem: ${voiceErr}`}</Text>
+            <Text style={{ color: '#B3261E', fontSize: 12, marginHorizontal: 16, marginTop: 6 }}>{String(voiceErr).startsWith('answer failed') ? voiceErr.replace('answer failed', t('chat_answer_failed')) : t('voice_problem', { reason: voiceErr })}</Text>
           )}
           {error && (
             <View style={[styles.bubbleRow, styles.bubbleRowFern]}>

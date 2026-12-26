@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { termLabel } from '../../utils/terms';
 import RecipePhoto from '../RecipePhoto';
 import {
     ActivityIndicator,
@@ -232,7 +233,7 @@ export default function ScanCircularModal({
                                 {result.sections.map((section) => (
                                     <View key={section.category} style={styles.sectionBlock}>
                                         <Text style={styles.sectionHeader}>
-                                            {`${getCategoryEmoji(section.category)} ${section.category.toUpperCase()}`}
+                                            {`${getCategoryEmoji(section.category)} ${termLabel(section.category).toUpperCase()}`}
                                         </Text>
                                         {section.items.map((item) => (
                                             <ItemRow key={item.id} item={item} t={t} onFindRecipes={onFindRecipes} />

@@ -1,4 +1,5 @@
 import { mergedDietary } from '../../services/householdService';
+import { termLabel } from '../../utils/terms';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -369,7 +370,7 @@ export default function WeekMealsSection({ t, locale, token, weekDeals, onAddToL
                       {pv?.recipe ? (
                         <View style={styles.previewBox}>
                           <MealPlannerImage title={idea.title} index={ii} variant="hero" />
-                          <Text style={styles.sub}>{[pv.recipe.time, pv.recipe.difficulty].filter(Boolean).join(' · ')}</Text>
+                          <Text style={styles.sub}>{[pv.recipe.time, termLabel(pv.recipe.difficulty)].filter(Boolean).join(' · ')}</Text>
                           {pv.recipe.description ? <Text style={styles.previewText}>{pv.recipe.description}</Text> : null}
                           {(idea.sides || []).length ? <Text style={[styles.previewText, { fontWeight: '700' }]}>{t('trip_preview_sides_label')}</Text> : null}
                           {(idea.sides || []).map((side, si) => {

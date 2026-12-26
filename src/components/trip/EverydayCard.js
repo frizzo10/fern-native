@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { say } from '../../utils/lang';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colors } from '../../constants/tokens';
 import { EVERYDAY_CHIPS, EVERYDAY_VISIBLE, dueStaples, loadHistory, stapleKey } from '../../utils/staples';
@@ -12,7 +13,9 @@ export default function EverydayCard({ t, items, onAdd, highlight }) {
   const onList = useMemo(() => new Set(items.map((i) => stapleKey(i.text))), [items]);
   const due = useMemo(() => dueStaples(history, items.map((i) => i.text)), [history, items]);
   const dueKeys = new Set(due.map((d) => d.key));
-  const chips = EVERYDAY_CHIPS.filter((c) => !onList.has(stapleKey(c.text)) && !dueKeys.has(stapleKey(c.text))).slice(0, EVERYDAY_VISIBLE);
+  const chips = EVERYDAY_CHIPS
+    .filter((c) => [c.text, c.es || c.text].every((x) => !onList.has(stapleKey(x)) && !dueKeys.has(stapleKey(x))))
+    .map((c) => ({ ...c, text: say(c.text, c.es || c.text) })).slice(0, EVERYDAY_VISIBLE);
 
   return (
     <View style={[styles.card, highlight ? styles.cardHi : null]}>

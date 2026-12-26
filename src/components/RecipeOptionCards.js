@@ -1,5 +1,6 @@
 // Recipe cards Fern offers in the chat (the agent's "options"): tap to preview, then add to the list or save.
 import React, { useEffect, useState } from 'react';
+import { dateLang } from '../utils/lang';
 import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet, ScrollView } from 'react-native';
 import { colors, radius } from '../constants/tokens';
 import useLanguage from '../hooks/useLanguage';
@@ -13,15 +14,15 @@ function dayLabel(offset) {
   const d = new Date();
   d.setDate(d.getDate() + offset);
   // Past the first week a weekday alone is ambiguous, so add the date ("Saturday 12").
-  if (offset > 6) return d.toLocaleDateString(undefined, { weekday: 'long' }) + ' ' + d.getDate();
-  return d.toLocaleDateString(undefined, { weekday: 'long' });
+  if (offset > 6) return d.toLocaleDateString(dateLang(), { weekday: 'long' }) + ' ' + d.getDate();
+  return d.toLocaleDateString(dateLang(), { weekday: 'long' });
 }
 
 // Short label for the day picker: "Fri 23" so the date you asked for is easy to find.
 function dayChipLabel(offset) {
   const d = new Date();
   d.setDate(d.getDate() + offset);
-  return d.toLocaleDateString(undefined, { weekday: 'short' }) + ' ' + d.getDate();
+  return d.toLocaleDateString(dateLang(), { weekday: 'short' }) + ' ' + d.getDate();
 }
 
 function OptionCard({ option, onAction }) {

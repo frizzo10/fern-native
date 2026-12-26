@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { say } from '../utils/lang';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert } from 'react-native';
 import { fetchRecipeImage } from '../utils/recipeImage';
@@ -58,8 +59,8 @@ export function useAiRecipeCollection({ source, data, pushAllFromStorage, pull, 
             image: recipe?.image || null,
             description: recipe?.description || recipe?.tagline || '',
             servings: String(recipe?.servings || '4'),
-            ingredients: ingredients.length ? ingredients : ['No ingredients listed yet'],
-            methodSteps: methodSteps.length ? methodSteps : ['No method steps listed yet'],
+            ingredients: ingredients.length ? ingredients : [say('No ingredients listed yet', 'Todavía no hay ingredientes')],
+            methodSteps: methodSteps.length ? methodSteps : [say('No method steps listed yet', 'Todavía no hay pasos')],
             note: '',
             bookIds: [],
         };

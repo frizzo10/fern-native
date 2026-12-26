@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { termLabel } from '../../utils/terms';
 import { Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colors } from '../../constants/tokens';
 import useLanguage from '../../hooks/useLanguage';
@@ -53,7 +54,7 @@ export default function CouponDetailModal({ visible, coupon, isInWallet, onClose
                             </View>
                         ) : null}
 
-                        {coupon.category ? <Text style={styles.category}>{coupon.category}</Text> : null}
+                        {coupon.category ? <Text style={styles.category}>{termLabel(coupon.category)}</Text> : null}
                         {coupon.description ? <Text style={styles.description}>{coupon.description}</Text> : null}
 
                         {barWidths ? (<View style={styles.barcodeBox}>

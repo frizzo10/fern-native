@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { termLabel } from '../utils/terms';
 import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { fetchDealRecipeIdeas, fetchFullRecipeForDealIdea, getLastDealIdeasNote } from '../services/scanCircularService';
 import { fetchMealPlanRecipeDetail } from '../services/mealPlanRecipeService';
@@ -214,7 +215,7 @@ export default function SaleItemsList({ deals, isOnList, onAdd, t, token, locale
                                 <Text style={styles.hideLink}>{t('sale_list_hide_recipe')}</Text>
                               </TouchableOpacity>
                               <MealPlannerImage title={idea.title} index={i} variant="hero" />
-                              <Text style={styles.sub}>{[open.recipe.time, open.recipe.difficulty].filter(Boolean).join(' · ')}</Text>
+                              <Text style={styles.sub}>{[open.recipe.time, termLabel(open.recipe.difficulty)].filter(Boolean).join(' · ')}</Text>
                               {open.recipe.description ? <Text style={styles.previewText}>{open.recipe.description}</Text> : null}
                               {(idea.sides || []).length ? <Text style={[styles.previewText, { fontWeight: '700' }]}>{t('trip_preview_sides_label')}</Text> : null}
                               {(idea.sides || []).map((side, si) => {
