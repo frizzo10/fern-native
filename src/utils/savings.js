@@ -117,7 +117,19 @@ const WEEK_DEALS_KEY = 'fern_week_deals';
 // from the shared flyer on file (often no store name, no emoji). Two entries are one item when the
 // name matches, the stores don't conflict (a missing store counts as "same") and the prices don't
 // conflict. The fuller entry wins and fills any gaps from the other.
-const dealNameKey = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// Two scans of one page word names a little differently ("Mandarins, 3 lb bag, select varieties" / "Mandarins 3 lb
+// bag"), so sizes, "select varieties", bracketed notes and punctuation are left out; the price check keeps real
+// different sizes apart.
+const SIZE_RE = /\b\d+(\.\d+)?(\s*(-|to)\s*\d+(\.\d+)?)?\s*(fl\.? ?oz|oz|lbs?|ct|pk|pack|ml|liters?|count)\b/g;
+const plainName = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const dealNameKey = (n) => plainName(String(n || '').toLowerCase().replace(/\([^)]*\)/g, ' ')
+    .replace(/select(ed)? variet(y|ies)|assorted variet(y|ies)|in (the )?deli/g, ' ').replace(SIZE_RE, ' ')) || plainName(n);
+// One name holds all the words of the other (4 or more): only trusted when both prices are there and equal.
+const sameWords = (a, b) => {
+    const x = a.split(' '); const y = b.split(' ');
+    const [small, big] = x.length <= y.length ? [x, y] : [y, x];
+    return small.length >= 4 && small.every((w) => big.includes(w));
+};
 const dealRichness = (d) => (d?.store ? 2 : 0) + (d?.emoji ? 1 : 0) + (d?.originalPrice ? 1 : 0) + (d?.category ? 1 : 0);
 // "99¢" and "$0.99" are the same price.
 const dealPrice = (p) => {
@@ -133,12 +145,13 @@ export function dedupeDeals(list) {
         const nk = dealNameKey(d?.name);
         if (!nk) return;
         const bucket = byName.get(nk) || [];
-        const hit = bucket.find((e) => {
-            const sameStore = !e.store || !d.store || e.store === d.store;
+        const pd = dealPrice(d.salePrice);
+        const sameShop = (e) => !e.store || !d.store || e.store === d.store;
+        let hit = bucket.find((e) => {
             const pe = dealPrice(e.salePrice);
-            const pd = dealPrice(d.salePrice);
-            return sameStore && (pe == null || pd == null || pe === pd);
+            return sameShop(e) && (pe == null || pd == null || pe === pd);
         });
+        if (!hit && pd != null) hit = out.find((e) => sameShop(e) && dealPrice(e.salePrice) === pd && sameWords(dealNameKey(e.name), nk));
         if (!hit) {
             bucket.push(d);
             byName.set(nk, bucket);
@@ -150,7 +163,8 @@ export function dedupeDeals(list) {
         const merged = { ...other };
         Object.keys(keep).forEach((k) => { if (keep[k] != null && keep[k] !== '') merged[k] = keep[k]; });
         out[out.indexOf(hit)] = merged;
-        bucket[bucket.indexOf(hit)] = merged;
+        const at = bucket.indexOf(hit);
+        if (at >= 0) bucket[at] = merged; else { bucket.push(merged); byName.set(nk, bucket); }
     });
     return out;
 }
@@ -210,7 +224,8 @@ export async function isStoreCleared(name) {
 export async function loadWeekDeals() {
     try {
         const raw = JSON.parse((await AsyncStorage.getItem(WEEK_DEALS_KEY)) || 'null');
-        return raw && raw.weekKey === weekKeyFor() && Array.isArray(raw.deals) ? raw.deals : [];
+        // Deduped on the way out too, so doubles saved before the matching improved disappear without a rescan.
+        return raw && raw.weekKey === weekKeyFor() && Array.isArray(raw.deals) ? dedupeDeals(raw.deals) : [];
     } catch (e) { return []; }
 }
 
