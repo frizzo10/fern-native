@@ -102,9 +102,9 @@ export default function FlyerSection({ user, stores, t, weekDeals, onDealsChange
       const after = await loadWeekDeals();
       // Count only the scanned store's items (week deals hold every store), so "in all" matches that store's circular.
       const scanStore = String(result.store || '').trim() || String(stores?.[0]?.name || '').trim();
-      const sameStore = (list) => (scanStore ? dealsForStore(list, scanStore) : list);
-      const beforeN = sameStore(before).length;
-      const afterN = sameStore(after).length;
+      const onlyScanned = (list) => (scanStore ? dealsForStore(list, scanStore) : list);
+      const beforeN = onlyScanned(before).length;
+      const afterN = onlyScanned(after).length;
       const added = Math.max(0, afterN - beforeN); // items this page really added (repeats are merged away)
       setLast({ store: String(result.store || '').trim(), validDates: String(result.validDates || '').trim(), count: items.length, before, added, total: afterN });
       onScanned?.();
