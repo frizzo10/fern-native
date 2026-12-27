@@ -1,1 +1,1 @@
-export const CODE_VERSION = '12-25 g: Spanish everywhere';
+export const CODE_VERSION = '12-26 a: store stays in its spot when away';

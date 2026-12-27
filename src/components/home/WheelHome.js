@@ -307,11 +307,10 @@ export default function WheelHome({
   let hubSub = t('wheel_scan_sub');
   let hubIcon = WHEEL_ICONS.scan;
   if (!main) { hubTitle = t('wheel_scan_first'); hubSub = t('wheel_scan_first_sub'); }
-  if (away) { hubTitle = t('wheel_scan_local'); hubSub = ''; }
   if (main && status?.kind === 'ready') { hubTitle = t('wheel_open_title'); hubSub = status.n > 0 ? t('wheel_open_sub', { n: status.n }) : t('wheel_open_sub0'); }
   else if (main && status?.kind === 'walmart') { hubTitle = t('home_store_shop_btn'); hubSub = ''; }
 
-  const statusLine = away ? t('wheel_away_line') : !main ? t('home_first_store_sub')
+  const statusLine = !main ? t('home_first_store_sub')
     : status?.kind === 'ready' ? (status.n > 0 ? t('home_store_ready_n', { n: status.n }) : t('home_store_ready'))
     : status?.kind === 'empty' ? t('home_store_not_scanned')
     : status?.kind === 'walmart' ? t('trip_flyer_walmart_title')
@@ -324,7 +323,7 @@ export default function WheelHome({
     onScrollLock && onScrollLock(!toolsOpen);
     return () => { clearTimeout(a); clearTimeout(b); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toolsOpen, D, greeting, statusLine, locLink]);
+  }, [toolsOpen, D, greeting, statusLine, locLink, away]);
 
   const tapSlice = (key) => {
     if (key === 'tonight') {
@@ -371,11 +370,15 @@ export default function WheelHome({
         <Text style={styles.storeLabel}>{t('wheel_store_label')}</Text>
         <TouchableOpacity style={styles.storePill} activeOpacity={0.85} onPress={pickStore} onLongPress={() => main && openStoreMenu(main)} accessibilityRole="button" accessibilityLabel={t('wheel_store_pick')} testID="home-store-pill">
           {isHere ? <Ionicons name="location" size={14} color={GREEN} style={{ marginRight: 4 }} /> : null}
-          <Text style={styles.storePillText} numberOfLines={1}>{main ? shortName(main, t) : away ? (myPlace?.town || myPlace?.zip || '') : t('home_add_store_a11y')}</Text>
+          <Text style={styles.storePillText} numberOfLines={1}>{main ? shortName(main, t) : t('home_add_store_a11y')}</Text>
           <Ionicons name="chevron-down" size={14} color={DEEP} style={{ marginLeft: 4 }} />
         </TouchableOpacity>
         {statusLine ? <Text style={[styles.status, status?.kind === 'ready' ? { color: GREEN } : status?.kind === 'empty' ? { color: AMBER } : null]} numberOfLines={1}>{statusLine}</Text> : null}
-        {locLink ? (
+        {away ? (
+          <TouchableOpacity onPress={() => onScanNew && onScanNew()} hitSlop={10} activeOpacity={0.8} accessibilityRole="button" testID="home-scan-local">
+            <Text style={styles.locLink} numberOfLines={1}>📍 {t('wheel_away_link', { town: myPlace?.town || myPlace?.zip || '' })}</Text>
+          </TouchableOpacity>
+        ) : locLink ? (
           <TouchableOpacity onPress={turnOnLoc} hitSlop={10} activeOpacity={0.8} accessibilityRole="button" testID="home-location-on">
             <Text style={styles.locLink} numberOfLines={1}>📍 {locLink}</Text>
           </TouchableOpacity>

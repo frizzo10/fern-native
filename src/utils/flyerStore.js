@@ -92,7 +92,9 @@ export function pickMainStore({ stores, here, picked, chosen, taps, pos }) {
       .map((x) => ({ s: x.s, d: meters(pos.lat, pos.lng, x.lat, x.lng) })).sort((a, b) => a.d - b.d);
     const near = placed.filter((x) => x.d <= NEAR_METERS).map((x) => x.s);
     if (near.length) return { store: find(chosen, near) || mostTapped(near) || near[0], isHere: false, away: false };
-    if (placed.length && pos.zip) return { store: null, isHere: false, away: true };
+    // Away from every saved store: keep showing the usual one (a town name in the store's place confused people);
+    // `away` only adds a "scan a local ad" link.
+    if (placed.length && pos.zip) return { store: find(chosen) || mostTapped(list) || list[0] || null, isHere: false, away: true };
   }
   return { store: find(chosen) || mostTapped(list) || list[0] || null, isHere: false, away: false };
 }
