@@ -108,7 +108,7 @@ export default function WheelHome({
 
   // ---- Which store the wheel is about: the one you are standing in, else the one you picked, else the most tapped ----
   const list = (stores || []).filter(Boolean);
-  const { store: main, isHere, away } = pickMainStore({ stores: list, here: hereStore, picked, chosen, taps: storeTaps, pos: myPlace });
+  const { store: main, isHere } = pickMainStore({ stores: list, here: hereStore, picked, chosen, taps: storeTaps, pos: myPlace });
   const status = (() => {
     const key = chainKey(main?.name);
     if (!key) return null;
@@ -323,7 +323,7 @@ export default function WheelHome({
     onScrollLock && onScrollLock(!toolsOpen);
     return () => { clearTimeout(a); clearTimeout(b); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toolsOpen, D, greeting, statusLine, locLink, away]);
+  }, [toolsOpen, D, greeting, statusLine, locLink]);
 
   const tapSlice = (key) => {
     if (key === 'tonight') {
@@ -374,11 +374,7 @@ export default function WheelHome({
           <Ionicons name="chevron-down" size={14} color={DEEP} style={{ marginLeft: 4 }} />
         </TouchableOpacity>
         {statusLine ? <Text style={[styles.status, status?.kind === 'ready' ? { color: GREEN } : status?.kind === 'empty' ? { color: AMBER } : null]} numberOfLines={1}>{statusLine}</Text> : null}
-        {away ? (
-          <TouchableOpacity onPress={() => onScanNew && onScanNew()} hitSlop={10} activeOpacity={0.8} accessibilityRole="button" testID="home-scan-local">
-            <Text style={styles.locLink} numberOfLines={1}>📍 {t('wheel_away_link', { town: myPlace?.town || myPlace?.zip || '' })}</Text>
-          </TouchableOpacity>
-        ) : locLink ? (
+        {locLink ? (
           <TouchableOpacity onPress={turnOnLoc} hitSlop={10} activeOpacity={0.8} accessibilityRole="button" testID="home-location-on">
             <Text style={styles.locLink} numberOfLines={1}>📍 {locLink}</Text>
           </TouchableOpacity>
