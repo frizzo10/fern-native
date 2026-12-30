@@ -1,28 +1,41 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Linking, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { colors } from '../../constants/tokens';
+import * as SecureStore from 'expo-secure-store';
 import useLanguage from '../../hooks/useLanguage';
-import { useTour } from '../../services/TourContext';
 import useEntitlement from '../../hooks/useEntitlement';
 import { FEATURE_TIERS } from '../../constants/featureAccess';
 import UpgradeGateModal from '../UpgradeGateModal';
-import { copyAlexaPhrase } from '../../services/alexaPromo';
+import { copyAlexaPhrase, copyText } from '../../services/alexaPromo';
+
+// Amazon's own link to one skill ("Quick Link"): sign in to Amazon, turn it on, link the account.
+const SKILL_LINK = 'https://alexa-skills.amazon.com/apis/custom/skills/amzn1.ask.skill.76006692-3bd6-42c3-9d38-348501ea9099/launch';
 
 export default function AlexaSkillModal({ visible, onClose }) {
     const { t } = useLanguage();
-    const { maybeAutoStart, tourKey, closeTour } = useTour();
     const { hasAccess } = useEntitlement();
+    const [email, setEmail] = useState('');
+    const [help, setHelp] = useState(false);
 
+    // No pop-up tour here: the page itself is the instructions. Show which email to type on Amazon's side.
     useEffect(() => {
-        if (visible && hasAccess(FEATURE_TIERS.alexa_skill)) {
-            maybeAutoStart('alexa_skill');
-        } else if (!visible && tourKey === 'alexa_skill') {
-            closeTour();
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        if (!visible) { setHelp(false); return; }
+        SecureStore.getItemAsync('fern_user')
+            .then((raw) => setEmail(JSON.parse(raw || '{}').email || ''))
+            .catch(() => {});
     }, [visible]);
 
+    // Goes straight to the Fern skill on Amazon (no searching). If the phone can't open it, fall back to the app.
+    const turnOn = async () => {
+        try {
+            await Linking.openURL(SKILL_LINK);
+        } catch (e) {
+            openAlexaApp();
+        }
+    };
+
+    // The long way round: copy the name, open Alexa, paste it into its search.
     const openAlexaApp = async () => {
+        await copyText('Fern Recipes');
         try {
             await Linking.openURL('alexa://');
         } catch (e) {
@@ -31,6 +44,13 @@ export default function AlexaSkillModal({ visible, onClose }) {
                 : 'https://play.google.com/store/apps/details?id=com.amazon.dee.app';
             Linking.openURL(store).catch(() => {});
         }
+    };
+
+    const searchByHand = () => {
+        Alert.alert(t('alexa_byhand_title'), t('alexa_byhand_body'), [
+            { text: t('cancel_btn'), style: 'cancel' },
+            { text: t('alexa_open_app_btn'), onPress: openAlexaApp },
+        ]);
     };
 
     const copyPhrase = async () => {
@@ -60,61 +80,33 @@ export default function AlexaSkillModal({ visible, onClose }) {
                         contentContainerStyle={styles.alexaContentScroll}
                         keyboardShouldPersistTaps="handled"
                     >
-                        <View style={styles.alexaHeaderRow}>
-                            <View style={styles.alexaIconWrap}>
-                                <Text style={styles.alexaIcon}>🔊</Text>
-                            </View>
-                            <View style={styles.alexaHeaderTextWrap}>
-                                <Text style={styles.alexaTitle}>{t('alexa_title')}</Text>
-                                <Text style={styles.alexaSubtitle}>{t('alexa_subtitle')}</Text>
-                            </View>
+                        <Text style={styles.bigTitle}>{t('alexa_easy_title')}</Text>
+                        <Text style={styles.lead}>{t('alexa_easy_sub')}</Text>
+
+                        <View style={styles.step}>
+                            <Text style={styles.stepTitle}>{`1. ${t('alexa_easy_1')}`}</Text>
+                            <Text style={styles.stepSub}>{t('alexa_easy_1_sub')}</Text>
+                            {email ? <Text style={styles.email}>{t('alexa_easy_email', { email })}</Text> : null}
+                            <TouchableOpacity testID="alexa-turn-on" style={styles.bigBtn} activeOpacity={0.85} onPress={turnOn}>
+                                <Text style={styles.bigBtnText}>{t('alexa_easy_1_btn')}</Text>
+                            </TouchableOpacity>
                         </View>
 
-                        <View style={styles.alexaHeroCard}>
-                            <Text style={styles.alexaHeroLeaf}>🌿</Text>
-                            <Text style={styles.alexaHeroTitle}>{t('alexa_hero_title')}</Text>
-                            <Text style={styles.alexaHeroSubtitle}>{t('alexa_hero_sub')}</Text>
+                        <View style={styles.step}>
+                            <Text style={styles.stepTitle}>{`2. ${t('alexa_easy_2')}`}</Text>
+                            <Text style={styles.phrase}>{`“${t('alexa_phrase')}”`}</Text>
+                            <TouchableOpacity style={styles.plainBtn} activeOpacity={0.85} onPress={copyPhrase}>
+                                <Text style={styles.plainBtnText}>{t('alexa_copy_btn')}</Text>
+                            </TouchableOpacity>
                         </View>
 
-                        <Text style={styles.alexaHowTitle}>{t('how_to_connect')}</Text>
-
-                        {[
-                            { step: '1', emoji: '📱', title: t('alexa_step_1'), sub: t('alexa_step_1_sub') },
-                            { step: '2', emoji: '🔎', title: t('alexa_step_2'), sub: t('alexa_step_2_sub') },
-                            { step: '3', emoji: '🔗', title: t('alexa_step_3'), sub: t('alexa_step_3_sub') },
-                            { step: '4', emoji: '🔊', title: t('alexa_step_4'), sub: t('alexa_step_4_sub') },
-                        ].map((item, idx) => (
-                            <View key={`alexa-step-${item.step}`}>
-                                <View style={styles.alexaStepRow}>
-                                    <View style={styles.alexaStepBadge}>
-                                        <Text style={styles.alexaStepBadgeText}>{item.step}</Text>
-                                    </View>
-                                    <Text style={styles.alexaStepEmoji}>{item.emoji}</Text>
-                                    <View style={styles.alexaStepTextWrap}>
-                                        <Text style={styles.alexaStepTitle}>{item.title}</Text>
-                                        <Text style={styles.alexaStepSub}>{item.sub}</Text>
-                                    </View>
-                                </View>
-                                {idx < 3 ? <View style={styles.alexaStepDivider} /> : null}
-                            </View>
-                        ))}
-
-                        <TouchableOpacity style={styles.alexaConnectBtn} activeOpacity={0.85} onPress={openAlexaApp}>
-                            <Text style={styles.alexaConnectBtnText}>{t('alexa_open_app_btn')}</Text>
+                        <TouchableOpacity style={styles.linkRow} onPress={searchByHand}>
+                            <Text style={styles.link}>{t('alexa_easy_nowork')}</Text>
                         </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.alexaConnectBtn} activeOpacity={0.85} onPress={copyPhrase}>
-                            <Text style={styles.alexaConnectBtnText}>{t('alexa_copy_btn')}</Text>
+                        <TouchableOpacity style={styles.linkRow} onPress={() => setHelp((v) => !v)}>
+                            <Text style={styles.link}>{t('alexa_easy_social')}</Text>
                         </TouchableOpacity>
-
-                        <View style={styles.alexaSkillIdCard}>
-                            <Text style={styles.alexaSkillIdLabel}>{t('skill_id_label')}</Text>
-                            <Text style={styles.alexaSkillIdText}>amzn1.ask.skill.76006692-3bd6-42c3-9d38-348501ea9099</Text>
-                        </View>
-
-                        <TouchableOpacity style={styles.alexaConnectBtn} activeOpacity={0.85} onPress={onClose}>
-                            <Text style={styles.alexaConnectBtnText}>{t('got_it_btn')}</Text>
-                        </TouchableOpacity>
+                        {help ? <Text style={styles.helpText}>{t('alexa_easy_social_body')}</Text> : null}
                     </ScrollView>
                 </View>
             </View>
@@ -137,7 +129,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16,
         paddingTop: 14,
         paddingBottom: 16,
-        height: '80%',
+        height: '88%',
     },
     alexaCloseBtn: {
         position: 'absolute',
@@ -159,152 +151,19 @@ const styles = StyleSheet.create({
         color: '#5C7262',
         marginTop: -1,
     },
-    alexaContentScroll: {
-        paddingTop: 10,
-        paddingBottom: 30,
-    },
-    alexaHeaderRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginBottom: 14,
-        paddingRight: 54,
-    },
-    alexaIconWrap: {
-        width: 45,
-        height: 45,
-        borderRadius: 12,
-        backgroundColor: '#3F5645',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginRight: 12,
-    },
-    alexaIcon: {
-        fontSize: 20,
-    },
-    alexaHeaderTextWrap: {
-        flex: 1,
-    },
-    alexaTitle: {
-        color: '#2F4535',
-        fontFamily: 'Jost-Bold',
-        fontSize: 18,
-        lineHeight: 24,
-    },
-    alexaSubtitle: {
-        color: '#8D6D48',
-        fontFamily: 'Jost-Medium',
-        fontSize: 12,
-    },
-    alexaHeroCard: {
-        marginTop: 8,
-        borderRadius: 22,
-        backgroundColor: '#3F5645',
-        paddingVertical: 26,
-        paddingHorizontal: 22,
-        alignItems: 'center',
-    },
-    alexaHeroLeaf: {
-        fontSize: 38,
-        lineHeight: 48,
-    },
-    alexaHeroTitle: {
-        marginTop: 10,
-        color: '#F0EBDD',
-        fontFamily: 'PlayfairDisplay-Bold',
-        fontSize: 22,
-        lineHeight: 30,
-        textAlign: 'center',
-    },
-    alexaHeroSubtitle: {
-        marginTop: 10,
-        color: '#C6D5C3',
-        fontFamily: 'Jost-Regular',
-        fontSize: 13,
-        lineHeight: 20,
-        textAlign: 'center',
-    },
-    alexaHowTitle: {
-        marginTop: 22,
-        marginBottom: 8,
-        color: '#6B7F66',
-        fontFamily: 'Jost-Bold',
-        fontSize: 12,
-        letterSpacing: 1.2,
-    },
-    alexaStepRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 14,
-    },
-    alexaStepBadge: {
-        width: 28,
-        height: 28,
-        borderRadius: 14,
-        backgroundColor: '#3F5645',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginRight: 12,
-    },
-    alexaStepBadgeText: {
-        color: '#DDE7D5',
-        fontFamily: 'Jost-Bold',
-        fontSize: 14,
-    },
-    alexaStepEmoji: {
-        fontSize: 26,
-        marginRight: 8,
-    },
-    alexaStepTextWrap: {
-        flex: 1,
-    },
-    alexaStepTitle: {
-        color: '#2F4535',
-        fontFamily: 'Jost-Bold',
-        fontSize: 14,
-        lineHeight: 22,
-    },
-    alexaStepSub: {
-        marginTop: 4,
-        color: '#6B7F66',
-        fontFamily: 'Jost-Medium',
-        fontSize: 12,
-    },
-    alexaStepDivider: {
-        height: 1,
-        backgroundColor: '#D6C7B1',
-    },
-    alexaSkillIdCard: {
-        marginTop: 12,
-        borderWidth: 1,
-        borderColor: '#C8D6BE',
-        borderRadius: 20,
-        paddingHorizontal: 14,
-        paddingVertical: 14,
-        backgroundColor: '#F1ECE3',
-    },
-    alexaSkillIdLabel: {
-        color: '#a49379',
-        fontFamily: 'Jost-Bold',
-        fontSize: 10,
-    },
-    alexaSkillIdText: {
-        marginTop: 8,
-        color: '#907353',
-        fontFamily: 'Jost-Bold',
-        fontSize: 14,
-        lineHeight: 20,
-    },
-    alexaConnectBtn: {
-        marginTop: 16,
-        backgroundColor: '#4E7A54',
-        borderRadius: 20,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: 14,
-    },
-    alexaConnectBtnText: {
-        color: '#ECF2E6',
-        fontFamily: 'Jost-Bold',
-        fontSize: 16,
-    },
+    alexaContentScroll: { paddingTop: 40, paddingBottom: 30 },
+    bigTitle: { color: '#2F4535', fontFamily: 'Playfair-Bold', fontSize: 25, lineHeight: 32, textAlign: 'center' },
+    lead: { color: '#5C7262', fontFamily: 'Jost-Regular', fontSize: 15, textAlign: 'center', marginTop: 6, marginBottom: 4 },
+    step: { backgroundColor: '#FFFFFF', borderRadius: 18, borderWidth: 1, borderColor: '#C8D6BE', padding: 16, marginTop: 14 },
+    stepTitle: { color: '#2F4535', fontFamily: 'Jost-Bold', fontSize: 19 },
+    stepSub: { color: '#5C7262', fontFamily: 'Jost-Regular', fontSize: 15, lineHeight: 22, marginTop: 6 },
+    email: { color: '#2F4535', fontFamily: 'Jost-SemiBold', fontSize: 14, marginTop: 8 },
+    phrase: { color: '#2F4535', fontFamily: 'Playfair-Bold', fontSize: 21, lineHeight: 29, textAlign: 'center', marginTop: 12 },
+    bigBtn: { marginTop: 14, backgroundColor: '#4E7A54', borderRadius: 16, alignItems: 'center', paddingVertical: 17 },
+    bigBtnText: { color: '#FFFFFF', fontFamily: 'Jost-Bold', fontSize: 18 },
+    plainBtn: { marginTop: 14, borderRadius: 16, borderWidth: 1.5, borderColor: '#4E7A54', alignItems: 'center', paddingVertical: 13 },
+    plainBtnText: { color: '#3F5645', fontFamily: 'Jost-Bold', fontSize: 16 },
+    linkRow: { marginTop: 18, alignItems: 'center' },
+    link: { color: '#3F5645', fontFamily: 'Jost-SemiBold', fontSize: 15, textDecorationLine: 'underline', textAlign: 'center' },
+    helpText: { color: '#5C7262', fontFamily: 'Jost-Regular', fontSize: 14, lineHeight: 21, marginTop: 10, textAlign: 'center' },
 });

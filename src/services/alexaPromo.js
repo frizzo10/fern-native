@@ -8,15 +8,17 @@ export const ALEXA_CARD_LATER_KEY = 'fern_alexa_card_later'; // ms timestamp of 
 export const ALEXA_FIRST_SEEN_KEY = 'fern_alexa_first_seen'; // ms timestamp of the first time the Home card was evaluated
 export const ALEXA_HINT_OFF_KEY = 'fern_alexa_hint_off'; // 'off' once the inline hints were closed
 
-export async function copyAlexaPhrase() {
+export async function copyText(text) {
   try {
     const Clipboard = require('expo-clipboard'); // guarded: an older binary without it just skips copying
-    await Clipboard.setStringAsync(ALEXA_PHRASE);
+    await Clipboard.setStringAsync(text);
     return true;
   } catch (e) {
     return false;
   }
 }
+
+export function copyAlexaPhrase() { return copyText(ALEXA_PHRASE); }
 
 export async function readFlag(key) {
   try { return await AsyncStorage.getItem(key); } catch (e) { return null; }
