@@ -90,6 +90,8 @@ import { resetStorePages, loadScanStats } from '../utils/scanStats';
 import ScanBoardModal from '../components/modals/ScanBoardModal';
 import { addToSlot } from '../utils/onePerSlot';
 import AlexaHint from '../components/AlexaHint';
+import ItemChoiceCard from '../components/trip/ItemChoiceCard';
+import { loadUsuals, saveUsual, usualFor, wantsChoices } from '../services/itemChoices';
 import AlexaSkillModal from '../components/modals/AlexaSkillModal';
 import { createListShareLink } from '../services/shareService';
 
@@ -115,6 +117,7 @@ function toUiItems(list) {
         text,
         recipe: String(item?.recipe || item?.recipe_name || item?.sourceRecipe || 'Manual Add').trim(),
         checked: item?.checked === true,
+        ...(item?.detail ? { detail: String(item.detail).slice(0, 90) } : {}),
         ...(item?.checked === true && item?.by ? { by: String(item.by).slice(0, 30), byAt: Number(item.byAt) || 0 } : {}),
       };
     })
@@ -127,6 +130,7 @@ function toSyncPayload(list) {
     text: String(item.text || '').trim(),
     recipe: String(item.recipe || 'Manual Add').trim(),
     checked: Boolean(item.checked),
+    ...(item.detail ? { detail: String(item.detail).slice(0, 90) } : {}), // which one is meant: brand, flavor, type, size
     // who ticked it off and when (household "who shopped" line on Home); dropped when unticked
     ...(item.checked && item.by ? { by: String(item.by).slice(0, 30), byAt: Number(item.byAt) || 0 } : {}),
   }));
@@ -986,7 +990,39 @@ export default function ShoppingScreen({ user }) {
     }
   };
 
-  const addItem = async (rawValue) => {
+  // "Which tea?": the card opens for the item just typed (or the one tapped), and remembers the answer.
+  const [choosing, setChoosing] = useState(null); // { id, at: 'add' | 'row' }
+  const [usuals, setUsuals] = useState({});
+  useEffect(() => { loadUsuals().then(setUsuals); }, []);
+  const choosingItem = choosing ? (items || []).find((it) => it.id === choosing.id && !it.checked) : null;
+  const saveChoice = async (id, detail, picks) => {
+    setChoosing(null);
+    const list = latestItemsRef.current || items || [];
+    const target = list.find((it) => it.id === id);
+    if (!target) return;
+    saveUsual(target.text, detail, picks).then(setUsuals);
+    await persistShopping(list.map((it) => {
+      if (it.id !== id) return it;
+      const { detail: old, ...rest } = it;
+      return detail ? { ...rest, detail } : rest;
+    }));
+  };
+  const choiceCard = (where) => (choosingItem && choosing.at === where ? (
+    <ItemChoiceCard
+      key={choosingItem.id}
+      item={choosingItem}
+      usuals={usuals}
+      deals={weekDeals}
+      locale={locale}
+      token={user?.token}
+      t={t}
+      onSave={(detail, picks) => saveChoice(choosingItem.id, detail, picks)}
+      onClose={() => setChoosing(null)}
+    />
+  ) : null);
+  const draftUsual = draft.trim() ? usualFor(usuals, draft) : null;
+
+  const addItem = async (rawValue, usual) => {
     // Plain words only, at most 80 characters (pasted junk used to go straight to the list and the server).
     const text = String(rawValue || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (!text || !/[\p{L}\p{N}]/u.test(text)) { setDraft(''); return; }
@@ -999,16 +1035,13 @@ export default function ShoppingScreen({ user }) {
       return;
     }
 
+    const id = `item-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const nextItems = [
       ...items,
-      {
-        id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        text,
-        recipe: 'Manual Add',
-        checked: false,
-      },
+      { id, text, recipe: 'Manual Add', checked: false, ...(usual?.detail ? { detail: usual.detail } : {}) },
     ];
     setDraft('');
+    setChoosing(!usual && wantsChoices(text) ? { id, at: 'add' } : null);
     await persistShopping(nextItems);
   };
 
@@ -1106,7 +1139,7 @@ export default function ShoppingScreen({ user }) {
   const buildListText = () => {
     const lines = aisleSections.flatMap((section) => [
       `\n${t(section.aisle.labelKey).toUpperCase()}`,
-      ...section.items.map((item) => `${item.checked ? '☑' : '☐'} ${item.text}${buyCount(item) > 1 ? ` ×${buyCount(item)}` : ''}`),
+      ...section.items.map((item) => `${item.checked ? '☑' : '☐'} ${item.text}${item.detail ? ` (${item.detail})` : ''}${buyCount(item) > 1 ? ` ×${buyCount(item)}` : ''}`),
     ]);
     return lines.length ? `${statTitle || t('share_list_header')}\n\n${lines.join('\n')}` : t('share_list_empty');
   };
@@ -1133,7 +1166,7 @@ export default function ShoppingScreen({ user }) {
     try {
       const aisles = aisleSections.map((section) => ({
         name: t(section.aisle.labelKey),
-        items: section.items.map((item) => ({ text: item.text, qty: buyCount(item), checked: !!item.checked })),
+        items: section.items.map((item) => ({ text: item.detail ? `${item.text} (${item.detail})` : item.text, qty: buyCount(item), checked: !!item.checked })),
       }));
       const url = await createListShareLink({
         title: statTitle || t('share_list_header'),
@@ -1586,6 +1619,12 @@ export default function ShoppingScreen({ user }) {
             <Text style={styles.addBtnText}>+</Text>
           </TouchableOpacity>
         </View>
+        {draftUsual ? (
+          <TouchableOpacity testID="shop-usual" style={styles.usualBtn} activeOpacity={0.85} onPress={() => addItem(draft, draftUsual)}>
+            <Text style={styles.usualText}>{t('choice_usual', { detail: draftUsual.detail })}</Text>
+          </TouchableOpacity>
+        ) : null}
+        {choiceCard('add')}
         <AlexaHint text={t('alexa_hint_list')} onPress={() => setAlexaOpen(true)} />
         </>
         ) : null}
@@ -1641,7 +1680,8 @@ export default function ShoppingScreen({ user }) {
                 </View>
 
                 {section.items.map((item) => (
-                  <View key={item.id} style={[styles.listRow, stat ? { backgroundColor: 'transparent', borderTopColor: 'transparent', borderBottomColor: `${stat.accent}66` } : null]}>
+                  <React.Fragment key={item.id}>
+                  <View style={[styles.listRow, stat ? { backgroundColor: 'transparent', borderTopColor: 'transparent', borderBottomColor: `${stat.accent}66` } : null]}>
                     <TouchableOpacity
                       testID={`shop-check-${String(item.text || '').toLowerCase()}`}
                       style={[styles.checkBtn, item.checked ? styles.checkBtnOn : null, stat ? { borderColor: stat.accent, backgroundColor: item.checked ? stat.accent : 'transparent' } : null]}
@@ -1652,7 +1692,15 @@ export default function ShoppingScreen({ user }) {
                     </TouchableOpacity>
                     <View style={styles.listTextWrap}>
                       <Text style={[styles.listText, item.checked ? styles.listTextDone : null, stat ? { color: item.checked ? stat.sub : stat.ink } : null]}>{buyCount(item) > 1 ? `${item.text}  ×${buyCount(item)}` : item.text}</Text>
+                      {item.detail ? (
+                        <Text style={[styles.detailText, stat ? { color: stat.ink } : null]} onPress={item.checked ? undefined : () => setChoosing({ id: item.id, at: 'row' })}>{item.detail}</Text>
+                      ) : null}
                       <Text style={[styles.listRecipeLabel, stat ? { color: stat.sub } : null]}>{termLabel(item.recipe)}</Text>
+                      {!item.detail && !item.checked && (item.recipe === 'Manual Add' || item.recipe === 'Everyday') && wantsChoices(item.text) ? (
+                        <TouchableOpacity testID={`shop-choose-${String(item.text || '').toLowerCase()}`} onPress={() => setChoosing({ id: item.id, at: 'row' })} hitSlop={{ top: 6, bottom: 6, right: 10 }}>
+                          <Text style={[styles.chooseLink, stat ? { color: stat.accent } : null]}>{t('choice_link')}</Text>
+                        </TouchableOpacity>
+                      ) : null}
                       {matches[item.id]?.deal ? (() => {
                         const sv = dealSaving(matches[item.id].deal);
                         return (
@@ -1676,6 +1724,8 @@ export default function ShoppingScreen({ user }) {
                       <Text style={styles.removeBtnText}>✕</Text>
                     </TouchableOpacity>
                   </View>
+                  {choosing?.id === item.id ? choiceCard('row') : null}
+                  </React.Fragment>
                 ))}
               </View>
             ))}
@@ -2407,6 +2457,10 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingRight: 8,
   },
+  usualBtn: { backgroundColor: '#DDE7D5', borderRadius: 12, padding: 12, marginBottom: 10 },
+  usualText: { fontFamily: 'Jost-SemiBold', fontSize: 15, color: '#2F4535' },
+  detailText: { fontFamily: 'Jost-SemiBold', fontSize: 14, color: '#3F5645', marginTop: 2 },
+  chooseLink: { fontFamily: 'Jost-SemiBold', fontSize: 13, color: '#4E7A54', marginTop: 4 },
   listText: {
     color: '#2F4535',
     fontSize: 14,

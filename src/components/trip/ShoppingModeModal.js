@@ -1378,6 +1378,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
                     <Text style={[styles.rowText, pInk, it.checked && styles.rowTextChecked]} numberOfLines={2}>
                       {it.ids && it.ids.length > 1 ? `${it.text} ×${it.ids.length}` : it.text}
                     </Text>
+                    {it.detail ? <Text style={[styles.rowFor, pInk]} numberOfLines={2}>{it.detail}</Text> : null}
                     {/* Where it came from: the recipe(s) that need it (not for plain manual adds). */}
                     {it.recipe && !/^(manual add|fern starter|fern suggestion|coupon deal)$/i.test(String(it.recipe).trim()) ? (
                       <Text style={[styles.rowFor, pSub]} numberOfLines={1}>{t('shopmode_for', { recipe: it.recipe })}</Text>
