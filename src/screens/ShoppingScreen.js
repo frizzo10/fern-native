@@ -75,6 +75,7 @@ import {
   replaceWeekDeals,
   markStoreCleared,
   matchListItems,
+  saleLabel,
   summarizeLedger,
   syncCircularSavings,
   couponItemName,
@@ -1662,6 +1663,9 @@ export default function ShoppingScreen({ user }) {
                           </Text>
                         );
                       })() : null}
+                      {matches[item.id]?.deal ? (
+                        <Text style={[styles.listRecipeLabel, stat ? { color: stat.sub } : null]} numberOfLines={2}>{saleLabel(matches[item.id].deal)}</Text>
+                      ) : null}
                       {(matches[item.id]?.coupons || []).slice(0, 1).map((m) => (
                         <Text key={m.coupon.id} style={styles.tagCoupon} numberOfLines={2}>
                           {t(m.level === 'match' ? 'sav_coupon_tag' : 'sav_coupon_possible', { label: m.coupon.discountLabel || m.coupon.title })}
@@ -1853,6 +1857,7 @@ export default function ShoppingScreen({ user }) {
         voice={shopModeVoice}
         onPickVoice={setShopModeVoice}
         coupons={checkoutCoupons}
+        listCoupons={listCoupons}
         usedIds={usedIds}
         onToggleCouponUsed={toggleCouponUsed}
         storeName={tripStore}

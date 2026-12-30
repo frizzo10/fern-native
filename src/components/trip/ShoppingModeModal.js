@@ -13,6 +13,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STATIONERY_KEY, stationeryById } from '../../constants/stationery';
 import { code128Widths } from '../../utils/code128';
 import { glassesAvailable, getGlassesStatus, startLookSession, captureLook, purgeLookPhotos, allowGlassesCamera } from '../../services/glasses';
+import { saleDealsFor, saleLabel } from '../../utils/savings';
 import { lookAtItem } from '../../services/glassesLookService';
 import { useContinuousMic } from '../../hooks/useContinuousMic';
 import { createAudioPlayer } from 'expo-audio';
@@ -99,7 +100,7 @@ function Barcode({ value }) {
 // Stores reported to take Coupons.com digital coupons (loaded to the store account). Anything else gets a "check first" note.
 const DIGITAL_OK = /publix|kroger|albertsons|safeway|food lion|meijer|walgreens|dollar general/i;
 
-export default function ShoppingModeModal({ visible, items, onSetChecked, onClose, user, voice, coupons: allCoupons = [], usedIds, onToggleCouponUsed, onClearChecked, storeName = '', onPickVoice, deals = [], onAddItem }) {
+export default function ShoppingModeModal({ visible, items, onSetChecked, onClose, user, voice, coupons: allCoupons = [], listCoupons = [], usedIds, onToggleCouponUsed, onClearChecked, storeName = '', onPickVoice, deals = [], onAddItem }) {
   const { t, locale } = useLanguage();
   const { prepareSpeech, playPrepared, stopSpeaking, isSpeaking } = useFernVoice({
     // Show why a line was not spoken (diagnostic: her voice cut out in a store even on Wi-Fi).
@@ -138,6 +139,8 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   // Only coupons whose redemption is a real code get a barcode.
   const coupons = useMemo(() => (allCoupons || []).filter((m) => m && m.coupon), [allCoupons]);
   const [showCoupons, setShowCoupons] = useState(false); // the full-page coupon list for the register
+  // Before shopping: coupons for anything on the list, so digital ones can be loaded in time.
+  const beforeCoupons = useMemo(() => (listCoupons || []).filter((m) => m && m.coupon), [listCoupons]);
   // The paper picked for the Shopping list (device-only fern_stationery) also dresses this checklist.
   const [paperId, setPaperId] = useState('');
   useEffect(() => {
@@ -1082,7 +1085,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hfActive]);
 
-  if (visible && !picked) {
+  if (visible && !picked && !showCoupons) {
     return (
       <Modal visible animationType="slide" onRequestClose={onClose}>
         <SafeAreaView style={styles.container}>
@@ -1102,6 +1105,15 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
               <Text style={[styles.choiceBtnText, { color: '#fff' }]}>{`🌿 ${t('shopmode_choice_fern')}`}</Text>
               <Text style={[styles.choiceBtnSub, { color: '#E8F0E4' }]}>{t('shopmode_choice_fern_sub')}</Text>
             </TouchableOpacity>
+            {beforeCoupons.length ? (
+              <View style={{ marginTop: 22 }}>
+                <Text style={styles.sectionHeader}>{`🎟 ${t('shopmode_before_title')}`}</Text>
+                <Text style={styles.status}>{t('shopmode_before_sub', { n: beforeCoupons.length })}</Text>
+                <TouchableOpacity testID="shopmode-before-coupons" style={styles.nextBtn} activeOpacity={0.85} onPress={() => setShowCoupons(true)}>
+                  <Text style={styles.nextBtnText}>{t('shopmode_open_coupons', { n: beforeCoupons.length })}</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
           </View>
         </SafeAreaView>
       </Modal>
@@ -1120,7 +1132,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity onPress={finish} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <Text style={styles.close}>{t('shopmode_close')}</Text>
+              <Text style={styles.close}>{t(!picked && showCoupons ? 'shopmode_back' : 'shopmode_close')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1208,7 +1220,7 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
             <View>
               <Text style={styles.sectionHeader}>{`🎟 ${t('shopmode_register_title')}`}</Text>
               <Text style={styles.status}>{t('shopmode_coupons_hint')}</Text>
-              {coupons.map((m) => {
+              {(picked ? coupons : beforeCoupons).map((m) => {
                 const c = m.coupon;
                 const used = Boolean(usedIds && usedIds.has(`k:${c.id}`));
                 const hasCode = c.redemption === 'code' && Boolean(c.realCode) && Boolean(code128Widths(c.realCode));
@@ -1370,6 +1382,11 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
                     {it.recipe && !/^(manual add|fern starter|fern suggestion|coupon deal)$/i.test(String(it.recipe).trim()) ? (
                       <Text style={[styles.rowFor, pSub]} numberOfLines={1}>{t('shopmode_for', { recipe: it.recipe })}</Text>
                     ) : null}
+                    {!it.checked ? saleDealsFor(it.text, deals).slice(0, 2).map((d, di) => (
+                      <Text key={`sale-${di}`} style={[styles.rowFor, pSub]} numberOfLines={2}>
+                        {`🏷 ${t('shopmode_on_sale', { item: saleLabel(d) })}${!storeName && d.store ? ` · ${d.store}` : ''}`}
+                      </Text>
+                    )) : null}
                     {!it.checked ? (
                       <TouchableOpacity onPress={() => askSubstitute(it)} disabled={Boolean(subBusyId)} hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }} style={styles.cantFind}>
                         {subBusyId === it.id ? <ActivityIndicator size="small" color="#4E7A54" /> : <Text style={styles.cantFindText}>{`🔄 ${t('shopmode_cant_find')}`}</Text>}

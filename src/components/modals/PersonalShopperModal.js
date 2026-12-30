@@ -596,7 +596,7 @@ export default function PersonalShopperModal({
             run.storedDeals = known.map((k) => ({
                 store: k.store,
                 scannedAt: k.scannedAt,
-                deals: k.items.slice(0, 15).map((it) => ({ name: it.name, salePrice: it.price || '', originalPrice: it.originalPrice || '', savings: it.savings || '', category: it.category || '', cookable: Boolean(it.cookable), isBogo: Boolean(it.isBogo), store: k.store })),
+                deals: k.items.slice(0, 15).map((it) => ({ name: it.name, salePrice: it.price || '', originalPrice: it.originalPrice || '', savings: it.savings || '', category: it.category || '', brand: it.brand || '', unit: it.unit || '', cookable: Boolean(it.cookable), isBogo: Boolean(it.isBogo), store: k.store })),
             }));
             const total = known.reduce((n, k) => n + k.itemCount, 0);
             const newest = known.map((k) => new Date(k.scannedAt).getTime()).filter(Boolean).sort((a, b) => b - a)[0];

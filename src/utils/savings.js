@@ -1,6 +1,7 @@
 // Savings helpers shared by Personal Shopper (flyer deals) and the Shopping screen
 // (coupon matching + the weekly "you saved" ledger).
 import { brandOf } from './flyerStore';
+import { toShoppingName } from './shoppingName';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const SALE_STOP = new Set(['fresh', 'crisp', 'sweet', 'honey', 'crowns', 'crown', 'large', 'small', 'whole', 'boneless', 'skinless', 'family', 'pack', 'value', 'select', 'premium', 'natural', 'farm', 'brand', 'organic', 'frozen', 'ground', 'lean', 'extra', 'with', 'and', 'the', 'each', 'lb', 'oz']);
@@ -326,11 +327,29 @@ export function tooGoodCoupons(coupons, { excludeIds = [], limit = 4, items = []
         .slice(0, limit);
 }
 
+// The sale items behind one list line, so the shopper sees which brand is on sale. The one they added from the flyer
+// comes first (and alone); a typed item ("eggs") gets every sale item that fits it.
+export function saleDealsFor(text, deals) {
+    const key = String(text || '').trim().toLowerCase();
+    if (!key) return [];
+    const exact = (deals || []).filter((d) => String(toShoppingName(d?.name) || '').toLowerCase() === key);
+    return exact.length ? exact : (deals || []).filter((d) => ingredientHasSaleItem(text, d));
+}
+
+// "Eggland's Best Large Eggs · $2.99" (the brand goes in front when the flyer's name doesn't already say it).
+export function saleLabel(deal) {
+    const name = String(deal?.name || '').trim();
+    const brand = String(deal?.brand || '').trim();
+    const full = brand && brand.toLowerCase() !== 'null' && !name.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ${name}` : name;
+    const price = String(deal?.salePrice || deal?.savings || '').trim();
+    return [full, price].filter(Boolean).join(' · ');
+}
+
 // For each list item, the best flyer deal and the coupons that fit it.
 export function matchListItems(items, deals, coupons) {
     const out = {};
     (items || []).forEach((item) => {
-        const deal = (deals || []).find((d) => ingredientHasSaleItem(item.text, d)) || null;
+        const deal = saleDealsFor(item.text, deals)[0] || null;
         const found = [];
         // An item added straight from a coupon ("Add to list + wallet") always matches that coupon, whatever its category.
         const fromCoupon = item.recipe === 'Coupon deal';

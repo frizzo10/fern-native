@@ -60,6 +60,8 @@ export function sharedStoresToDeals(stores) {
         originalPrice: it.originalPrice || '',
         savings: it.savings || '',
         category: it.category || '',
+        brand: it.brand || '',
+        unit: it.unit || '',
         cookable: Boolean(it.cookable),
         isBogo: Boolean(it.isBogo),
         // A store saved for another town keeps its own name, so its prices stay apart.
