@@ -10,7 +10,6 @@ import { useFernVoice } from '../../hooks/useFernVoice';
 import useLanguage from '../../hooks/useLanguage';
 import Confetti from '../Confetti';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { STATIONERY_KEY, stationeryById } from '../../constants/stationery';
 import { code128Widths } from '../../utils/code128';
 import { glassesAvailable, getGlassesStatus, startLookSession, captureLook, purgeLookPhotos, allowGlassesCamera } from '../../services/glasses';
 import { saleDealsFor, saleLabel } from '../../utils/savings';
@@ -141,18 +140,6 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
   const [showCoupons, setShowCoupons] = useState(false); // the full-page coupon list for the register
   // Before shopping: coupons for anything on the list, so digital ones can be loaded in time.
   const beforeCoupons = useMemo(() => (listCoupons || []).filter((m) => m && m.coupon), [listCoupons]);
-  // The paper picked for the Shopping list (device-only fern_stationery) also dresses this checklist.
-  const [paperId, setPaperId] = useState('');
-  useEffect(() => {
-    if (!visible) return;
-    AsyncStorage.getItem(STATIONERY_KEY).then((v) => setPaperId(v || '')).catch(() => {});
-  }, [visible]);
-  const paper = stationeryById(paperId);
-  const pBg = paper ? { backgroundColor: paper.bg } : null;
-  const pInk = paper ? { color: paper.ink } : null;
-  const pHead = paper ? { color: paper.title } : null;
-  const pSub = paper ? { color: paper.sub } : null;
-  const pLine = paper ? { borderBottomColor: paper.accent } : null;
   const [picked, setPicked] = useState(false); // the "on my own or with Fern" choice has been made
   const [showRecap, setShowRecap] = useState(false); // the "what you bought + coupons for the register" screen
 
@@ -1122,9 +1109,9 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
 
   return (
     <Modal visible={Boolean(visible)} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={[styles.container, pBg, paper ? paper.frame : null]}>
-        <View style={[styles.header, pLine]}>
-          <Text style={[styles.title, pHead, paper ? { fontFamily: paper.font } : null]}>{`${paper && paper.icon ? paper.icon : '🌿'} ${t('shopmode_title')}`}</Text>
+      <SafeAreaView style={styles.container}>
+        <View style={styles.header}>
+          <Text style={styles.title}>{`🌿 ${t('shopmode_title')}`}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             {voice ? (
               <TouchableOpacity onPress={() => setMusicPick((v) => !v)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.musicChip}>
@@ -1311,15 +1298,15 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
             </View>
           ) : (choosing || showLeft) && open.length ? (
             <View style={styles.pickCard}>
-              <Text style={[styles.pickTitle, pHead]}>
+              <Text style={styles.pickTitle}>
                 {showLeft ? t('shopmode_left_title', { n: open.length }) : choosing === 'next' ? t('shopmode_where_next_title') : t('shopmode_where_start_title')}
               </Text>
-              <Text style={[styles.pickSub, pSub]}>{t('shopmode_pick_hint')}</Text>
+              <Text style={styles.pickSub}>{t('shopmode_pick_hint')}</Text>
               {voice && voiceErr ? <Text style={styles.voiceErr}>{t('shopmode_voice_missed', { n: voiceErr.n, reason: voiceErr.msg })}</Text> : null}
               {openSectionKeys().map((k) => (
                 <TouchableOpacity key={k} style={styles.pickRow} activeOpacity={0.8} onPress={() => pickSection(k)}>
                   <Text style={styles.pickName}>{`${sectionOf(k)?.emoji || ''} ${nameOf(k)} · ${openIn(k)}`}</Text>
-                  <Text style={[styles.pickItems, pInk]} numberOfLines={showLeft ? 6 : 2}>{itemsIn(k).join(' · ')}</Text>
+                  <Text style={styles.pickItems} numberOfLines={showLeft ? 6 : 2}>{itemsIn(k).join(' · ')}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -1337,8 +1324,8 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
                   })}
                 </ScrollView>
               ) : null}
-              <Text style={[styles.sectionHeader, pHead]}>{`${currentSection.emoji} ${currentSection.name} · ${t('shopmode_left', { n: openIn(currentSection.key) })}`}</Text>
-              {status ? <Text style={[styles.status, pSub]}>{status}</Text> : null}
+              <Text style={styles.sectionHeader}>{`${currentSection.emoji} ${currentSection.name} · ${t('shopmode_left', { n: openIn(currentSection.key) })}`}</Text>
+              {status ? <Text style={styles.status}>{status}</Text> : null}
               {voice && voiceErr ? <Text style={styles.voiceErr}>{t('shopmode_voice_missed', { n: voiceErr.n, reason: voiceErr.msg })}</Text> : null}
               {subCard ? (
                 <View style={styles.subCard}>
@@ -1371,20 +1358,20 @@ export default function ShoppingModeModal({ visible, items, onSetChecked, onClos
               ) : null}
               {currentSection.items.map((it) => (
                 <TouchableOpacity key={it.id} style={styles.row} activeOpacity={0.7} onPress={() => tapRow(it)}>
-                  <View style={[styles.checkbox, paper ? { borderColor: paper.accent, backgroundColor: paper.bg } : null, it.checked && styles.checkboxChecked, it.checked && paper ? { backgroundColor: paper.accent, borderColor: paper.accent } : null]}>
+                  <View style={[styles.checkbox, it.checked && styles.checkboxChecked]}>
                     {it.checked ? <Text style={styles.checkmark}>✓</Text> : null}
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.rowText, pInk, it.checked && styles.rowTextChecked]} numberOfLines={2}>
+                    <Text style={[styles.rowText, it.checked && styles.rowTextChecked]} numberOfLines={2}>
                       {it.ids && it.ids.length > 1 ? `${it.text} ×${it.ids.length}` : it.text}
                     </Text>
-                    {it.detail ? <Text style={[styles.rowFor, pInk]} numberOfLines={2}>{it.detail}</Text> : null}
+                    {it.detail ? <Text style={styles.rowFor} numberOfLines={2}>{it.detail}</Text> : null}
                     {/* Where it came from: the recipe(s) that need it (not for plain manual adds). */}
                     {it.recipe && !/^(manual add|fern starter|fern suggestion|coupon deal)$/i.test(String(it.recipe).trim()) ? (
-                      <Text style={[styles.rowFor, pSub]} numberOfLines={1}>{t('shopmode_for', { recipe: it.recipe })}</Text>
+                      <Text style={styles.rowFor} numberOfLines={1}>{t('shopmode_for', { recipe: it.recipe })}</Text>
                     ) : null}
                     {!it.checked ? saleDealsFor(it.text, deals).slice(0, 2).map((d, di) => (
-                      <Text key={`sale-${di}`} style={[styles.rowFor, pSub]} numberOfLines={2}>
+                      <Text key={`sale-${di}`} style={styles.rowFor} numberOfLines={2}>
                         {`🏷 ${t('shopmode_on_sale', { item: saleLabel(d) })}${!storeName && d.store ? ` · ${d.store}` : ''}`}
                       </Text>
                     )) : null}

@@ -34,8 +34,6 @@ import { useAuth } from './src/hooks/useAuth';
 import { useGeofence } from './src/hooks/useGeofence';
 import LocationSetupModal from './src/components/modals/LocationSetupModal';
 import { checkAge } from './src/services/ageCheck';
-import PaperPickModal from './src/components/modals/PaperPickModal';
-import { STATIONERY_KEY } from './src/constants/stationery';
 import { shouldShowLocationSetup, markLocationSetupShown, subscribeLocationChanged, getLocationSetupStatus } from './src/services/locationSetup';
 import { stopStoreGeofencing } from './src/services/storeGeofencing';
 import { isStoreShopper } from './src/services/householdService';
@@ -463,21 +461,6 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
   // Fern's spoken greeting on store arrival (app open). The old unprompted first-run welcome (`leaf_welcome_say`) was removed
   // 2026-10-16: it repeated the Home tour and talked over whatever the person tapped next. The tour explains the leaf.
   const { speakText: speakWelcome } = useFernVoice({ token: user?.token, allowFree: true, enabled: true });
-  // One-time "Pick your paper" screen (the Shopping list stationery), after sign-in. If the location screen is up it waits
-  // for that to close first (iOS drops a modal opened while another is still dismissing). Device-only flag fern_paper_asked.
-  const [showPaperPick, setShowPaperPick] = useState(false);
-  const maybeAskPaper = (delay) => {
-    AsyncStorage.getItem('fern_paper_asked').then((v) => {
-      if (!v) setTimeout(() => setShowPaperPick(true), delay);
-    }).catch(() => {});
-  };
-  const finishPaperPick = async (id) => {
-    setShowPaperPick(false);
-    try {
-      await AsyncStorage.setItem('fern_paper_asked', 'done');
-      if (id) await AsyncStorage.setItem(STATIONERY_KEY, id);
-    } catch (e) { /* best effort */ }
-  };
   useEffect(() => {
     if (!user?.id) return;
     let alive = true;
@@ -731,7 +714,6 @@ function AppNavigator({ user, signOut, deleteAccount, userStores: rawUserStores,
           </TouchableOpacity>
         </View>
       ) : null}
-      <PaperPickModal visible={showPaperPick} onDone={finishPaperPick} />
 
       <TourModal
         visible={!!activeTour}

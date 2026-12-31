@@ -3,8 +3,6 @@ import { termLabel } from '../utils/terms';
 import TitleIcon from '../components/TitleIcon';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { brandOf, chainKey, dealsForStore } from '../utils/flyerStore';
-import PaperChips from '../components/trip/PaperChips';
-import { STATIONERY, STATIONERY_KEY, stationeryById, firstName } from '../constants/stationery';
 import { dateToKey } from '../utils/familyDates';
 import {
   ActivityIndicator,
@@ -198,21 +196,6 @@ export default function ShoppingScreen({ user }) {
   const [ledger, setLedger] = useState({});
   const [doneShopping, setDoneShopping] = useState(false);
   const [showSales, setShowSales] = useState(false);
-  // Stationery: one of ten fixed paper looks for the list (device-only fern_stationery; none = plain).
-  const [stationeryId, setStationeryId] = useState(null);
-  const [stationeryOpen, setStationeryOpen] = useState(false);
-  useFocusEffect(
-    useCallback(() => {
-      AsyncStorage.getItem(STATIONERY_KEY).then((v) => setStationeryId(v || null)).catch(() => {});
-    }, [])
-  );
-  const pickStationery = (id) => {
-    setStationeryId(id);
-    AsyncStorage.setItem(STATIONERY_KEY, id || '').catch(() => {});
-  };
-  const stat = stationeryById(stationeryId);
-  const statName = firstName(data?.userProfile, user);
-  const statTitle = stat ? (statName ? t(`stat_${stat.id}_t`, { name: statName }) : t(`stat_${stat.id}_tn`)) : '';
   const [dinnerMood, setDinnerMood] = useState(''); // key from DINNER_MOODS ('' = anything)
   const [moodOpen, setMoodOpen] = useState(false);
   // The very first time a circular is on screen it is open so the person sees what's in it; after that it stays a closed accordion.
@@ -1141,7 +1124,7 @@ export default function ShoppingScreen({ user }) {
       `\n${t(section.aisle.labelKey).toUpperCase()}`,
       ...section.items.map((item) => `${item.checked ? '☑' : '☐'} ${item.text}${item.detail ? ` (${item.detail})` : ''}${buyCount(item) > 1 ? ` ×${buyCount(item)}` : ''}`),
     ]);
-    return lines.length ? `${statTitle || t('share_list_header')}\n\n${lines.join('\n')}` : t('share_list_empty');
+    return lines.length ? `${t('share_list_header')}\n\n${lines.join('\n')}` : t('share_list_empty');
   };
 
   // The 📋 button next to Share: copy the whole list as text so it can be pasted into Notes, a text, etc.
@@ -1154,7 +1137,7 @@ export default function ShoppingScreen({ user }) {
     }
   };
 
-  // Share list: a real link (/s/l/<id>) that previews in Messages, opens on the sender's stationery and lets the
+  // Share list: a real link (/s/l/<id>) that previews in Messages and lets the
   // friend tick items off. If the link can't be made (offline, server down) the tidied text goes instead.
   const sharingRef = useRef(false);
   const shareList = async () => {
@@ -1169,10 +1152,10 @@ export default function ShoppingScreen({ user }) {
         items: section.items.map((item) => ({ text: item.detail ? `${item.text} (${item.detail})` : item.text, qty: buyCount(item), checked: !!item.checked })),
       }));
       const url = await createListShareLink({
-        title: statTitle || t('share_list_header'),
-        sub: stat ? t(`stat_${stat.id}_s`) : '',
-        senderName: statName,
-        style: stat ? stat.id : '',
+        title: t('share_list_header'),
+        sub: '',
+        senderName: String(data?.userProfile?.userName || '').trim().split(/\s+/)[0] || '',
+        style: '',
         store: bagStore,
         aisles,
       });
@@ -1283,21 +1266,11 @@ export default function ShoppingScreen({ user }) {
                 <Text style={{ fontFamily: 'Jost-SemiBold', fontSize: 13, color: '#4E7A54' }}>{t('store_coupons_link')}</Text>
               </TouchableOpacity>
             </View>
-            {!listOnly ? (
-              <TouchableOpacity onPress={() => setStationeryOpen((v) => !v)} activeOpacity={0.88} style={styles.paperPill} accessibilityRole="button">
-                <Text style={styles.paperPillText} numberOfLines={2}>{`🎨 ${stationeryOpen ? t('stat_close') : t('paper_pill')}`}</Text>
-              </TouchableOpacity>
-            ) : null}
           </View>
         ) : null}
         {!guideStep && !listOnly ? (
           <View style={styles.headerRow}>
             {bagStore ? <TitleIcon name="shopping" size={34} textStyle={styles.title} numberOfLines={1}>{bagStore}</TitleIcon> : <View />}
-            {!listOnly ? (
-              <TouchableOpacity onPress={() => setStationeryOpen((v) => !v)} activeOpacity={0.88} style={styles.paperPill} accessibilityRole="button">
-                <Text style={styles.paperPillText} numberOfLines={2}>{`🎨 ${stationeryOpen ? t('stat_close') : t('paper_pill')}`}</Text>
-              </TouchableOpacity>
-            ) : null}
           </View>
         ) : null}
         {!guideStep ? (
@@ -1311,12 +1284,6 @@ export default function ShoppingScreen({ user }) {
               <Text style={styles.clipBtnText}>📋</Text>
             </TouchableOpacity>
           </View>
-        </View>
-        ) : null}
-
-        {!listOnly ? (
-        <View style={styles.paperBarWrap}>
-          {stationeryOpen ? <PaperChips t={t} value={stat ? stat.id : ''} onPick={pickStationery} name={statName} /> : null}
         </View>
         ) : null}
 
@@ -1642,17 +1609,9 @@ export default function ShoppingScreen({ user }) {
         {showBag && items.length ? <Text style={styles.stepHead}>{t('step_ready')}</Text> : null}
         {items.length ? (
           <View style={[styles.listWrap, hl('list')]} onLayout={(e) => { sectionY.current.list = e.nativeEvent.layout.y; }}>
-            <View style={stat ? [styles.statPaper, { backgroundColor: stat.bg }, stat.frame] : null}>
-            {stat ? (
-              <View style={styles.statHead}>
-                {stat.icon ? <Text style={[styles.statIcon, { color: stat.accent }]}>{stat.icon}</Text> : null}
-                <Text style={[styles.statTitle, { color: stat.title, fontFamily: stat.font }]} numberOfLines={2}>{statTitle}</Text>
-                <Text style={[styles.statSub, { color: stat.sub }]}>{t(`stat_${stat.id}_s`).toUpperCase()}</Text>
-                <View style={[styles.statRule, { backgroundColor: stat.accent }]} />
-              </View>
-            ) : null}
-            {guideStep && !stat ? <Text style={styles.bigListTitle}>{t('shopping_list_title')}</Text> : null}
-            <Text style={[styles.listMeta, stat ? { color: stat.sub } : null]}>
+            <View>
+            {guideStep ? <Text style={styles.bigListTitle}>{t('shopping_list_title')}</Text> : null}
+            <Text style={styles.listMeta}>
               {remainingCount === 1
                 ? t('items_remaining_singular', { count: remainingCount })
                 : t('items_remaining_plural', { count: remainingCount })}
@@ -1673,32 +1632,32 @@ export default function ShoppingScreen({ user }) {
             {aisleSections.map((section) => (
               <View key={section.aisle.key} style={styles.recipeSectionWrap}>
                 <View style={styles.recipeSectionHeader}>
-                  <Text style={[styles.recipeSectionTitle, stat ? { color: stat.accent } : null]}>{`${section.aisle.emoji} ${t(section.aisle.labelKey)}`.toUpperCase()}</Text>
-                  <Text style={[styles.recipeSectionCount, section.checkedCount === section.total ? styles.recipeSectionCountDone : null, stat ? { color: stat.sub } : null]}>
+                  <Text style={styles.recipeSectionTitle}>{`${section.aisle.emoji} ${t(section.aisle.labelKey)}`.toUpperCase()}</Text>
+                  <Text style={[styles.recipeSectionCount, section.checkedCount === section.total ? styles.recipeSectionCountDone : null]}>
                     {section.checkedCount}/{section.total}
                   </Text>
                 </View>
 
                 {section.items.map((item) => (
                   <React.Fragment key={item.id}>
-                  <View style={[styles.listRow, stat ? { backgroundColor: 'transparent', borderTopColor: 'transparent', borderBottomColor: `${stat.accent}66` } : null]}>
+                  <View style={styles.listRow}>
                     <TouchableOpacity
                       testID={`shop-check-${String(item.text || '').toLowerCase()}`}
-                      style={[styles.checkBtn, item.checked ? styles.checkBtnOn : null, stat ? { borderColor: stat.accent, backgroundColor: item.checked ? stat.accent : 'transparent' } : null]}
+                      style={[styles.checkBtn, item.checked ? styles.checkBtnOn : null]}
                       onPress={() => toggleItem(item.id)}
                       activeOpacity={0.88}
                     >
                       <Text style={styles.checkBtnText}>{item.checked ? '✓' : ''}</Text>
                     </TouchableOpacity>
                     <View style={styles.listTextWrap}>
-                      <Text style={[styles.listText, item.checked ? styles.listTextDone : null, stat ? { color: item.checked ? stat.sub : stat.ink } : null]}>{buyCount(item) > 1 ? `${item.text}  ×${buyCount(item)}` : item.text}</Text>
+                      <Text style={[styles.listText, item.checked ? styles.listTextDone : null]}>{buyCount(item) > 1 ? `${item.text}  ×${buyCount(item)}` : item.text}</Text>
                       {item.detail ? (
-                        <Text style={[styles.detailText, stat ? { color: stat.ink } : null]} onPress={item.checked ? undefined : () => setChoosing({ id: item.id, at: 'row' })}>{item.detail}</Text>
+                        <Text style={styles.detailText} onPress={item.checked ? undefined : () => setChoosing({ id: item.id, at: 'row' })}>{item.detail}</Text>
                       ) : null}
-                      <Text style={[styles.listRecipeLabel, stat ? { color: stat.sub } : null]}>{termLabel(item.recipe)}</Text>
+                      <Text style={styles.listRecipeLabel}>{termLabel(item.recipe)}</Text>
                       {!item.detail && !item.checked && (item.recipe === 'Manual Add' || item.recipe === 'Everyday') && wantsChoices(item.text) ? (
                         <TouchableOpacity testID={`shop-choose-${String(item.text || '').toLowerCase()}`} onPress={() => setChoosing({ id: item.id, at: 'row' })} hitSlop={{ top: 6, bottom: 6, right: 10 }}>
-                          <Text style={[styles.chooseLink, stat ? { color: stat.accent } : null]}>{t('choice_link')}</Text>
+                          <Text style={styles.chooseLink}>{t('choice_link')}</Text>
                         </TouchableOpacity>
                       ) : null}
                       {matches[item.id]?.deal ? (() => {
@@ -1712,7 +1671,7 @@ export default function ShoppingScreen({ user }) {
                         );
                       })() : null}
                       {matches[item.id]?.deal ? (
-                        <Text style={[styles.listRecipeLabel, stat ? { color: stat.sub } : null]} numberOfLines={2}>{saleLabel(matches[item.id].deal)}</Text>
+                        <Text style={styles.listRecipeLabel} numberOfLines={2}>{saleLabel(matches[item.id].deal)}</Text>
                       ) : null}
                       {(matches[item.id]?.coupons || []).slice(0, 1).map((m) => (
                         <Text key={m.coupon.id} style={styles.tagCoupon} numberOfLines={2}>
@@ -2234,11 +2193,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Jost-SemiBold',
   },
   bigListTitle: { fontSize: 30, lineHeight: 36, color: '#3F5645', fontFamily: 'Jost-Bold', letterSpacing: 0.5, marginBottom: 4 },
-  paperBarWrap: { marginBottom: 4 },
-  paperPill: { backgroundColor: '#ECF2E6', borderWidth: 1.5, borderColor: '#4E7A54', borderRadius: 999, paddingVertical: 7, paddingHorizontal: 12, maxWidth: '52%', alignItems: 'center' },
-  paperPillText: { color: '#3F6845', fontSize: 13, fontFamily: 'Jost-Bold', textAlign: 'center' },
-  paperBar: { backgroundColor: '#ECF2E6', borderWidth: 1.5, borderColor: '#4E7A54', borderRadius: 14, paddingVertical: 13, alignItems: 'center', marginBottom: 8 },
-  paperBarText: { color: '#3F6845', fontSize: 16, fontFamily: 'Jost-Bold' },
   statBtn: { alignSelf: 'flex-end', borderWidth: 1.5, borderColor: '#4E7A54', borderRadius: 999, paddingVertical: 6, paddingHorizontal: 14, marginBottom: 8 },
   statBtnText: { color: '#3F6845', fontSize: 13, fontFamily: 'Jost-Bold' },
   statPicker: { marginBottom: 10 },
@@ -2247,12 +2201,6 @@ const styles = StyleSheet.create({
   statChipOn: { borderColor: '#3F6845', backgroundColor: '#ECF2E6' },
   statSwatch: { width: 48, height: 58, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   statChipText: { color: '#2F4535', fontSize: 11, fontFamily: 'Jost-SemiBold', marginTop: 4 },
-  statPaper: { borderRadius: 8, padding: 14, marginBottom: 6 },
-  statHead: { alignItems: 'center', marginBottom: 10 },
-  statIcon: { fontSize: 20, marginBottom: 2 },
-  statTitle: { fontSize: 28, lineHeight: 34, textAlign: 'center', fontStyle: 'italic' },
-  statSub: { fontSize: 11, letterSpacing: 2.5, marginTop: 4, fontFamily: 'Jost-SemiBold' },
-  statRule: { height: 2, width: 80, borderRadius: 1, marginTop: 10, opacity: 0.7 },
   listWrap: {
     marginTop: 14,
     paddingVertical: 4,
