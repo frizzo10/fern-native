@@ -23,6 +23,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import useLanguage from '../../hooks/useLanguage';
 import TechniqueHelpModal from './TechniqueHelpModal';
+import { findSkill } from '../../utils/techniques';
+import { openVideo } from '../../utils/openVideo';
 import { useFernVoice } from '../../hooks/useFernVoice';
 import { askWhileCooking } from '../../services/cookAskService';
 import { keepScreenOn, letScreenSleep } from '../../utils/keepAwake';
@@ -62,6 +64,7 @@ const REPEAT_RE = /\b(repeat|again|say that again|what was that|repite|otra vez)
 const JUNK_RE = /^(thank you|thanks|thanks for watching|you|bye|okay|ok|yes|no|um+|uh+|hmm+|gracias|s[ií])[.!?]*$/i;
 const NAME_RE = /^(hey |hi |ok |okay |oye )?(fern|vern|fernn|firn|fur?n)[,.!?]?\s*/i;
 const PAUSE_RE = /\b(pause|wait|hold on|hang on|one (sec|second|minute)|pausa|espera|un momento)\b/i;
+const SHOW_RE = /\b(show me|how[- ]?to video|help video|play (the |a )?video|mu[eé]strame|ens[eé][ñn]ame|pon (el|un) video)\b/i;
 const SUB_RE = /\b(substitute|substitution|swap|replace|instead of|don'?t have|out of|ran out|sustitu\w*|reemplaz\w*|cambia\w*|en vez de|no tengo|se me acab\w*)\b/i;
 const ORDINALS = [/\b(first|one|1st|primer[oa]?|uno|una)\b/i, /\b(second|two|2nd|segund[oa]|dos)\b/i, /\b(third|three|3rd|tercer[oa]?|tres)\b/i, /\b(fourth|four|4th|cuart[oa]|cuatro)\b/i];
 const PROGRESS_KEY = 'fern_cook_progress'; // { [recipeKey]: { step, at } } (device-only): where you left off
@@ -178,6 +181,21 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
   }, [visible, stepIndex, measureControls]);
   const [isIngredientsOpen, setIsIngredientsOpen] = useState(false);
   const [isHelpVisible, setIsHelpVisible] = useState(false);
+  const [watching, setWatching] = useState(false); // a video is open over Cook Mode
+  // While the help sheet or a video is up, Fern, the music and the mic are all quiet.
+  const watchingHelp = isHelpVisible || watching;
+  const watchRef = useRef(false);
+  watchRef.current = watchingHelp;
+  const skill = useMemo(
+    () => findSkill(recipe?.hasPrep && stepIndex === 0 ? '' : recipe?.methodSteps?.[stepIndex], locale),
+    [recipe?.methodSteps, recipe?.hasPrep, stepIndex, locale],
+  );
+  const watch = async (query) => {
+    setWatching(true);
+    watchRef.current = true;
+    handsRef.current = false;
+    try { await openVideo(query); } finally { setWatching(false); }
+  };
   const [askOpen, setAskOpen] = useState(false);
   const [askText, setAskText] = useState('');
   const [askBusy, setAskBusy] = useState(false);
@@ -233,7 +251,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
   const [hfNote, setHfNote] = useState('');
   const [hfErr, setHfErr] = useState('');
   const handsRef = useRef(false);
-  handsRef.current = handsFree && visible && !paused;
+  handsRef.current = handsFree && visible && !paused && !watchingHelp;
   const fullVolRef = useRef(MUSIC_VOL);
   fullVolRef.current = handsFree ? MUSIC_VOL_SOFT : MUSIC_VOL;
   const voiceOnRef = useRef(true);
@@ -315,7 +333,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
         try { pl.remove(); } catch (e) {}
       }
     };
-    if (!visible || !musicLoaded || music === 'off' || paused) {
+    if (!visible || !musicLoaded || music === 'off' || paused || watchingHelp) {
       stopPlayer();
       return undefined;
     }
@@ -335,7 +353,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       }
     })();
     return () => { cancelled = true; stopPlayer(); };
-  }, [visible, music, musicLoaded, paused]);
+  }, [visible, music, musicLoaded, paused, watchingHelp]);
 
   // Voice commands on = music drops to a soft level; off = back to normal.
   useEffect(() => {
@@ -442,6 +460,13 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       pausedRef.current = true;
       handsRef.current = false;
       await speakLine(tt('cook_pause_say'));
+      return false;
+    }
+    if (SHOW_RE.test(low)) {
+      const s = findSkill(steps[stepRef.current], locale);
+      const title = recipeRef.current?.title || '';
+      await speakLine(tt('cook_show_say'));
+      watch(s ? s.query : tt('technique_help_full_recipe_row_subtitle', { title }));
       return false;
     }
     if (SUB_RE.test(low)) {
@@ -634,7 +659,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
   const stepsKey = Array.isArray(recipe?.methodSteps) ? recipe.methodSteps.join('|') : '';
   useEffect(() => {
     const stepList = Array.isArray(recipe?.methodSteps) ? recipe.methodSteps : [];
-    if (!visible || !voiceLoaded || !stepList.length || paused || !progressLoaded || recipe?.prepLoading) return undefined;
+    if (!visible || !voiceLoaded || !stepList.length || paused || watchingHelp || !progressLoaded || recipe?.prepLoading) return undefined;
     let cancelled = false;
     const after = () => {
       stepTalkingRef.current = false;
@@ -719,7 +744,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
       rampMusic(fullVolRef.current);
       stopListeningRef.current();
     };
-  }, [visible, voiceLoaded, voiceOn, stepIndex, recipeId, recipeTitle, stepsKey, replay, paused, progressLoaded, recipe?.prepLoading]);
+  }, [visible, voiceLoaded, voiceOn, stepIndex, recipeId, recipeTitle, stepsKey, replay, paused, watchingHelp, progressLoaded, recipe?.prepLoading]);
 
   // Fresh cache per recipe / each time Cook Mode opens; make sure the ramp timer never outlives the modal.
   useEffect(() => {
@@ -1020,7 +1045,13 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
           ) : null}
           </ScrollView>
 
-          <View ref={controlsRef} collapsable={false} onLayout={() => setTimeout(measureControls, 50)} style={[styles.controlsRow, { paddingBottom: insets.bottom + 14 }]}>
+          <View ref={controlsRef} collapsable={false} onLayout={() => setTimeout(measureControls, 50)}>
+          {skill ? (
+            <TouchableOpacity style={styles.skillBtn} activeOpacity={0.85} onPress={() => setIsHelpVisible(true)}>
+              <Text style={styles.skillBtnText} numberOfLines={1} adjustsFontSizeToFit>▶ {skill.label}</Text>
+            </TouchableOpacity>
+          ) : null}
+          <View style={[styles.controlsRow, { paddingBottom: insets.bottom + 14 }]}>
             <TouchableOpacity
               style={[styles.controlBtn, stepIndex === 0 ? styles.controlBtnDisabled : null]}
               activeOpacity={0.85}
@@ -1032,13 +1063,15 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
 
             <Text style={styles.stepFraction}>{off && stepIndex === 0 ? '✓' : `${stepIndex + 1 - off} / ${total - off}`}</Text>
 
-            <TouchableOpacity
-              style={styles.helpBtn}
-              activeOpacity={0.85}
-              onPress={() => setIsHelpVisible(true)}
-            >
-              <Text style={styles.helpBtnText}>{t('cook_mode_help_video_btn')}</Text>
-            </TouchableOpacity>
+            {!skill ? (
+              <TouchableOpacity
+                style={styles.helpBtn}
+                activeOpacity={0.85}
+                onPress={() => setIsHelpVisible(true)}
+              >
+                <Text style={styles.helpBtnText}>{t('cook_mode_help_video_btn')}</Text>
+              </TouchableOpacity>
+            ) : null}
 
             <TouchableOpacity
               style={styles.finishBtn}
@@ -1058,6 +1091,7 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
                 {isLastStep ? t('cook_mode_finish_btn') : t('cook_mode_next_btn')}
               </Text>
             </TouchableOpacity>
+          </View>
           </View>
         </View>
       </ImageBackground>
@@ -1165,6 +1199,8 @@ function CookModeInner({ visible, recipe, user, onClose, onSubstitute, onFinish 
         recipeTitle={recipe.title}
         step={currentStep}
         user={user}
+        skill={skill}
+        onOpenVideo={watch}
         onClose={() => setIsHelpVisible(false)}
       />
     </Modal>
@@ -1373,6 +1409,8 @@ const styles = StyleSheet.create({
     fontFamily: 'Jost-Regular',
     fontSize: 13,
   },
+  skillBtn: { marginBottom: 10, height: 46, borderRadius: 23, borderWidth: 1, borderColor: '#C8D6BE', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  skillBtnText: { color: '#FFFFFF', fontFamily: 'Jost-Bold', fontSize: 15 },
   helpBtn: {
     borderRadius: 999,
     borderWidth: 1,

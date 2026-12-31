@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Linking,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,11 +11,7 @@ import {
 import useLanguage from '../../hooks/useLanguage';
 import { fetchTechniqueHelp } from '../../services/techniqueHelpService';
 
-function youtubeSearchUrl(query) {
-  return `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
-}
-
-export default function TechniqueHelpModal({ visible, recipeTitle, step, onClose }) {
+export default function TechniqueHelpModal({ visible, recipeTitle, step, skill, onOpenVideo, onClose }) {
   const { t, locale } = useLanguage();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
@@ -35,7 +30,7 @@ export default function TechniqueHelpModal({ visible, recipeTitle, step, onClose
     setQuery('');
     setTip('');
 
-    fetchTechniqueHelp({ recipeTitle, step, locale })
+    fetchTechniqueHelp({ recipeTitle, step, locale, focus: skill?.label })
       .then((result) => {
         if (cancelled) return;
         setTechnique(result.technique);
@@ -44,7 +39,8 @@ export default function TechniqueHelpModal({ visible, recipeTitle, step, onClose
       })
       .catch(() => {
         if (cancelled) return;
-        setError(t('technique_help_fetch_error'));
+        // The skill named on the button still has its video even if the tip could not be fetched.
+        if (skill) { setTechnique(skill.label); setQuery(skill.query); } else setError(t('technique_help_fetch_error'));
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -122,7 +118,7 @@ export default function TechniqueHelpModal({ visible, recipeTitle, step, onClose
                         key={`technique-video-row-${index}`}
                         style={styles.videoRow}
                         activeOpacity={0.85}
-                        onPress={() => Linking.openURL(youtubeSearchUrl(row.searchQuery))}
+                        onPress={() => onOpenVideo(row.searchQuery)}
                       >
                         <View style={styles.videoRowIcon}>
                           <Text style={styles.videoRowIconText}>▶</Text>
@@ -138,7 +134,7 @@ export default function TechniqueHelpModal({ visible, recipeTitle, step, onClose
                     <TouchableOpacity
                       style={styles.searchAllWrap}
                       activeOpacity={0.85}
-                      onPress={() => Linking.openURL(youtubeSearchUrl(query || technique))}
+                      onPress={() => onOpenVideo(query || technique)}
                     >
                       <Text style={styles.searchAllText}>{t('technique_help_search_all_link')} →</Text>
                     </TouchableOpacity>

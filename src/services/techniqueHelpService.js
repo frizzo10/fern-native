@@ -22,14 +22,17 @@ function parseResponseTextAsJson(text) {
   }
 }
 
-export async function fetchTechniqueHelp({ recipeTitle, step, locale }) {
+export async function fetchTechniqueHelp({ recipeTitle, step, locale, focus }) {
   const payload = {
     system: TECHNIQUE_HELP_SYSTEM_PROMPT,
-    messages: [{ role: 'user', content: `Recipe: ${recipeTitle}\nStep: ${step}` }],
+    messages: [{ role: 'user', content: `Recipe: ${recipeTitle}\nStep: ${step}${focus ? `\nThe cook asked about: ${focus}` : ''}` }],
     locale: locale || 'en',
   };
 
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 20000);
   const res = await fetch(AI_URL, {
+    signal: ctl.signal,
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -38,7 +41,7 @@ export async function fetchTechniqueHelp({ recipeTitle, step, locale }) {
     body: JSON.stringify(payload),
   });
 
-  const responseJson = await res.json();
+  const responseJson = await res.json().finally(() => clearTimeout(timer));
   logApiResponse('technique help (ai)', responseJson);
 
   const responseText =

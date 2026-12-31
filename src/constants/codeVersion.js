@@ -1,1 +1,1 @@
-export const CODE_VERSION = '12-31 b: just the thing you asked for';
+export const CODE_VERSION = '12-31 c: how-to videos in Cook Mode';
